@@ -12,7 +12,7 @@ Starter implementation for voluntary app blocking on Android. It persists an abs
 1. Launch StrictFocus.
 2. Tap Accessibility Service and enable StrictFocus in Android Accessibility settings.
 3. Open the menu and turn on everything under "To turn on", above all No battery limits and (on iQOO, vivo, Xiaomi, Oppo, OnePlus, Huawei) Auto-start. Without them the phone can freeze StrictFocus and end a block early.
-4. Select apps, choose a duration, tap Block. Hold an app to schedule a block.
+4. Select apps, choose a duration, and slide to block. Hold an app to schedule a block. The sessions at the top (Work, Study, Sleep, or your own) start with a tap and a slide.
 
 ## How a block is kept
 - `StrictFocusAccessibilityService` reports the app in front at once; `FocusGuardService` (foreground service, only while something is blocked or has a daily limit) checks it every second with usage access. Both go through `BlockEnforcer`.

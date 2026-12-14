@@ -1,0 +1,116 @@
+package com.strictfocus
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+private val KNOB = 46.dp
+private val GAP = 5.dp
+
+/**
+ * Starts something only when the knob is pulled to the other end, so never by accident.
+ * A screen reader can start it with its usual double tap.
+ */
+@Composable
+fun SlideToStart(isDark: Boolean, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onStart: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val touch = LocalHapticFeedback.current
+    val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val start by rememberUpdatedState(onStart)
+    val place = remember { Animatable(0f) } // 0 = left, 1 = at the other end
+    val shape = RoundedCornerShape(14.dp)
+
+    BoxWithConstraints(
+        modifier.fillMaxWidth().height(KNOB + GAP * 2).clip(shape)
+            .background(if (enabled) accentSoftColor(isDark) else raisedColor(isDark))
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                if (enabled) onClick(label) { start(); true } else disabled()
+            }
+            .pointerInput(enabled) {
+                // A tap shows what to do instead: the knob moves a little and comes back.
+                if (enabled) detectTapGestures {
+                    scope.launch {
+                        place.animateTo(0.14f, tween(150, easing = DaybookEase))
+                        place.animateTo(0f, tween(260, easing = DaybookEase))
+                    }
+                }
+            }
+    ) {
+        val way = with(LocalDensity.current) { (maxWidth - KNOB - GAP * 2).toPx() }.coerceAtLeast(1f)
+        // What has been pulled over fills up behind the knob.
+        if (enabled) Box(
+            Modifier.fillMaxHeight().width(GAP * 2 + KNOB + (maxWidth - KNOB - GAP * 2) * place.value)
+                .graphicsLayer { alpha = (place.value * 4f).coerceAtMost(1f) }.clip(shape).background(accentColor(isDark))
+        )
+        Text(
+            label, color = if (enabled) accentTextColor(isDark) else mutedColor(isDark), fontSize = 13.sp,
+            fontWeight = LabelWeight, fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.Center)
+                .padding(start = if (enabled) KNOB + GAP * 2 else 12.dp, end = 12.dp)
+                .graphicsLayer { alpha = (1f - place.value * 1.8f).coerceIn(0f, 1f) }
+        )
+        if (enabled) Box(
+            Modifier.padding(GAP).offset { IntOffset((place.value * way).roundToInt(), 0) }.size(KNOB)
+                // The phone's own "back" swipe starts at the same edge.
+                .systemGestureExclusion()
+                .testTag("knob")
+                .draggable(
+                    rememberDraggableState { moved ->
+                        scope.launch { place.snapTo((place.value + moved / way).coerceIn(0f, 1f)) }
+                    },
+                    Orientation.Horizontal, reverseDirection = rightToLeft,
+                    onDragStopped = {
+                        if (place.value >= 0.85f) {
+                            place.animateTo(1f, tween(90))
+                            touch.performHapticFeedback(HapticFeedbackType.LongPress)
+                            start()
+                        }
+                        place.animateTo(0f, tween(320, easing = DaybookEase))
+                    }
+                )
+                .clip(RoundedCornerShape(10.dp)).background(accentColor(isDark)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                if (place.value >= 0.85f) Icons.Filled.Lock else Icons.Filled.KeyboardDoubleArrowRight, contentDescription = null,
+                tint = onAccentColor(isDark), modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}

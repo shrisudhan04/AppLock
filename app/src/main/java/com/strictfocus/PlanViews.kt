@@ -199,7 +199,7 @@ private fun PlanRow(isDark: Boolean, onClick: () -> Unit, content: @Composable R
 }
 
 @Composable
-private fun RowTitle(isDark: Boolean, text: String) = Text(
+internal fun RowTitle(isDark: Boolean, text: String) = Text(
     text, color = mainTextColor(isDark), fontSize = 15.sp, fontWeight = FontWeight.Medium, fontFamily = UiFont,
     maxLines = 1, overflow = TextOverflow.Ellipsis
 )
@@ -210,7 +210,7 @@ internal fun Note(isDark: Boolean, text: String, color: androidx.compose.ui.grap
 
 /** A popup with its buttons at the bottom. [onSave] returns what is wrong, or null when it was saved. */
 @Composable
-private fun EditDialog(
+internal fun EditDialog(
     isDark: Boolean, title: String, draft: Any, onDismiss: () -> Unit, onSave: () -> String?, onDelete: (() -> Unit)?,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -253,7 +253,7 @@ private fun EditDialog(
 }
 
 @Composable
-private fun NameField(isDark: Boolean, name: String, hint: String, onChange: (String) -> Unit) = Column {
+internal fun NameField(isDark: Boolean, name: String, hint: String, onChange: (String) -> Unit) = Column {
     Text("Name", color = mainTextColor(isDark), fontSize = 13.sp, fontWeight = LabelWeight, fontFamily = UiFont)
     Spacer(Modifier.height(6.dp))
     OutlinedTextField(
@@ -443,7 +443,7 @@ private fun PlanDialog(isDark: Boolean, plan: WeeklyPlan, apps: List<InstalledAp
 }
 
 @Composable
-private fun TimeButton(isDark: Boolean, label: String, minutes: Int, modifier: Modifier, onClick: () -> Unit) = Surface(
+internal fun TimeButton(isDark: Boolean, label: String, minutes: Int, modifier: Modifier, onClick: () -> Unit) = Surface(
     onClick = onClick, modifier = modifier, shape = RoundedCornerShape(10.dp), color = surfaceColor(isDark),
     border = BorderStroke(1.dp, strongLineColor(isDark))
 ) {
@@ -503,7 +503,7 @@ private fun LimitDialog(
         },
         onDelete = edited?.let { { Plans.removeLimit(it); onClose() } }
     ) {
-        if (edited != null) RowTitle(isDark, apps.find { it.packageName == edited }?.label ?: edited)
+        if (edited != null) RowTitle(isDark, apps.find { it.packageName == edited }?.label ?: appName(LocalContext.current, edited))
         else AppsButton(isDark, apps, chosen) { chosen = it }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             NumberField(isDark, "Hours a day", minutes / 60L, 23, Modifier.weight(1f)) { minutes = it.toInt() * 60 + minutes % 60 }

@@ -330,7 +330,7 @@ private fun TimerButtons(isDark: Boolean, clock: ClockNow, selected: Set<String>
         if (allowed) begin() else permission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
     if (asking) StartDialog(
-        isDark, toBlock, if (clock.isRounds) rounds else null, clock.total,
+        isDark, toBlock, if (clock.isRounds) rounds else null, clock.total, isTimer = true,
         onBlock = {
             asking = false
             if (PhoneAccess.read(context).accessibility) {
@@ -341,11 +341,11 @@ private fun TimerButtons(isDark: Boolean, clock: ClockNow, selected: Set<String>
                 Toast.makeText(context, "Turn on the StrictFocus accessibility service first, then start again.", Toast.LENGTH_LONG).show()
             }
         },
-        onOnlyTimer = {
+        onOnlyTimer = if (clock.isRounds) null else ({
             asking = false
             blocking = false
             start()
-        },
+        }),
         onDismiss = { asking = false }
     )
 
@@ -403,11 +403,11 @@ private fun BlockedNote(isDark: Boolean, clock: ClockNow) = Note(
     isDark, "${appCount(clock.blocked)} blocked until ${formatTime(FocusClock.now() + clock.left)}, even if you stop the timer."
 )
 
-/** Asks before anything is blocked, as a block can't be ended early. [rounds] is null for the plain timer. */
+/** Asks before anything is blocked, as a block can't be ended early. [rounds] is null for one block of the whole [length]. */
 @Composable
-private fun StartDialog(
-    isDark: Boolean, packages: Set<String>, rounds: RoundSettings?, length: Long,
-    onBlock: () -> Unit, onOnlyTimer: () -> Unit, onDismiss: () -> Unit
+internal fun StartDialog(
+    isDark: Boolean, packages: Set<String>, rounds: RoundSettings?, length: Long, isTimer: Boolean,
+    onBlock: () -> Unit, onOnlyTimer: (() -> Unit)?, onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val apps = remember(packages) {
@@ -421,7 +421,7 @@ private fun StartDialog(
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(
                     "Block ${appCount(apps.size)} for " +
-                            (if (rounds == null) FocusTimer.lengthText(length) else "${rounds.count} × ${rounds.focus} min") + "?",
+                            (if (rounds == null) FocusTimer.lengthText((length + 30_000L) / 60_000L * 60_000L).ifEmpty { FocusTimer.lengthText(length) } else "${rounds.count} × ${rounds.focus} min") + "?",
                     color = mainTextColor(isDark), fontSize = 22.sp, lineHeight = 1.2.em, letterSpacing = (-0.01).em,
                     fontWeight = HeadingWeight, fontFamily = DisplayFont
                 )
@@ -441,14 +441,13 @@ private fun StartDialog(
                     }
                 }
                 Note(
-                    isDark, if (rounds == null) "Blocked until ${formatTime(FocusClock.now() + length)}. You can't pause the timer or end the block before then."
+                    isDark, if (rounds == null) "Blocked until ${formatTime(FocusClock.now() + length)}. " +
+                            if (isTimer) "You can't pause the timer or end the block before then." else "You can't end the block before then."
                     else "Blocked while you focus and open in the breaks. A round that has started can't be ended early."
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onBlock, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(10.dp)) {
-                        Text("Block and start", fontFamily = UiFont)
-                    }
-                    if (rounds == null) OutlinedButton(
+                    SlideToStart(isDark, "Slide to block and start", onStart = onBlock)
+                    if (onOnlyTimer != null) OutlinedButton(
                         onClick = onOnlyTimer, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, strongLineColor(isDark)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = mainTextColor(isDark))

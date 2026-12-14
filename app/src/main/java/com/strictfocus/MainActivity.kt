@@ -38,6 +38,9 @@ import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -123,6 +126,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private const val ALL = "all"
+private const val FAVORITES = "favorites"
+
 /** What the app list shows about one app's blocks. */
 private data class AppBlock(val activeUntil: Long?, val nextStart: Long?)
 
@@ -166,7 +172,10 @@ private fun Dashboard(
     var report by remember { mutableStateOf(Attempts.report(context)) }
     val groups = Plans.data.collectAsState().value.groups
 
-    var appFilter by rememberSaveable { mutableIntStateOf(0) } // 0 = all, 1 = favorites
+    var appFilter by rememberSaveable { mutableStateOf(ALL) } // ALL, FAVORITES or the id of a group
+    val sessions by Sessions.all.collectAsState()
+    var editing by remember { mutableStateOf<Session?>(null) }
+    var starting by remember { mutableStateOf<Session?>(null) }
     var durationMinutes by rememberSaveable { mutableIntStateOf(120) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0 = focus, 1 = blocked apps, 2 = timer, 3 = plans
     LaunchedEffect(activity.openTimer) {
@@ -232,10 +241,12 @@ private fun Dashboard(
 
     val installed = apps.orEmpty()
     val labels = remember(apps) { installed.associate { it.packageName to it.label } }
-    val filteredApps = remember(apps, appFilter, favorites, search) {
+    // A group can be deleted while it is chosen here.
+    val inFilter = if (appFilter == FAVORITES) favorites else groups.find { it.id == appFilter }?.packages
+    val filteredApps = remember(apps, inFilter, search) {
         val query = search.trim()
         installed.filter { app ->
-            (appFilter == 0 || app.packageName in favorites) &&
+            (inFilter == null || app.packageName in inFilter) &&
                     app.label.contains(query, ignoreCase = true)
         }
     }
@@ -251,19 +262,23 @@ private fun Dashboard(
         pendingApp = app
     }
 
-    fun start() {
-        if (!access.accessibility) {
-            openSettings(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            toast("Enable StrictFocus Accessibility Service, then return here.")
-            return
-        }
+    /** False while blocks can't work; then it opens the setting that is missing. */
+    fun canBlock(): Boolean {
+        if (access.accessibility) return true
+        openSettings(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        toast("Enable StrictFocus Accessibility Service, then return here.")
+        return false
+    }
+
+    fun block(packages: Collection<String>, length: Long) {
+        if (!canBlock()) return
         scope.launch {
             val now = FocusClock.now()
             runCatching {
-                StrictLockManager.addRules(context, toBlock, now, now + durationMinutes * 60_000L)
+                StrictLockManager.addRules(context, packages, now, now + length)
             }.onSuccess {
                 nowMillis.longValue = FocusClock.now()
-                FocusStatsStore.recordPlannedSession(context, durationMinutes, toBlock.size)
+                FocusStatsStore.recordPlannedSession(context, (length / 60_000L).toInt(), packages.size)
                 stats = FocusStatsStore.load(context)
                 if (!access.notifications && Build.VERSION.SDK_INT >= 33) {
                     notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -273,6 +288,29 @@ private fun Dashboard(
             }.onFailure {
                 toast(it.message ?: "Could not start the focus session.")
             }
+        }
+    }
+
+    fun startRounds(rounds: RoundSettings) {
+        if (!canBlock()) return
+        val elapsed = android.os.SystemClock.elapsedRealtime()
+        val timer = FocusTimer.state.value
+        // One that is over and still ringing makes room.
+        if (timer.isOver(elapsed)) FocusTimer.reset()
+        if (FocusRounds.phase()?.isOver == true) FocusRounds.stop()
+        if (FocusRounds.startedAt.value != null || FocusTimer.state.value.run { isRunning || isPaused }) {
+            toast("Stop the timer that is running first.")
+            selectedTab = 2
+            return
+        }
+        scope.launch {
+            FocusRounds.start(rounds)
+            nowMillis.longValue = FocusClock.now()
+            stats = FocusStatsStore.load(context)
+            if (!access.notifications && Build.VERSION.SDK_INT >= 33) {
+                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            selectedTab = 2
         }
     }
 
@@ -293,7 +331,8 @@ private fun Dashboard(
                         count = toBlock.size,
                         adding = activeRules.isNotEmpty(),
                         durationMinutes = durationMinutes,
-                        onStart = { start() }
+                        onDuration = { durationMinutes = it },
+                        onStart = { block(toBlock, durationMinutes * 60_000L) }
                     )
                     BottomMenu(isDark, selectedTab) { selectedTab = it }
                 }
@@ -333,10 +372,12 @@ private fun Dashboard(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 "StrictFocus", color = mainTextColor(isDark),
-                                fontSize = 30.sp, lineHeight = 1.2.em, letterSpacing = (-0.02).em, fontWeight = HeadingWeight, fontFamily = DisplayFont
+                                fontSize = 30.sp, lineHeight = 1.1.em, letterSpacing = (-0.02).em, fontWeight = HeadingWeight, fontFamily = DisplayFont
                             )
                             Text(
-                                "Make time for what matters.", color = mutedColor(isDark),
+                                if (stats.todayMinutes > 0) "${formatDuration(stats.todayMinutes * 60_000L)} planned today"
+                                else "Make time for what matters.",
+                                color = mutedColor(isDark),
                                 fontSize = 13.sp, fontFamily = UiFont
                             )
                         }
@@ -380,9 +421,11 @@ private fun Dashboard(
                     }
                 }
 
-                // Overview card
-                item(key = "overview", contentType = "card") {
+                // On the first page one line, and only while something is blocked
+                if (selectedTab != 0) item(key = "overview", contentType = "card") {
                     OverviewCard(isDark, activeRules, nowMillis)
+                } else if (activeRules.isNotEmpty()) item(key = "running", contentType = "running") {
+                    RunningLine(isDark, activeRules, nowMillis) { selectedTab = 1 }
                 }
 
                 if (selectedTab == 2) item(key = "timer", contentType = "timer") {
@@ -391,111 +434,47 @@ private fun Dashboard(
                 if (selectedTab == 3) item(key = "plans", contentType = "plans") { PlansTab(isDark, installed, access.usage) }
 
                 if (selectedTab == 0) {
-                    item(key = "duration", contentType = "card") {
-                        Box(Modifier.slideIn(0)) { DurationCard(isDark, durationMinutes) { durationMinutes = it } }
+                    item(key = "sessions", contentType = "sessions") {
+                        Box(Modifier.slideIn(0)) { SessionRow(isDark, sessions, onStart = { starting = it }, onEdit = { editing = it }) }
                     }
 
                     item(key = "choose", contentType = "heading") {
+                        val free = filteredApps.map { it.packageName }.filter { it !in blocks }.toSet()
+                        val allChosen = free.isNotEmpty() && selected.containsAll(free)
                         Row(Modifier.slideIn(1), verticalAlignment = Alignment.CenterVertically) {
-                            SectionHeading(isDark, "Choose apps", "${toBlock.size} selected")
-                            Spacer(Modifier.weight(1f))
-                            if (access.deviceOwner) Text(
-                                "Device Owner",
-                                color = mutedColor(isDark), fontSize = 12.sp, fontFamily = UiFont
-                            )
+                            Box(Modifier.weight(1f)) {
+                                SectionHeading(
+                                    isDark, "Choose apps",
+                                    if (toBlock.isEmpty()) "Hold an app to schedule a block" else "${toBlock.size} selected"
+                                )
+                            }
+                            if (toBlock.isNotEmpty()) TextButton(onClick = { selected = emptySet() }) {
+                                Text("Clear", color = mutedColor(isDark), fontFamily = UiFont)
+                            }
+                            if (free.isNotEmpty() && !allChosen) TextButton(onClick = { selected = selected + free }) {
+                                Text("Select all", color = accentTextColor(isDark), fontFamily = UiFont)
+                            }
                         }
                     }
 
-                    // Quick selection chips
-                    item(key = "chips", contentType = "chips") {
-                        val visiblePackages = filteredApps.map { it.packageName }.filter { it !in blocks }.toSet()
-                        val favoritePackages = installed.map { it.packageName }
-                            .filter { it in favorites && it !in blocks }.toSet()
-                        val allVisibleSelected = visiblePackages.isNotEmpty() && visiblePackages.all { it in selected }
-                        val allFavoritesSelected = favoritePackages.isNotEmpty() && favoritePackages.all { it in selected }
+                    item(key = "search", contentType = "search") { SearchField(isDark, search) { search = it } }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            SelectionActionChip(
-                                label = if (allVisibleSelected) "Deselect visible" else "Select visible",
-                                selected = allVisibleSelected,
-                                enabled = visiblePackages.isNotEmpty(),
-                                isDark = isDark,
-                                onClick = {
-                                    selected = if (allVisibleSelected) selected - visiblePackages
-                                    else selected + visiblePackages
-                                }
-                            )
-                            SelectionActionChip(
-                                label = if (allFavoritesSelected) "Deselect favorites" else "Select favorites",
-                                selected = allFavoritesSelected,
-                                enabled = favoritePackages.isNotEmpty(),
-                                isDark = isDark,
-                                onClick = {
-                                    selected = if (allFavoritesSelected) selected - favoritePackages
-                                    else selected + favoritePackages
-                                }
-                            )
-                            SelectionActionChip(
-                                label = "Clear selection",
-                                selected = false,
-                                enabled = toBlock.isNotEmpty(),
-                                isDark = isDark,
-                                onClick = { selected = emptySet() },
-                                secondary = true
-                            )
-                        }
-                    }
-
-                    if (groups.isNotEmpty()) item(key = "groups", contentType = "groups") {
-                        val free = installed.map { it.packageName }.filter { it !in blocks }.toSet()
-                        GroupChips(isDark, groups, free, selected) { selected = it }
-                    }
-
-                    // App filters
+                    // What the list shows; "Select all" then takes the whole group.
                     item(key = "filters", contentType = "filters") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            FilterButton(isDark, "All apps  ${installed.size}", appFilter == 0) { appFilter = 0 }
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterButton(isDark, "All  ${installed.size}", inFilter == null) { appFilter = ALL }
                             FilterButton(
-                                isDark, "Favorites  ${installed.count { it.packageName in favorites }}", appFilter == 1, Icons.Filled.Star
-                            ) { appFilter = 1 }
+                                isDark, "Favorites  ${installed.count { it.packageName in favorites }}", appFilter == FAVORITES, Icons.Filled.Star
+                            ) { appFilter = FAVORITES }
+                            groups.forEach { group ->
+                                FilterButton(
+                                    isDark, "${group.name}  ${installed.count { it.packageName in group.packages }}", appFilter == group.id
+                                ) { appFilter = group.id }
+                            }
                         }
-                    }
-
-                    // Search
-                    item(key = "search", contentType = "search") {
-                        OutlinedTextField(
-                            value = search,
-                            onValueChange = { search = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = {
-                                Text("Search installed apps…", color = mutedColor(isDark), fontFamily = UiFont)
-                            },
-                            leadingIcon = {
-                                Icon(Icons.Filled.Search, contentDescription = null, tint = accentColor(isDark))
-                            },
-                            trailingIcon = {
-                                if (search.isNotEmpty()) {
-                                    IconButton(onClick = { search = "" }) {
-                                        Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = mutedColor(isDark))
-                                    }
-                                }
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = accentColor(isDark),
-                                unfocusedBorderColor = strongLineColor(isDark),
-                                focusedContainerColor = surfaceColor(isDark),
-                                unfocusedContainerColor = surfaceColor(isDark),
-                                focusedTextColor = mainTextColor(isDark),
-                                unfocusedTextColor = mainTextColor(isDark),
-                                cursorColor = accentColor(isDark)
-                            )
-                        )
                     }
 
                     // App list
@@ -517,7 +496,7 @@ private fun Dashboard(
                                     modifier = Modifier.fillMaxWidth().padding(20.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    val noFavorites = appFilter == 1 && search.isBlank()
+                                    val noFavorites = appFilter == FAVORITES && search.isBlank()
                                     Text(
                                         if (noFavorites) "No favorite apps yet" else "No apps found",
                                         color = mainTextColor(isDark),
@@ -529,7 +508,7 @@ private fun Dashboard(
                                         else "Try another app name.",
                                         color = mutedColor(isDark), fontSize = 13.sp, fontFamily = UiFont
                                     )
-                                    TextButton(onClick = { search = ""; appFilter = 0 }) {
+                                    TextButton(onClick = { search = ""; appFilter = ALL }) {
                                         Text("Show all apps", color = accentColor(isDark), fontFamily = UiFont)
                                     }
                                 }
@@ -623,6 +602,24 @@ private fun Dashboard(
 
             if (update.offer) UpdateDialog(isDark, update)
 
+            editing?.let { SessionDialog(isDark, it, installed, isNew = sessions.none { old -> old.id == it.id }) { editing = null } }
+            starting?.let { session ->
+                val packages = session.packages.filterTo(mutableSetOf()) { it in labels }
+                val length = remember(session) { if (session.kind == SessionKind.Rounds) 0L else session.length(FocusClock.now()) }
+                if (packages.isEmpty()) LaunchedEffect(session) { // all of them were removed from the phone
+                    starting = null
+                    editing = session
+                } else StartDialog(
+                    isDark, packages, if (session.kind == SessionKind.Rounds) session.rounds else null, length, isTimer = false,
+                    onBlock = {
+                        starting = null
+                        if (session.kind == SessionKind.Rounds) startRounds(session.rounds.copy(packages = packages))
+                        else block(packages, session.length(FocusClock.now()))
+                    },
+                    onOnlyTimer = null, onDismiss = { starting = null }
+                )
+            }
+
             clockPackage?.let { pkg ->
                 blocks[pkg]?.activeUntil?.let { end ->
                     SessionClockDialog(
@@ -698,6 +695,25 @@ private fun WarningCard(isDark: Boolean, text: String, onClick: () -> Unit) {
 }
 
 @Composable
+private fun RunningLine(isDark: Boolean, activeRules: List<BlockRule>, now: LongState, onClick: () -> Unit) {
+    val end = activeRules.maxOf { it.endMillis }
+    val left by remember(end) { derivedStateOf { formatRemaining(end - now.longValue) } }
+    Surface(
+        onClick = onClick, shape = RoundedCornerShape(14.dp), color = successSoftColor(isDark), modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Lock, contentDescription = null, tint = successColor(isDark), modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "${appCount(activeRules.distinctBy { it.packageName }.size)} blocked", color = mainTextColor(isDark), fontSize = 15.sp,
+                fontWeight = FontWeight.Medium, fontFamily = UiFont, modifier = Modifier.weight(1f)
+            )
+            Text("$left left", color = successColor(isDark), fontSize = 13.sp, fontWeight = LabelWeight, fontFamily = UiFont)
+        }
+    }
+}
+
+@Composable
 private fun OverviewCard(isDark: Boolean, activeRules: List<BlockRule>, now: LongState) {
     val end = activeRules.maxOfOrNull { it.endMillis }
     val left by remember(end) { derivedStateOf { end?.let { formatRemaining(it - now.longValue) } } }
@@ -722,7 +738,7 @@ private fun OverviewCard(isDark: Boolean, activeRules: List<BlockRule>, now: Lon
             Text(
                 if (end != null)
                     "$count ${if (count == 1) "app" else "apps"} blocked · $left left. Blocks can't be removed early."
-                else "Check apps and press Block, or hold an app to schedule a block.",
+                else "Choose apps and slide to block them, or hold an app to schedule a block.",
                 color = mutedColor(isDark),
                 fontSize = 13.sp, fontFamily = UiFont
             )
@@ -730,81 +746,82 @@ private fun OverviewCard(isDark: Boolean, activeRules: List<BlockRule>, now: Lon
     }
 }
 
+/** Always at the bottom of the first page: how long, and the start. */
 @Composable
-private fun DurationCard(isDark: Boolean, minutes: Int, onChange: (Int) -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = surfaceColor(isDark)),
-        border = BorderStroke(1.dp, lineColor(isDark)),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Focus duration", color = mainTextColor(isDark),
-                    fontWeight = PanelWeight, fontSize = 17.sp, letterSpacing = (-0.01).em, fontFamily = UiFont
+private fun StartBar(
+    isDark: Boolean, count: Int, adding: Boolean, durationMinutes: Int, onDuration: (Int) -> Unit, onStart: () -> Unit
+) {
+    var exact by rememberSaveable { mutableStateOf(false) }
+    Surface(color = surfaceColor(isDark)) {
+        Column(Modifier.animateContentSize(tween(220, easing = DaybookEase))) {
+            HorizontalDivider(color = lineColor(isDark))
+            Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (exact) Slider(
+                    // Without steps, which would draw 238 tick marks.
+                    value = durationMinutes.toFloat(),
+                    onValueChange = { onDuration(it.roundToInt()) },
+                    valueRange = 1f..240f,
+                    modifier = Modifier.semantics { contentDescription = "Minutes" },
+                    colors = SliderDefaults.colors(
+                        thumbColor = accentColor(isDark),
+                        activeTrackColor = accentColor(isDark),
+                        inactiveTrackColor = raisedColor(isDark)
+                    )
                 )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    formatDuration(minutes * 60_000L), color = accentColor(isDark),
-                    fontWeight = PanelWeight, fontSize = 17.sp, letterSpacing = (-0.01).em, fontFamily = UiFont
-                )
-            }
-            // Without steps, which would draw 238 tick marks.
-            Slider(
-                value = minutes.toFloat(),
-                onValueChange = { onChange(it.roundToInt()) },
-                valueRange = 1f..240f,
-                colors = SliderDefaults.colors(
-                    thumbColor = accentColor(isDark),
-                    activeTrackColor = accentColor(isDark),
-                    inactiveTrackColor = raisedColor(isDark)
-                )
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(25 to "25 min", 50 to "50 min", 90 to "90 min", 120 to "2 hours", 180 to "3 hours", 240 to "4 hours")
-                    .forEach { (preset, label) ->
-                        FilterButton(isDark, label, minutes == preset) { onChange(preset) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val presets = listOf(25 to "25 min", 50 to "50 min", 90 to "90 min", 120 to "2 hours", 180 to "3 hours", 240 to "4 hours")
+                    FilterButton(
+                        isDark, if (exact || presets.none { it.first == durationMinutes }) formatDuration(durationMinutes * 60_000L) else "Set",
+                        exact || presets.none { it.first == durationMinutes }, Icons.Filled.Tune
+                    ) { exact = !exact }
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState(if (durationMinutes > 90) 10_000 else 0)), // in sight from the start
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        presets.forEach { (preset, label) ->
+                            FilterButton(isDark, label, !exact && durationMinutes == preset) {
+                                exact = false
+                                onDuration(preset)
+                            }
+                        }
                     }
+                }
+                SlideToStart(
+                    isDark, when {
+                        count == 0 -> "Select apps to block"
+                        adding -> "Slide to also block ${appCount(count)}"
+                        else -> "Slide to block ${appCount(count)}"
+                    }, enabled = count > 0, onStart = onStart
+                )
             }
         }
     }
 }
 
 @Composable
-private fun StartBar(isDark: Boolean, count: Int, adding: Boolean, durationMinutes: Int, onStart: () -> Unit) {
-    val touch = remember { MutableInteractionSource() }
-    Surface(color = backgroundColor(isDark)) {
-        Button(
-            enabled = count > 0,
-            onClick = onStart,
-            interactionSource = touch,
-            modifier = Modifier
-                .pressed(touch)
-                .padding(horizontal = 18.dp, vertical = 12.dp)
-                .fillMaxWidth()
-                .height(56.dp),
-            shape = RoundedCornerShape(10.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = accentColor(isDark),
-                contentColor = onAccentColor(isDark),
-                disabledContainerColor = raisedColor(isDark),
-                disabledContentColor = mutedColor(isDark)
-            )
-        ) {
-            Text(
-                if (count == 0) "Select apps to block"
-                else "${if (adding) "Also block" else "Block"} $count ${if (count == 1) "app" else "apps"} · " +
-                        formatDuration(durationMinutes * 60_000L),
-                fontWeight = FontWeight.Medium,
-                fontSize = 15.sp,
-                fontFamily = UiFont
-            )
+private fun SearchField(isDark: Boolean, search: String, onSearch: (String) -> Unit) = OutlinedTextField(
+    value = search,
+    onValueChange = onSearch,
+    modifier = Modifier.fillMaxWidth(),
+    placeholder = { Text("Search apps", color = mutedColor(isDark), fontFamily = UiFont) },
+    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = accentColor(isDark)) },
+    trailingIcon = {
+        if (search.isNotEmpty()) IconButton(onClick = { onSearch("") }) {
+            Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = mutedColor(isDark))
         }
-    }
-}
+    },
+    singleLine = true,
+    shape = RoundedCornerShape(10.dp),
+    colors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = accentColor(isDark),
+        unfocusedBorderColor = strongLineColor(isDark),
+        focusedContainerColor = surfaceColor(isDark),
+        unfocusedContainerColor = surfaceColor(isDark),
+        focusedTextColor = mainTextColor(isDark),
+        unfocusedTextColor = mainTextColor(isDark),
+        cursorColor = accentColor(isDark)
+    )
+)
 
 @Composable
 internal fun FilterButton(isDark: Boolean, label: String, chosen: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
@@ -1358,59 +1375,6 @@ internal fun formatCountdownHms(milliseconds: Long): String {
 }
 
 @Composable
-private fun SelectionActionChip(
-    label: String,
-    selected: Boolean,
-    enabled: Boolean,
-    isDark: Boolean,
-    onClick: () -> Unit,
-    secondary: Boolean = false
-) {
-    val chipColor = when {
-        !enabled -> surfaceColor(isDark)
-        selected -> accentSoftColor(isDark)
-        else -> surfaceColor(isDark)
-    }
-    val borderColor = if (selected) accentColor(isDark) else strongLineColor(isDark)
-
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(10.dp),
-        color = chipColor,
-        border = BorderStroke(1.dp, borderColor)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(
-                imageVector = when {
-                    secondary -> Icons.Filled.ClearAll
-                    selected -> Icons.Filled.Check
-                    else -> Icons.Filled.Add
-                },
-                contentDescription = null,
-                tint = if (secondary) mutedColor(isDark) else accentColor(isDark),
-                modifier = Modifier.size(16.dp)
-            )
-            Text(
-                label,
-                color = when {
-                    !enabled -> mutedColor(isDark)
-                    selected -> accentColor(isDark)
-                    else -> mainTextColor(isDark)
-                },
-                fontSize = 12.sp,
-                fontWeight = LabelWeight,
-                fontFamily = UiFont
-            )
-        }
-    }
-}
-
-@Composable
 private fun SectionHeading(isDark: Boolean, title: String, subtitle: String) {
     Column {
         Text(
@@ -1459,7 +1423,7 @@ private fun RowScope.MenuItem(isDark: Boolean, label: String, icon: ImageVector,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
     ) {
         Icon(icon, null, tint = color, modifier = Modifier.size(22.dp).graphicsLayer { translationY = hop.value * density })
-        Text(label, color = color, fontSize = 12.sp, fontWeight = LabelWeight, fontFamily = UiFont, maxLines = 1)
+        Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.Medium, fontFamily = UiFont, maxLines = 1)
     }
 }
 

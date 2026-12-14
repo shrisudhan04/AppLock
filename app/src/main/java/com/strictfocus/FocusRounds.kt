@@ -82,8 +82,15 @@ object FocusRounds {
             .putStringSet("packages", next.packages).apply()
     }
 
-    suspend fun start() {
+    /** Starts the rounds of the Timer page, or those of a [session]. */
+    suspend fun start(session: RoundSettings? = null) {
         if (started.value != null) return
+        if (session != null) {
+            val own = chosen.value
+            change(session)
+            prefs.edit().putBoolean("session", true).putInt("own_focus", own.focus).putInt("own_rest", own.rest)
+                .putInt("own_count", own.count).putStringSet("own_packages", own.packages).apply()
+        }
         val rounds = chosen.value
         if (rounds.packages.isNotEmpty()) {
             StrictLockManager.add(app, rounds.rules(FocusClock.now()))
@@ -99,6 +106,15 @@ object FocusRounds {
     fun stop() {
         started.value = null
         prefs.edit().remove("started").apply()
+        if (prefs.getBoolean("session", false)) {
+            prefs.edit().remove("session").apply()
+            change(
+                RoundSettings(
+                    prefs.getInt("own_focus", 25), prefs.getInt("own_rest", 5), prefs.getInt("own_count", 4),
+                    prefs.getStringSet("own_packages", emptySet()).orEmpty().toSet()
+                )
+            )
+        }
         FocusTimer.clearNotices(TimerReceiver.NEXT_PHASE)
         scope.launch { StrictLockManager.cancelUpcoming(app, SOURCE) }
     }

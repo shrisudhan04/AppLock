@@ -7,6 +7,7 @@ class StrictFocusApp : Application() {
         super.onCreate()
         FocusClock.init(this)
         Plans.init(this)
+        Sessions.init(this)
         StrictLockManager.init(this)
         FocusTimer.init(this)
         FocusRounds.init(this)
