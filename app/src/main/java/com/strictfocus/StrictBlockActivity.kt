@@ -1,331 +1,212 @@
+package com.strictfocus
 
-    package com.strictfocus
+import androidx.compose.ui.unit.em
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.Crossfade
+import androidx.compose.runtime.saveable.rememberSaveable
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
-    import androidx.activity.ComponentActivity
-    import androidx.activity.compose.setContent
-    import androidx.activity.compose.BackHandler
-    import android.os.Bundle
-    import androidx.compose.foundation.Canvas
-    import androidx.compose.foundation.layout.*
-    import androidx.compose.foundation.shape.RoundedCornerShape
-    import androidx.compose.material3.*
-    import androidx.compose.runtime.*
-    import androidx.compose.ui.Alignment
-    import androidx.compose.ui.Modifier
-    import androidx.compose.ui.graphics.Color
-    import androidx.compose.ui.graphics.StrokeCap
-    import androidx.compose.ui.text.font.Font
-    import androidx.compose.ui.text.font.FontFamily
-    import androidx.compose.ui.text.font.FontWeight
-    import androidx.compose.ui.unit.dp
-    import androidx.compose.ui.unit.sp
-    import kotlinx.coroutines.delay
-    import kotlinx.coroutines.flow.first
+/** Covers a blocked app. Without an app it shows the block that was just started. */
+class StrictBlockActivity : ComponentActivity() {
 
-    // Dark theme colors — matching MainActivity
-    private val DarkBg = Color(0xFF18181B)
-    private val DarkAccent = Color(0xFF8B5CF6)
-    private val DarkMint = Color(0xFF8CE6C3)
-    private val DarkMuted = Color(0xFFA1A1AA)
-    private val DarkTrack = Color(0xFF3F3F46)
-    private val DarkText = Color(0xFFFAFAFA)
+    private var blockedPackage by mutableStateOf<String?>(null)
+    private var isDark by mutableStateOf(true)
 
-    // Light theme colors — matching MainActivity
-    private val LightBg = Color(0xFFF3F4F6)
-    private val LightAccent = Color(0xFF7C3AED)
-    private val LightMint = Color(0xFF16865D)
-    private val LightMuted = Color(0xFF666678)
-    private val LightTrack = Color(0xFFE5E7EB)
-    private val LightText = Color(0xFF1B1B27)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        blockedPackage = intent.getStringExtra(EXTRA_PACKAGE)
+        if (savedInstanceState == null) countTry()
 
-    private val LockPoppins = FontFamily(
-        Font(R.font.poppins_regular, FontWeight.Normal),
-        Font(R.font.poppins_semibold, FontWeight.SemiBold)
-    )
+        readTheme()
 
-    class StrictBlockActivity : ComponentActivity() {
+        setContent {
+            BackHandler { leave() }
+            StrictFocusTheme(isDark) {
+                BlockScreen(isDark, blockedPackage, onLeave = ::leave, onEnded = ::finish)
+            }
+        }
+    }
 
-        override fun onCreate(savedInstanceState: Bundle?) {
-            super.onCreate(savedInstanceState)
+    private fun readTheme() {
+        isDark = getSharedPreferences("strictfocus_preferences", MODE_PRIVATE).getBoolean("dark_theme", true)
+        val bars = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { isDark }
+        enableEdgeToEdge(bars, bars)
+    }
 
-            // Read the same theme preference used by MainActivity.
-            val themePrefs = getSharedPreferences(
-                "strictfocus_preferences",
-                MODE_PRIVATE
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readTheme()
+        blockedPackage = intent.getStringExtra(EXTRA_PACKAGE)
+        countTry()
+    }
+
+    private fun countTry() = blockedPackage?.let { Attempts.record(this, it) }
+
+    override fun onResume() {
+        super.onResume()
+        BlockEnforcer.blockScreenVisible = true
+    }
+
+    override fun onPause() {
+        BlockEnforcer.blockScreenVisible = false
+        super.onPause()
+    }
+
+    /** Goes to the home screen, never back to the blocked app behind this screen. */
+    private fun leave() {
+        if (blockedPackage != null) {
+            startActivity(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
+        }
+        finish()
+    }
 
-            val isDarkTheme = themePrefs.getBoolean("dark_theme", true)
+    companion object {
+        private const val EXTRA_PACKAGE = "blocked_package"
 
-            val backgroundColor = if (isDarkTheme) DarkBg else LightBg
-            val accentColor = if (isDarkTheme) DarkAccent else LightAccent
-            val mintColor = if (isDarkTheme) DarkMint else LightMint
-            val mutedColor = if (isDarkTheme) DarkMuted else LightMuted
-            val trackColor = if (isDarkTheme) DarkTrack else LightTrack
-            val textColor = if (isDarkTheme) DarkText else LightText
+        fun intent(context: Context, packageName: String? = null): Intent =
+            Intent(context, StrictBlockActivity::class.java)
+                .putExtra(EXTRA_PACKAGE, packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+    }
+}
 
-            setContent {
+@Composable
+private fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> Unit, onEnded: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val appLabel = remember(packageName) {
+        packageName?.let { pkg ->
+            runCatching {
+                val manager = context.packageManager
+                manager.getApplicationLabel(manager.getApplicationInfo(pkg, 0)).toString()
+            }.getOrNull()
+        }
+    }
 
-                BackHandler(enabled = true) {
-                    // Back navigation is intentionally disabled.
+    var remaining by remember { mutableLongStateOf(0L) }
+    var source by remember { mutableStateOf<String?>(null) }
+    var progress by remember { mutableFloatStateOf(1f) }
+
+    LaunchedEffect(packageName) {
+        StrictLockManager.awaitRules()
+        while (true) {
+            val now = FocusClock.now()
+            val rule = StrictLockManager.activeRules(now)
+                .filter { packageName == null || it.packageName == packageName }
+                .maxByOrNull { it.endMillis }
+            if (rule == null) {
+                onEnded()
+                break
+            }
+            remaining = rule.endMillis - now
+            source = rule.source
+            progress = remaining.toFloat() / (rule.endMillis - rule.startMillis)
+            delay(1000)
+        }
+    }
+
+    Surface(modifier = Modifier.fillMaxSize(), color = backgroundColor(isDark)) {
+        Column(
+            modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 26.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                LockText("StrictFocus", accentTextColor(isDark), 22, HeadingWeight, font = DisplayFont)
+                Spacer(Modifier.height(10.dp))
+                LockText(
+                    if (appLabel != null) "$appLabel is blocked" else "Stay in your zone.",
+                    mainTextColor(isDark), 30, HeadingWeight, font = DisplayFont
+                )
+                LockText(
+                    when (source) {
+                        Plans.LIMIT -> "You've used today's time for this app."
+                        FocusTimer.SOURCE -> "It opens again when your timer ends."
+                        FocusRounds.SOURCE -> "It opens again in the break."
+                        else -> "The distractions can wait."
+                    }, mutedColor(isDark), 13)
+            }
+
+            // The lock closes first, and the ring draws itself.
+            var locked by rememberSaveable(packageName) { mutableStateOf(false) }
+            LaunchedEffect(packageName) {
+                delay(900)
+                locked = true
+            }
+            val ring = rememberGrow()
+            val part by animateFloatAsState(progress.coerceIn(0f, 1f), tween(900), label = "ring")
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(270.dp).breathing()) {
+                Canvas(Modifier.fillMaxSize().padding(8.dp)) {
+                    val stroke = Stroke(width = 15.dp.toPx(), cap = StrokeCap.Round)
+                    drawArc(raisedColor(isDark), -90f, 360f, useCenter = false, style = stroke)
+                    drawArc(accentColor(isDark), -90f, 360f * part * ring.value, useCenter = false, style = stroke)
                 }
+                Crossfade(locked, animationSpec = tween(260), label = "lock") { isLocked -> if (!isLocked) ClosingLock(
+                    accentColor(isDark), Modifier.size(84.dp)
+                ) else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    LockText("Time remaining", mutedColor(isDark), 13)
+                    Spacer(Modifier.height(12.dp))
+                    LockText(formatCountdownHms(remaining), mainTextColor(isDark), 30, HeadingWeight, font = DisplayFont)
+                    Spacer(Modifier.height(8.dp))
+                    LockText("Focus mode active", successColor(isDark), 13, LabelWeight)
+                } }
+            }
 
-                MaterialTheme(
-                    colorScheme = if (isDarkTheme) {
-                        darkColorScheme(
-                            primary = accentColor,
-                            secondary = mintColor,
-                            background = backgroundColor,
-                            surface = backgroundColor,
-                            onSurface = textColor
-                        )
-                    } else {
-                        lightColorScheme(
-                            primary = accentColor,
-                            secondary = mintColor,
-                            background = backgroundColor,
-                            surface = Color.White,
-                            onSurface = textColor
-                        )
-                    },
-                    typography = Typography(
-                        displayLarge = MaterialTheme.typography.displayLarge.copy(
-                            fontFamily = LockPoppins
-                        ),
-                        headlineLarge = MaterialTheme.typography.headlineLarge.copy(
-                            fontFamily = LockPoppins
-                        ),
-                        titleLarge = MaterialTheme.typography.titleLarge.copy(
-                            fontFamily = LockPoppins
-                        ),
-                        bodyLarge = MaterialTheme.typography.bodyLarge.copy(
-                            fontFamily = LockPoppins
-                        ),
-                        bodyMedium = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = LockPoppins
-                        )
-                    )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                LockText("You chose to protect this time.", mainTextColor(isDark), 15, FontWeight.Medium)
+                Spacer(Modifier.height(7.dp))
+                LockText("Take a breath. One task at a time.", mutedColor(isDark), 13)
+                Spacer(Modifier.height(22.dp))
+                Button(
+                    onClick = onLeave,
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = accentColor(isDark), contentColor = onAccentColor(isDark))
                 ) {
-
-                    var remaining by remember {
-                        mutableLongStateOf(0L)
-                    }
-
-                    var initial by remember {
-                        mutableLongStateOf(1L)
-                    }
-
-                    LaunchedEffect(Unit) {
-
-                        while (true) {
-
-                            val session = StrictLockManager
-                                .sessionFlow(this@StrictBlockActivity)
-                                .first()
-
-                            remaining = session.remainingMillis()
-
-                            if (initial == 1L && remaining > 0L) {
-                                initial = remaining
-                            }
-
-                            if (remaining <= 0L) {
-
-                                StrictLockManager.clear(
-                                    this@StrictBlockActivity
-                                )
-
-                                finish()
-                                break
-                            }
-
-                            delay(1000)
-                        }
-                    }
-
-                    val totalSeconds = remaining / 1000L
-
-                    val hours = totalSeconds / 3600L
-                    val minutes = (totalSeconds % 3600L) / 60L
-                    val seconds = totalSeconds % 60L
-
-                    val progress = (
-                            remaining.toFloat() /
-                                    initial.coerceAtLeast(1L)
-                            ).coerceIn(0f, 1f)
-
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = backgroundColor
-                    ) {
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(
-                                    horizontal = 26.dp,
-                                    vertical = 34.dp
-                                ),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.SpaceBetween
-                        ) {
-
-                            // Header
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-
-                                Text(
-                                    text = "STRICTFOCUS",
-                                    color = accentColor,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 2.sp,
-                                    fontFamily = LockPoppins
-                                )
-
-                                Spacer(Modifier.height(10.dp))
-
-                                Text(
-                                    text = "Stay in your zone.",
-                                    color = textColor,
-                                    fontSize = 27.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = LockPoppins
-                                )
-
-                                Text(
-                                    text = "The distractions can wait.",
-                                    color = mutedColor,
-                                    fontSize = 13.sp,
-                                    fontFamily = LockPoppins
-                                )
-                            }
-
-                            // Circular countdown timer
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.size(270.dp)
-                            ) {
-
-                                Canvas(
-                                    modifier = Modifier.fillMaxSize()
-                                ) {
-
-                                    // Background circle
-                                    drawArc(
-                                        color = trackColor,
-                                        startAngle = -90f,
-                                        sweepAngle = 360f,
-                                        useCenter = false,
-                                        style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                            width = 15.dp.toPx(),
-                                            cap = StrokeCap.Round
-                                        )
-                                    )
-
-                                    // Progress circle
-                                    drawArc(
-                                        color = accentColor,
-                                        startAngle = -90f,
-                                        sweepAngle = 360f * progress,
-                                        useCenter = false,
-                                        style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                            width = 15.dp.toPx(),
-                                            cap = StrokeCap.Round
-                                        )
-                                    )
-                                }
-
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-
-                                    Text(
-                                        text = "TIME REMAINING",
-                                        color = mutedColor,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 1.4.sp,
-                                        fontFamily = LockPoppins
-                                    )
-
-                                    Spacer(Modifier.height(12.dp))
-
-                                    Text(
-                                        text = "%02d:%02d:%02d".format(
-                                            hours,
-                                            minutes,
-                                            seconds
-                                        ),
-                                        color = textColor,
-                                        fontSize = 31.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = LockPoppins
-                                    )
-
-                                    Spacer(Modifier.height(8.dp))
-
-                                    Text(
-                                        text = "Focus mode active",
-                                        color = mintColor,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = LockPoppins
-                                    )
-                                }
-                            }
-
-                            // Bottom section
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-
-                                Text(
-                                    text = "You chose to protect this time.",
-                                    color = textColor,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = LockPoppins
-                                )
-
-                                Spacer(Modifier.height(7.dp))
-
-                                Text(
-                                    text = "Take a breath. One task at a time.",
-                                    color = mutedColor,
-                                    fontSize = 12.sp,
-                                    fontFamily = LockPoppins
-                                )
-
-                                Spacer(Modifier.height(22.dp))
-
-                                Button(
-                                    onClick = {
-                                        // Return to the existing MainActivity.
-                                        // Focus session and app blocks remain active.
-                                        finish()
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(54.dp),
-                                    shape = RoundedCornerShape(17.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = accentColor,
-                                        contentColor = Color.White
-                                    )
-                                ) {
-
-                                    Text(
-                                        text = "RETURN TO HOME",
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 0.7.sp,
-                                        fontFamily = LockPoppins
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    LockText(
+                        if (packageName != null) "Go to home screen" else "Done",
+                        onAccentColor(isDark), 15, FontWeight.Medium
+                    )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun LockText(
+    text: String, color: Color, size: Int, weight: FontWeight = FontWeight.Normal,
+    font: FontFamily = UiFont
+) = Text(
+    text, color = color, style = LocalTextStyle.current.copy(fontFeatureSettings = "lnum, tnum"), fontSize = size.sp, lineHeight = 1.35.em,
+    letterSpacing = if (size >= 22) (-0.01).em else 0.em, fontWeight = weight,
+    fontFamily = font, textAlign = TextAlign.Center,
+    maxLines = 2, overflow = TextOverflow.Ellipsis
+)

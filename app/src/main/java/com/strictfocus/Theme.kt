@@ -1,0 +1,109 @@
+package com.strictfocus
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+
+/** Daybook's theme: cool paper with an ink-blue accent (the colors of its src/styles/tokens.css). */
+
+internal fun backgroundColor(isDark: Boolean) = if (isDark) Color(0xFF0D1220) else Color(0xFFEEF1F5)
+internal fun surfaceColor(isDark: Boolean) = if (isDark) Color(0xFF141A2A) else Color(0xFFFFFFFF)
+internal fun fieldColor(isDark: Boolean) = if (isDark) Color(0xFF192033) else Color(0xFFF7F8FA)
+internal fun raisedColor(isDark: Boolean) = if (isDark) Color(0xFF242D43) else Color(0xFFE5E9F0)
+internal fun lineColor(isDark: Boolean) = if (isDark) Color(0xFF242D43) else Color(0xFFDDE2EA)
+internal fun strongLineColor(isDark: Boolean) = if (isDark) Color(0xFF36415E) else Color(0xFFC3CAD6)
+internal fun mainTextColor(isDark: Boolean) = if (isDark) Color(0xFFE5E9F3) else Color(0xFF182034)
+internal fun mutedColor(isDark: Boolean) = if (isDark) Color(0xFFA8B1C5) else Color(0xFF4A5468)
+internal fun faintColor(isDark: Boolean) = if (isDark) Color(0xFF8089A0) else Color(0xFF6F788B)
+internal fun accentColor(isDark: Boolean) = if (isDark) Color(0xFF7F97F8) else Color(0xFF2F55D4)
+internal fun accentSoftColor(isDark: Boolean) = if (isDark) Color(0xFF1D2850) else Color(0xFFE6ECFC)
+internal fun accentTextColor(isDark: Boolean) = if (isDark) Color(0xFFA9B9FB) else Color(0xFF2442A8)
+internal fun onAccentColor(isDark: Boolean) = if (isDark) Color(0xFF0D1220) else Color(0xFFFFFFFF)
+internal fun successColor(isDark: Boolean) = if (isDark) Color(0xFF4FC17E) else Color(0xFF1F7A44)
+internal fun successSoftColor(isDark: Boolean) = if (isDark) Color(0xFF15301F) else Color(0xFFE3F3E9)
+internal fun warningColor(isDark: Boolean) = if (isDark) Color(0xFFF0B43C) else Color(0xFF9A6A00)
+internal fun warningSoftColor(isDark: Boolean) = if (isDark) Color(0xFF352A12) else Color(0xFFFDF1D8)
+internal fun dangerColor(isDark: Boolean) = if (isDark) Color(0xFFF2766D) else Color(0xFFC4372F)
+
+@Composable
+fun StrictFocusTheme(isDark: Boolean, content: @Composable () -> Unit) {
+    val base = if (isDark) darkColorScheme() else lightColorScheme()
+    MaterialTheme(
+        colorScheme = base.copy(
+            primary = accentColor(isDark),
+            onPrimary = onAccentColor(isDark),
+            primaryContainer = accentSoftColor(isDark),
+            onPrimaryContainer = accentTextColor(isDark),
+            secondary = accentColor(isDark),
+            onSecondary = onAccentColor(isDark),
+            secondaryContainer = accentSoftColor(isDark),
+            onSecondaryContainer = accentTextColor(isDark),
+            tertiary = accentColor(isDark),
+            onTertiary = onAccentColor(isDark),
+            tertiaryContainer = accentSoftColor(isDark),
+            onTertiaryContainer = accentTextColor(isDark),
+            background = backgroundColor(isDark),
+            onBackground = mainTextColor(isDark),
+            surface = surfaceColor(isDark),
+            onSurface = mainTextColor(isDark),
+            surfaceVariant = raisedColor(isDark),
+            onSurfaceVariant = mutedColor(isDark),
+            surfaceTint = surfaceColor(isDark),
+            surfaceContainerLowest = surfaceColor(isDark),
+            surfaceContainerLow = surfaceColor(isDark),
+            surfaceContainer = surfaceColor(isDark),
+            surfaceContainerHigh = surfaceColor(isDark),
+            surfaceContainerHighest = raisedColor(isDark),
+            outline = strongLineColor(isDark),
+            outlineVariant = lineColor(isDark),
+            error = dangerColor(isDark)
+        ),
+        shapes = Shapes(
+            extraSmall = RoundedCornerShape(6.dp),
+            small = RoundedCornerShape(6.dp),
+            medium = RoundedCornerShape(10.dp),
+            large = RoundedCornerShape(16.dp),
+            extraLarge = RoundedCornerShape(16.dp)
+        ),
+        typography = DaybookType,
+        content = content
+    )
+}
+
+/** Daybook's text: its sizes and weights, and no extra space between letters. */
+private fun text(size: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(
+    fontFamily = UiFont, fontSize = size.sp, fontWeight = weight, lineHeight = 1.5.em, letterSpacing = 0.em
+)
+
+private fun heading(size: Int) = TextStyle(
+    fontFamily = DisplayFont, fontSize = size.sp, fontWeight = HeadingWeight, lineHeight = 1.2.em, letterSpacing = (-0.01).em
+)
+
+private val DaybookType = Typography(
+    // The time picker's numbers are the only ones this big.
+    displayLarge = heading(48),
+    displayMedium = heading(40),
+    displaySmall = heading(30),
+    headlineLarge = heading(30),
+    headlineMedium = heading(22),
+    headlineSmall = heading(22),
+    titleLarge = heading(22),
+    titleMedium = text(17, PanelWeight),
+    titleSmall = text(13, LabelWeight),
+    bodyLarge = text(15),
+    bodyMedium = text(13),
+    bodySmall = text(12),
+    labelLarge = text(13, LabelWeight),
+    labelMedium = text(12, FontWeight.Medium),
+    labelSmall = text(12, FontWeight.Medium)
+)
