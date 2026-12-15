@@ -27,6 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
+import androidx.compose.material3.TextButton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -231,7 +233,7 @@ fun SessionDialog(isDark: Boolean, session: Session, apps: List<InstalledApp>, i
                 }
             }
             SessionKind.Until -> TimeButton(isDark, "Ends at", draft.amount, Modifier.fillMaxWidth()) { picking = true }
-            SessionKind.Rounds -> NumberField(isDark, "Rounds of 25 min, with breaks of 5 min", draft.amount.toLong(), 12, Modifier.fillMaxWidth()) {
+            SessionKind.Rounds -> NumberField(isDark, "Rounds of 25 min, with breaks of 5 min", draft.amount.toLong(), 12, Modifier.fillMaxWidth(), min = 1) {
                 draft = draft.copy(amount = it.toInt())
             }
         }
@@ -242,4 +244,32 @@ fun SessionDialog(isDark: Boolean, session: Session, apps: List<InstalledApp>, i
         withTime(FocusClock.now(), draft.amount / 60, draft.amount % 60),
         onPick = { hour, minute -> draft = draft.copy(amount = hour * 60 + minute) }, onDismiss = { picking = false }
     )
+}
+
+/** The round + of the menu: chosen apps for a time, started with a slide. */
+@Composable
+fun NewBlockSheet(
+    isDark: Boolean, apps: List<InstalledApp>, chosenAtFirst: Set<String>, minutesAtFirst: Int,
+    onStart: (Set<String>, Int) -> Unit, onDismiss: () -> Unit
+) {
+    var chosen by remember { mutableStateOf(chosenAtFirst) }
+    var minutes by remember { mutableIntStateOf(minutesAtFirst) }
+    Sheet(isDark, onDismiss) {
+        Text(
+            "New block", color = mainTextColor(isDark), fontSize = 22.sp, lineHeight = 1.2.em, letterSpacing = (-0.01).em,
+            fontWeight = HeadingWeight, fontFamily = DisplayFont
+        )
+        AppsButton(isDark, apps, chosen) { chosen = it }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            NumberField(isDark, "Hours", minutes / 60L, 23, Modifier.weight(1f)) { minutes = maxOf(1, it.toInt() * 60 + minutes % 60) }
+            NumberField(isDark, "Minutes", minutes % 60L, 59, Modifier.weight(1f)) { minutes = maxOf(1, minutes / 60 * 60 + it.toInt()) }
+        }
+        Note(isDark, "Blocked until ${formatTime(FocusClock.now() + minutes * 60_000L)}. You can't end the block before then.")
+        SlideToStart(
+            isDark, if (chosen.isEmpty()) "Choose apps first" else "Slide to block ${appCount(chosen.size)}", enabled = chosen.isNotEmpty()
+        ) { onStart(chosen, minutes) }
+        TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+            Text("Cancel", color = mutedColor(isDark), fontFamily = UiFont)
+        }
+    }
 }

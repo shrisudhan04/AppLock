@@ -42,24 +42,3 @@ fun DayPicker(millis: Long, onPick: (year: Int, month: Int, day: Int) -> Unit, o
         DatePicker(state, showModeToggle = false, modifier = Modifier.verticalScroll(rememberScrollState()))
     }
 }
-
-/** Picks a time, in the app's own theme and font. */
-@Composable
-fun ClockPicker(millis: Long, onPick: (hour: Int, minute: Int) -> Unit, onDismiss: () -> Unit) {
-    val time = Calendar.getInstance().apply { timeInMillis = millis }
-    val state = rememberTimePickerState(time.get(Calendar.HOUR_OF_DAY), time.get(Calendar.MINUTE), is24Hour = false)
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                TimePicker(state, layoutType = TimePickerLayoutType.Vertical)
-                Row(Modifier.align(Alignment.End)) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    TextButton(onClick = { onPick(state.hour, state.minute); onDismiss() }) { Text("OK") }
-                }
-            }
-        }
-    }
-}

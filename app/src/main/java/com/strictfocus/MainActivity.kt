@@ -176,6 +176,7 @@ private fun Dashboard(
     val sessions by Sessions.all.collectAsState()
     var editing by remember { mutableStateOf<Session?>(null) }
     var starting by remember { mutableStateOf<Session?>(null) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     var durationMinutes by rememberSaveable { mutableIntStateOf(120) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0 = focus, 1 = blocked apps, 2 = timer, 3 = plans
     LaunchedEffect(activity.openTimer) {
@@ -314,6 +315,8 @@ private fun Dashboard(
         }
     }
 
+    val sheets = remember { SheetHost() }
+    CompositionLocalProvider(LocalSheetHost provides sheets) { Box(Modifier.fillMaxSize()) {
     ModalNavigationDrawer(
         drawerState = drawerState,
         scrimColor = Color.Black.copy(alpha = 0.42f),
@@ -334,7 +337,7 @@ private fun Dashboard(
                         onDuration = { durationMinutes = it },
                         onStart = { block(toBlock, durationMinutes * 60_000L) }
                     )
-                    BottomMenu(isDark, selectedTab) { selectedTab = it }
+                    BottomMenu(isDark, selectedTab, onAdd = { adding = true }) { selectedTab = it }
                 }
             }
         ) { padding ->
@@ -620,6 +623,15 @@ private fun Dashboard(
                 )
             }
 
+            if (adding) NewBlockSheet(
+                isDark, installed, toBlock.toSet(), durationMinutes,
+                onStart = { packages, minutes ->
+                    adding = false
+                    block(packages, minutes * 60_000L)
+                },
+                onDismiss = { adding = false }
+            )
+
             clockPackage?.let { pkg ->
                 blocks[pkg]?.activeUntil?.let { end ->
                     SessionClockDialog(
@@ -671,6 +683,8 @@ private fun Dashboard(
             }
         }
     }
+    SheetLayer(sheets)
+    } }
 }
 
 @Composable
@@ -756,18 +770,14 @@ private fun StartBar(
         Column(Modifier.animateContentSize(tween(220, easing = DaybookEase))) {
             HorizontalDivider(color = lineColor(isDark))
             Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (exact) Slider(
-                    // Without steps, which would draw 238 tick marks.
-                    value = durationMinutes.toFloat(),
-                    onValueChange = { onDuration(it.roundToInt()) },
-                    valueRange = 1f..240f,
-                    modifier = Modifier.semantics { contentDescription = "Minutes" },
-                    colors = SliderDefaults.colors(
-                        thumbColor = accentColor(isDark),
-                        activeTrackColor = accentColor(isDark),
-                        inactiveTrackColor = raisedColor(isDark)
-                    )
-                )
+                if (exact) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NumberField(isDark, "Hours", durationMinutes / 60L, 23, Modifier.weight(1f)) {
+                        onDuration(maxOf(1, it.toInt() * 60 + durationMinutes % 60))
+                    }
+                    NumberField(isDark, "Minutes", durationMinutes % 60L, 59, Modifier.weight(1f)) {
+                        onDuration(maxOf(1, durationMinutes / 60 * 60 + it.toInt()))
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val presets = listOf(25 to "25 min", 50 to "50 min", 90 to "90 min", 120 to "2 hours", 180 to "3 hours", 240 to "4 hours")
                     FilterButton(
@@ -1388,15 +1398,32 @@ private fun SectionHeading(isDark: Boolean, title: String, subtitle: String) {
     }
 }
 
-/** Daybook's menu on a phone: a flat bar at the bottom, where only the color shows the open page. */
+/** Daybook's round add button in the middle of the menu: here it starts a new block. */
 @Composable
-private fun BottomMenu(isDark: Boolean, selectedTab: Int, onSelectTab: (Int) -> Unit) {
+private fun RowScope.AddButton(isDark: Boolean, onClick: () -> Unit) {
+    val touch = remember { MutableInteractionSource() }
+    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+        Surface(
+            onClick = onClick, interactionSource = touch, shape = CircleShape, color = accentColor(isDark),
+            modifier = Modifier.pressed(touch).size(48.dp).semantics { contentDescription = "New block" }
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Add, contentDescription = null, tint = onAccentColor(isDark), modifier = Modifier.size(24.dp))
+            }
+        }
+    }
+}
+
+/** Daybook's menu on a phone: a flat bar at the bottom, where only the color shows the open page, and a round + in the middle. */
+@Composable
+private fun BottomMenu(isDark: Boolean, selectedTab: Int, onAdd: () -> Unit, onSelectTab: (Int) -> Unit) {
     Surface(color = surfaceColor(isDark)) {
         Column {
             HorizontalDivider(color = lineColor(isDark))
             Row(Modifier.navigationBarsPadding().height(64.dp).selectableGroup()) {
                 MenuItem(isDark, "Focus", Icons.Outlined.CenterFocusStrong, selectedTab == 0) { onSelectTab(0) }
                 MenuItem(isDark, "Blocked", Icons.Outlined.Block, selectedTab == 1) { onSelectTab(1) }
+                AddButton(isDark, onAdd)
                 MenuItem(isDark, "Timer", Icons.Outlined.Timer, selectedTab == 2) { onSelectTab(2) }
                 MenuItem(isDark, "Plans", Icons.Outlined.DateRange, selectedTab == 3) { onSelectTab(3) }
             }

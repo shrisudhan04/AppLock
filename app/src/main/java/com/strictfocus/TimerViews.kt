@@ -256,9 +256,9 @@ private fun RoundsCard(isDark: Boolean, apps: List<InstalledApp>) = TimerCard(is
     CardTitle(isDark, "Set the rounds")
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        NumberField(isDark, "Focus min", rounds.focus.toLong(), 90, Modifier.weight(1f)) { FocusRounds.change(rounds.copy(focus = it.toInt())) }
-        NumberField(isDark, "Break min", rounds.rest.toLong(), 60, Modifier.weight(1f)) { FocusRounds.change(rounds.copy(rest = it.toInt())) }
-        NumberField(isDark, "Rounds", rounds.count.toLong(), 12, Modifier.weight(1f)) { FocusRounds.change(rounds.copy(count = it.toInt())) }
+        NumberField(isDark, "Focus min", rounds.focus.toLong(), 90, Modifier.weight(1f), min = 1) { FocusRounds.change(rounds.copy(focus = it.toInt())) }
+        NumberField(isDark, "Break min", rounds.rest.toLong(), 60, Modifier.weight(1f), min = 1) { FocusRounds.change(rounds.copy(rest = it.toInt())) }
+        NumberField(isDark, "Rounds", rounds.count.toLong(), 12, Modifier.weight(1f), min = 1) { FocusRounds.change(rounds.copy(count = it.toInt())) }
     }
     Spacer(Modifier.height(12.dp))
     AppsButton(isDark, apps, rounds.packages, "No apps blocked") { FocusRounds.change(rounds.copy(packages = it)) }
@@ -413,12 +413,7 @@ internal fun StartDialog(
     val apps = remember(packages) {
         packages.map { it to appName(context, it) }.sortedBy { it.second.lowercase() }
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 420.dp),
-            shape = RoundedCornerShape(16.dp), color = surfaceColor(isDark), border = BorderStroke(1.dp, lineColor(isDark))
-        ) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Sheet(isDark, onDismiss) {
                 Text(
                     "Block ${appCount(apps.size)} for " +
                             (if (rounds == null) FocusTimer.lengthText((length + 30_000L) / 60_000L * 60_000L).ifEmpty { FocusTimer.lengthText(length) } else "${rounds.count} × ${rounds.focus} min") + "?",
@@ -456,8 +451,6 @@ internal fun StartDialog(
                         Text("Cancel", color = mutedColor(isDark), fontFamily = UiFont)
                     }
                 }
-            }
-        }
     }
 }
 
@@ -474,45 +467,6 @@ private fun LengthFields(isDark: Boolean, total: Long) {
         NumberField(isDark, "Seconds", seconds % 60, 59, Modifier.weight(1f)) {
             FocusTimer.setLength((seconds / 60 * 60 + it) * 1000)
         }
-    }
-}
-
-@Composable
-internal fun NumberField(
-    isDark: Boolean, label: String, value: Long, max: Long, modifier: Modifier, onChange: (Long) -> Unit
-) {
-    var typed by remember { mutableStateOf(TextFieldValue(value.toString())) }
-    // Follows the presets, but leaves an emptied field alone while typing.
-    if ((typed.text.toLongOrNull() ?: 0L) != value) typed = TextFieldValue(value.toString(), TextRange(value.toString().length))
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        BasicTextField(
-            value = typed,
-            onValueChange = { next ->
-                val number = next.text.filter { it.isDigit() }.takeLast(2)
-                val amount = (number.toLongOrNull() ?: 0L).coerceAtMost(max)
-                val text = if (number.isEmpty()) "" else amount.toString()
-                typed = if (text == next.text) next else TextFieldValue(text, TextRange(text.length))
-                onChange(amount)
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-            textStyle = TextStyle(
-                color = mainTextColor(isDark), fontSize = 22.sp, fontWeight = HeadingWeight,
-                fontFamily = DisplayFont, fontFeatureSettings = "lnum, tnum", textAlign = TextAlign.Center
-            ),
-            cursorBrush = SolidColor(accentColor(isDark)),
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
-            decorationBox = { field ->
-                Surface(
-                    shape = RoundedCornerShape(10.dp), color = fieldColor(isDark),
-                    border = BorderStroke(1.dp, strongLineColor(isDark))
-                ) { Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) { field() } }
-            }
-        )
-        Text(
-            label, color = mutedColor(isDark), fontSize = 13.sp, fontFamily = UiFont,
-            modifier = Modifier.padding(top = 5.dp)
-        )
     }
 }
 
