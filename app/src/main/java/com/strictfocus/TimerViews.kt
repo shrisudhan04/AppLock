@@ -110,7 +110,9 @@ private fun clockNow(): ClockNow {
 @Composable
 fun TimerTab(isDark: Boolean, apps: List<InstalledApp>, selected: Set<String>, onSelect: (Set<String>) -> Unit) {
     // Apps that were removed from the phone don't count.
-    val chosen = remember(apps, selected) { apps.map { it.packageName }.filter { it in selected }.toSet() }
+    // An app that is blocked already can't be added to the timer.
+    val blocked = rememberBlockedNow()
+    val chosen = remember(apps, selected, blocked) { apps.map { it.packageName }.filter { it in selected && it !in blocked }.toSet() }
     val context = LocalContext.current
     val timer by FocusTimer.state.collectAsState()
     val look by FocusTimer.clockLook.collectAsState()
@@ -158,7 +160,7 @@ fun TimerTab(isDark: Boolean, apps: List<InstalledApp>, selected: Set<String>, o
         if (clock.isIdle && !clock.isRounds) TimerCard(isDark, Modifier.slideIn(1)) {
             CardTitle(isDark, "Block apps while it runs")
             Spacer(Modifier.height(12.dp))
-            AppsButton(isDark, apps, chosen, "No apps selected") { onSelect(it) }
+            AppsButton(isDark, apps, chosen, "No apps selected", blocked) { onSelect(it + (selected intersect blocked.keys)) }
             Spacer(Modifier.height(8.dp))
             Note(
                 isDark, if (chosen.isEmpty()) "Select apps to block them until the timer ends."

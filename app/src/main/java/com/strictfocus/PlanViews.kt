@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -268,7 +269,8 @@ internal fun NameField(isDark: Boolean, name: String, hint: String, onChange: (S
 /** Shows how many apps are chosen, and opens the list. */
 @Composable
 internal fun AppsButton(
-    isDark: Boolean, apps: List<InstalledApp>, chosen: Set<String>, empty: String = "Choose apps", onChange: (Set<String>) -> Unit
+    isDark: Boolean, apps: List<InstalledApp>, chosen: Set<String>, empty: String = "Choose apps",
+    blocked: Map<String, Long> = emptyMap(), onChange: (Set<String>) -> Unit
 ) {
     var choosing by remember { mutableStateOf(false) }
     Surface(
@@ -292,7 +294,7 @@ internal fun AppsButton(
             )
         }
     }
-    if (choosing) AppPicker(isDark, apps, chosen, onDismiss = { choosing = false }) {
+    if (choosing) AppPicker(isDark, apps, chosen, blocked, onDismiss = { choosing = false }) {
         choosing = false
         onChange(it)
     }
@@ -300,13 +302,14 @@ internal fun AppsButton(
 
 @Composable
 private fun AppPicker(
-    isDark: Boolean, apps: List<InstalledApp>, chosen: Set<String>, onDismiss: () -> Unit, onDone: (Set<String>) -> Unit
+    isDark: Boolean, apps: List<InstalledApp>, chosen: Set<String>, blocked: Map<String, Long>,
+    onDismiss: () -> Unit, onDone: (Set<String>) -> Unit
 ) {
     val groups = Plans.data.collectAsState().value.groups
-    var picked by remember { mutableStateOf(chosen) }
+    var picked by remember { mutableStateOf(chosen - blocked.keys) }
     var search by remember { mutableStateOf("") }
-    // What was already chosen comes first, and stays there while choosing.
-    val sorted = remember(apps) { apps.sortedBy { it.packageName !in chosen } }
+    // What was already chosen comes first and stays there while choosing; blocked apps go last.
+    val sorted = remember(apps) { apps.sortedBy { if (it.packageName in blocked) 2 else if (it.packageName in chosen) 0 else 1 } }
     val shown = remember(sorted, search) { sorted.filter { it.label.contains(search.trim(), ignoreCase = true) } }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
@@ -324,11 +327,34 @@ private fun AppPicker(
                         placeholder = { Text("Search apps", color = mutedColor(isDark), fontFamily = UiFont) },
                         shape = RoundedCornerShape(10.dp)
                     )
-                    if (groups.isNotEmpty()) GroupChips(isDark, groups, apps.map { it.packageName }.toSet(), picked) { picked = it }
+                    if (groups.isNotEmpty()) GroupChips(isDark, groups, apps.map { it.packageName }.toSet() - blocked.keys, picked) { picked = it }
                 }
                 Spacer(Modifier.height(6.dp))
                 LazyColumn(Modifier.weight(1f)) {
                     items(shown, key = { it.packageName }) { app ->
+                        val until = blocked[app.packageName]
+                        if (until != null) {
+                            // Already blocked: shown, but it can't be chosen.
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconTile(isDark, app.label, app.packageName)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        app.label, color = mutedColor(isDark), fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                                        fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                    )
+                                    Note(isDark, "Blocked until ${formatTime(until)}", successColor(isDark))
+                                }
+                                Icon(
+                                    Icons.Filled.Lock, contentDescription = null, tint = faintColor(isDark),
+                                    modifier = Modifier.padding(12.dp).size(20.dp)
+                                )
+                            }
+                            return@items
+                        }
                         val on = app.packageName in picked
                         Row(
                             Modifier.fillMaxWidth().semantics { toggleableState = if (on) ToggleableState.On else ToggleableState.Off }
@@ -584,5 +610,21 @@ private fun Figure(isDark: Boolean, value: String, label: String, change: String
         Text(value, color = mainTextColor(isDark), fontSize = 22.sp, lineHeight = 1.2.em, letterSpacing = (-0.01).em, fontWeight = HeadingWeight, fontFamily = DisplayFont)
         Note(isDark, label)
         Note(isDark, change, accentTextColor(isDark))
+    }
+}
+
+/** The apps that are blocked right now, with when each block ends. */
+@Composable
+internal fun rememberBlockedNow(): Map<String, Long> {
+    val rules by StrictLockManager.rules.collectAsState()
+    var now by remember { mutableLongStateOf(FocusClock.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(15_000)
+            now = FocusClock.now()
+        }
+    }
+    return remember(rules, now) {
+        rules.orEmpty().filter { it.isActiveAt(now) }.groupBy { it.packageName }.mapValues { (_, all) -> all.maxOf { it.endMillis } }
     }
 }

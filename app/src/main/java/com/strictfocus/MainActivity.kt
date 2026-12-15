@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -337,7 +338,10 @@ private fun Dashboard(
                         onDuration = { durationMinutes = it },
                         onStart = { block(toBlock, durationMinutes * 60_000L) }
                     )
-                    BottomMenu(isDark, selectedTab, onAdd = { adding = true }) { selectedTab = it }
+                    BottomMenu(
+                        isDark, selectedTab, needsSetup = !access.accessibility || access.missing > 0,
+                        onAdd = { adding = true }, onSettings = { scope.launch { drawerState.open() } }
+                    ) { selectedTab = it }
                 }
             }
         ) { padding ->
@@ -362,16 +366,6 @@ private fun Dashboard(
                 // Header
                 item(key = "header", contentType = "header") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                            Icon(
-                                Icons.Filled.Menu,
-                                contentDescription = "Open menu",
-                                tint = accentColor(isDark),
-                                modifier = Modifier.size(26.dp)
-                            )
-                        }
-
-                        Spacer(Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 "StrictFocus", color = mainTextColor(isDark),
@@ -1414,25 +1408,62 @@ private fun RowScope.AddButton(isDark: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Daybook's menu on a phone: a flat bar at the bottom, where only the color shows the open page, and a round + in the middle. */
+/** Daybook's menu on a phone: a flat bar of icons at the bottom, where only the color shows the open page, and a round + in the middle. */
 @Composable
-private fun BottomMenu(isDark: Boolean, selectedTab: Int, onAdd: () -> Unit, onSelectTab: (Int) -> Unit) {
+private fun BottomMenu(
+    isDark: Boolean, selectedTab: Int, needsSetup: Boolean, onAdd: () -> Unit, onSettings: () -> Unit, onSelectTab: (Int) -> Unit
+) {
+    var more by remember { mutableStateOf(false) }
     Surface(color = surfaceColor(isDark)) {
         Column {
             HorizontalDivider(color = lineColor(isDark))
             Row(Modifier.navigationBarsPadding().height(64.dp).selectableGroup()) {
                 MenuItem(isDark, "Focus", Icons.Outlined.CenterFocusStrong, selectedTab == 0) { onSelectTab(0) }
-                MenuItem(isDark, "Blocked", Icons.Outlined.Block, selectedTab == 1) { onSelectTab(1) }
-                AddButton(isDark, onAdd)
                 MenuItem(isDark, "Timer", Icons.Outlined.Timer, selectedTab == 2) { onSelectTab(2) }
+                AddButton(isDark, onAdd)
                 MenuItem(isDark, "Plans", Icons.Outlined.DateRange, selectedTab == 3) { onSelectTab(3) }
+                // Like Daybook: More is marked while one of its pages is open, and has a dot while a setting is missing.
+                MenuItem(
+                    isDark, if (selectedTab == 1) "More pages, Blocked is open" else "More pages", Icons.Filled.MoreHoriz,
+                    selectedTab == 1, dot = needsSetup
+                ) { more = true }
+            }
+        }
+    }
+    if (more) MorePages(
+        isDark, selectedTab == 1, needsSetup, onDismiss = { more = false },
+        onBlocked = { more = false; onSelectTab(1) }, onSettings = { more = false; onSettings() }
+    )
+}
+
+/** Daybook's More pop-up: the other places in one row, just above the menu. */
+@Composable
+private fun MorePages(
+    isDark: Boolean, blockedOpen: Boolean, needsSetup: Boolean, onDismiss: () -> Unit, onBlocked: () -> Unit, onSettings: () -> Unit
+) {
+    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.roundToPx() }
+    androidx.compose.ui.window.Popup(
+        alignment = Alignment.BottomCenter, offset = androidx.compose.ui.unit.IntOffset(0, -gap), onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true)
+    ) {
+        Surface(
+            modifier = Modifier.navigationBarsPadding().padding(horizontal = 8.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp), color = surfaceColor(isDark), border = BorderStroke(1.dp, lineColor(isDark)),
+            shadowElevation = 8.dp
+        ) {
+            Row(Modifier.padding(8.dp).height(60.dp).selectableGroup()) {
+                MenuItem(isDark, "Blocked", Icons.Outlined.Block, blockedOpen, showLabel = true, onClick = onBlocked)
+                MenuItem(isDark, "Settings", Icons.Outlined.Settings, false, showLabel = true, dot = needsSetup, onClick = onSettings)
             }
         }
     }
 }
 
 @Composable
-private fun RowScope.MenuItem(isDark: Boolean, label: String, icon: ImageVector, active: Boolean, onClick: () -> Unit) {
+private fun RowScope.MenuItem(
+    isDark: Boolean, label: String, icon: ImageVector, active: Boolean, showLabel: Boolean = false, dot: Boolean = false,
+    onClick: () -> Unit
+) {
     val color = if (active) accentTextColor(isDark) else faintColor(isDark)
     // The chosen icon hops, like in Daybook.
     val hop = remember { Animatable(0f) }
@@ -1445,12 +1476,22 @@ private fun RowScope.MenuItem(isDark: Boolean, label: String, icon: ImageVector,
         wasActive = active
     }
     Column(
-        Modifier.weight(1f).fillMaxHeight().selectable(active, role = Role.Tab, onClick = onClick),
+        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).selectable(active, role = Role.Tab, onClick = onClick)
+            .semantics { contentDescription = if (dot) "$label, a setting is missing" else label },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
     ) {
-        Icon(icon, null, tint = color, modifier = Modifier.size(22.dp).graphicsLayer { translationY = hop.value * density })
-        Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.Medium, fontFamily = UiFont, maxLines = 1)
+        Box {
+            Icon(
+                icon, null, tint = color,
+                modifier = Modifier.size(if (showLabel) 22.dp else 26.dp).graphicsLayer { translationY = hop.value * density }
+            )
+            if (dot) Box(
+                Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-1).dp).size(8.dp).clip(CircleShape)
+                    .background(dangerColor(isDark))
+            )
+        }
+        if (showLabel) Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.Medium, fontFamily = UiFont, maxLines = 1)
     }
 }
 

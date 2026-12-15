@@ -252,14 +252,15 @@ fun NewBlockSheet(
     isDark: Boolean, apps: List<InstalledApp>, chosenAtFirst: Set<String>, minutesAtFirst: Int,
     onStart: (Set<String>, Int) -> Unit, onDismiss: () -> Unit
 ) {
-    var chosen by remember { mutableStateOf(chosenAtFirst) }
+    val blocked = rememberBlockedNow()
+    var chosen by remember { mutableStateOf(chosenAtFirst - blocked.keys) }
     var minutes by remember { mutableIntStateOf(minutesAtFirst) }
     Sheet(isDark, onDismiss) {
         Text(
             "New block", color = mainTextColor(isDark), fontSize = 22.sp, lineHeight = 1.2.em, letterSpacing = (-0.01).em,
             fontWeight = HeadingWeight, fontFamily = DisplayFont
         )
-        AppsButton(isDark, apps, chosen) { chosen = it }
+        AppsButton(isDark, apps, chosen, blocked = blocked) { chosen = it }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             NumberField(isDark, "Hours", minutes / 60L, 23, Modifier.weight(1f)) { minutes = maxOf(1, it.toInt() * 60 + minutes % 60) }
             NumberField(isDark, "Minutes", minutes % 60L, 59, Modifier.weight(1f)) { minutes = maxOf(1, minutes / 60 * 60 + it.toInt()) }
