@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -35,9 +36,23 @@ private class PhoneSetting(
 
 /** Daybook's side menu: the name on top and the theme and version at the bottom stay put, only the settings scroll. */
 @Composable
-fun SidePanel(isDark: Boolean, access: PhoneAccess, update: UpdateState, onThemeToggle: () -> Unit, onClose: () -> Unit) {
+fun SidePanel(
+    isDark: Boolean, access: PhoneAccess, update: UpdateState, onThemeToggle: () -> Unit,
+    onAccessChanged: () -> Unit = {}, onClose: () -> Unit
+) {
     val context = LocalContext.current
     val app = Uri.parse("package:${context.packageName}")
+    val addAdmin = {
+        openSettings(
+            context,
+            Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).putExtra(
+                DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(context, FocusDeviceAdminReceiver::class.java)
+            ).putExtra(
+                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                "Stops StrictFocus from being uninstalled until this is switched off."
+            )
+        )
+    }
     val settings = listOfNotNull(
         PhoneSetting(Icons.Filled.Accessibility, "Accessibility service", "Detects blocked apps at once", access.accessibility) {
             openSettings(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -63,16 +78,36 @@ fun SidePanel(isDark: Boolean, access: PhoneAccess, update: UpdateState, onTheme
             Icons.Filled.RestartAlt, "Auto-start", "Allow StrictFocus in this list, so it can restart itself", null
         ) { openAutoStart(context) } else null,
         PhoneSetting(
+            Icons.Filled.Lock, "Prevent uninstall",
+            when {
+                !access.preventUninstall -> "Off. During a block, StrictFocus can't be uninstalled, stopped or switched off"
+                !access.admin -> "Needs Device admin: tap to turn it on"
+                !access.accessibility -> "Needs the Accessibility service"
+                else -> "Can be turned off only when no block is running"
+            },
+            if (access.preventUninstall && access.admin && access.accessibility) true else null
+        ) {
+            when {
+                access.preventUninstall && UninstallGuard.isGuarding(context) -> Toast.makeText(
+                    context, "Prevent uninstall can't be turned off during a block.", Toast.LENGTH_SHORT
+                ).show()
+                access.preventUninstall && !access.admin -> addAdmin()
+                access.preventUninstall -> {
+                    UninstallGuard.setOn(context, false)
+                    Toast.makeText(context, "Prevent uninstall is off.", Toast.LENGTH_SHORT).show()
+                }
+                else -> {
+                    UninstallGuard.setOn(context, true)
+                    if (!access.admin) addAdmin()
+                    else Toast.makeText(context, "Prevent uninstall is on for your blocks.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            onAccessChanged()
+        },
+        PhoneSetting(
             Icons.Filled.AdminPanelSettings, "Device admin", "Optional. Makes StrictFocus harder to uninstall",
             if (access.admin) true else null
-        ) {
-            openSettings(
-                context,
-                Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).putExtra(
-                    DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(context, FocusDeviceAdminReceiver::class.java)
-                )
-            )
-        }
+        ) { addAdmin() }
     )
     val (on, missing) = settings.partition { it.isOn == true }
 

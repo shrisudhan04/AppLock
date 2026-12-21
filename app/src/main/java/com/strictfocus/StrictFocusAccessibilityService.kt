@@ -15,9 +15,14 @@ class StrictFocusAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val type = event?.eventType ?: return
+        if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         if (pkg == "com.android.systemui") return
+
+        // Prevent uninstall: closes the screens that would remove StrictFocus during a block.
+        UninstallGuard.onWindow(this, pkg)
+        if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
 
         // Keyboards and pop-ups report themselves too, but the app behind them is still in front.
         if (isActivity(pkg, event.className?.toString())) BlockEnforcer.appInFront(this, pkg)

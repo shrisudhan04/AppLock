@@ -35,6 +35,9 @@ The tag must be `v` plus `versionName`. An APK signed with another key is refuse
 ## Device Owner mode
 Device Owner is an Android enterprise provisioning state, not a normal permission. For test devices only, factory reset the device and provision StrictFocus as Device Owner using Android's documented provisioning workflow. Verify `DevicePolicyManager.isDeviceOwnerApp(packageName)` in app. This starter detects Device Owner status but does not apply kiosk/lock-task restrictions; those policies require a separate explicitly provisioned DPC/kiosk configuration and a safe exit/recovery plan.
 
+## Prevent uninstall
+Settings › More › **Prevent uninstall** (1.5.0). While a block is running, the accessibility service closes the screens that would remove StrictFocus: the uninstall question, its App info page (Uninstall, Force stop, Clear storage), the Device admin page and the Accessibility page. Device Admin (turned on with it) stops a plain uninstall. The setting can only be turned off when no block is running. It can't stop safe mode, `adb uninstall` or a factory reset. Code: `UninstallGuard.kt`.
+
 ## Important limitations
 - Accessibility-based app blocking is best-effort; event delivery, activity launches, and latency are not guaranteed.
 - Device Admin is not the same as Device Owner and only makes force-stopping and uninstalling harder.

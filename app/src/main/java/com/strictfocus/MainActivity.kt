@@ -323,7 +323,9 @@ private fun Dashboard(
         scrimColor = Color.Black.copy(alpha = 0.42f),
         drawerContent = {
             BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
-            SidePanel(isDark, access, update, onThemeToggle) { scope.launch { drawerState.close() } }
+            SidePanel(isDark, access, update, onThemeToggle, onAccessChanged = { access = PhoneAccess.read(context) }) {
+                scope.launch { drawerState.close() }
+            }
         }
     ) {
         Scaffold(

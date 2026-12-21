@@ -79,7 +79,8 @@ data class PhoneAccess(
     val notifications: Boolean,
     val admin: Boolean,
     val deviceOwner: Boolean,
-    val hasAutoStart: Boolean
+    val hasAutoStart: Boolean,
+    val preventUninstall: Boolean = false
 ) {
     /** How many of the settings that protect a block are off. Device admin is optional. */
     val missing get() = listOf(accessibility, battery, usage, overlay, notifications).count { !it }
@@ -95,7 +96,8 @@ data class PhoneAccess(
                 notifications = context.getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
                 admin = policies.isAdminActive(ComponentName(context, FocusDeviceAdminReceiver::class.java)),
                 deviceOwner = policies.isDeviceOwnerApp(context.packageName),
-                hasAutoStart = hasAutoStartSetting(context)
+                hasAutoStart = hasAutoStartSetting(context),
+                preventUninstall = UninstallGuard.isOn(context)
             )
         }
     }
