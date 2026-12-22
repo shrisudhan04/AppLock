@@ -20,7 +20,7 @@ class StrictFocusAccessibilityService : AccessibilityService() {
         val pkg = event.packageName?.toString() ?: return
         if (pkg == "com.android.systemui") return
 
-        // Prevent uninstall: closes the screens that would remove StrictFocus during a block.
+        // Prevent uninstall: closes the screens that would remove StrictFocus.
         UninstallGuard.onWindow(this, pkg)
         if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
 

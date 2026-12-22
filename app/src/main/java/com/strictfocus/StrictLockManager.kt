@@ -40,6 +40,7 @@ object StrictLockManager {
     private val rulesKey = stringSetPreferencesKey("block_rules")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var saved: List<BlockRule>? = null
+    private var app: Context? = null
     private val all = MutableStateFlow<List<BlockRule>?>(null)
 
     /**
@@ -63,6 +64,7 @@ object StrictLockManager {
 
     fun init(context: Context) {
         val app = context.applicationContext
+        this.app = app
         scope.launch {
             app.lockStore.data
                 .retryWhen { error, _ ->
@@ -137,9 +139,10 @@ object StrictLockManager {
         }
     }
 
-    /** Takes over the phone's clock, unless something is blocked. */
+    /** Takes over the phone's clock, unless something is blocked or Prevent uninstall is counting down. */
     fun syncClock() {
-        if (rules.value != null && activeRules().isEmpty()) FocusClock.reset()
+        val counting = app?.let { UninstallGuard.isTurningOff(it) } == true
+        if (rules.value != null && activeRules().isEmpty() && !counting) FocusClock.reset()
         refresh()
     }
 

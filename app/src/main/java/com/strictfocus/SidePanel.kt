@@ -80,28 +80,31 @@ fun SidePanel(
         PhoneSetting(
             Icons.Filled.Lock, "Prevent uninstall",
             when {
-                !access.preventUninstall -> "Off. During a block, StrictFocus can't be uninstalled, stopped or switched off"
+                !access.preventUninstall -> "Off. When on, StrictFocus can't be uninstalled or stopped. Turning it off takes 24 hours"
                 !access.admin -> "Needs Device admin: tap to turn it on"
-                !access.accessibility -> "Needs the Accessibility service"
-                else -> "Can be turned off only when no block is running"
+                access.uninstallOffIn == 0L -> "Turns off when your block ends. Tap to keep it on"
+                access.uninstallOffIn != null -> "Turns off in ${formatRemaining(access.uninstallOffIn)}. Tap to keep it on"
+                else -> "Needs the Accessibility service"
             },
-            if (access.preventUninstall && access.admin && access.accessibility) true else null
+            if (access.preventUninstall && access.admin && access.accessibility && access.uninstallOffIn == null) true else null
         ) {
+            fun say(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
             when {
-                access.preventUninstall && UninstallGuard.isGuarding(context) -> Toast.makeText(
-                    context, "Prevent uninstall can't be turned off during a block.", Toast.LENGTH_SHORT
-                ).show()
-                access.preventUninstall && !access.admin -> addAdmin()
-                access.preventUninstall -> {
-                    UninstallGuard.setOn(context, false)
-                    Toast.makeText(context, "Prevent uninstall is off.", Toast.LENGTH_SHORT).show()
+                !access.preventUninstall -> {
+                    UninstallGuard.turnOn(context)
+                    if (!access.admin) addAdmin() else say("Prevent uninstall is on.")
+                }
+                !access.admin -> addAdmin()
+                access.uninstallOffIn != null -> {
+                    UninstallGuard.keepOn(context)
+                    say("Prevent uninstall stays on.")
                 }
                 else -> {
-                    UninstallGuard.setOn(context, true)
-                    if (!access.admin) addAdmin()
-                    else Toast.makeText(context, "Prevent uninstall is on for your blocks.", Toast.LENGTH_SHORT).show()
+                    UninstallGuard.askToTurnOff(context)
+                    say("Prevent uninstall turns off in 24 hours. Tap again to keep it on.")
                 }
             }
+            FocusGuardService.update(context)
             onAccessChanged()
         },
         PhoneSetting(

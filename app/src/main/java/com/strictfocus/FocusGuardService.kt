@@ -26,8 +26,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Runs while apps are blocked, with a notification showing the time left. It keeps phones from
- * closing StrictFocus in the background, checks every second which app is in front (with usage
+ * Runs while apps are blocked or Prevent uninstall is on, with a notification showing the time left.
+ * It keeps phones from closing StrictFocus in the background, checks every second which app is in front (with usage
  * access), and says so when the accessibility service was turned off.
  */
 class FocusGuardService : Service() {
@@ -104,11 +104,13 @@ class FocusGuardService : Service() {
         val end = active.maxOfOrNull { it.endMillis }
         val apps = active.map { it.packageName }.distinct().size
         val protected = isAccessibilityEnabled(this)
+        val guarding = UninstallGuard.isGuarding(this)
         val next = StrictLockManager.nextStart(now)
         val limited = Plans.data.value.limits.size
         val title = when {
             end != null -> if (apps == 1) "1 app blocked" else "$apps apps blocked"
             next != null && next - now <= EARLY_MS -> "A block starts soon"
+            limited == 0 && guarding -> "Prevent uninstall is on"
             else -> if (limited == 1) "1 app has a daily limit" else "$limited apps have a daily limit"
         }
         val state = Triple(end, title, protected)
@@ -147,7 +149,7 @@ class FocusGuardService : Service() {
         if (protected) {
             manager.cancel(ALERT)
             alerted = false
-        } else if (end != null && !alerted) {
+        } else if ((end != null || guarding) && !alerted) {
             alert(this)
             alerted = true
         }
@@ -174,7 +176,7 @@ class FocusGuardService : Service() {
 
         /** Running an hour early makes sure a scheduled block starts on time. */
         private fun isNeeded(context: Context, now: Long = FocusClock.now()): Boolean {
-            if (Plans.watchesLimits(context)) return true
+            if (Plans.watchesLimits(context) || UninstallGuard.isGuarding(context)) return true
             val next = StrictLockManager.nextStart(now)
             return StrictLockManager.activeRules(now).isNotEmpty() || (next != null && next - now <= EARLY_MS)
         }
@@ -223,6 +225,7 @@ class FocusGuardService : Service() {
         )
 
         private fun alert(context: Context) {
+            val blocked = StrictLockManager.activeRules().isNotEmpty()
             val covered = hasUsageAccess(context) && Settings.canDrawOverlays(context)
             runCatching {
                 context.getSystemService(NotificationManager::class.java).notify(
@@ -230,8 +233,11 @@ class FocusGuardService : Service() {
                     NotificationCompat.Builder(context, ALERT_CHANNEL)
                         .setSmallIcon(R.drawable.ic_stat_strictfocus)
                         .setColor(0xFF2F55D4.toInt())
-                        .setContentTitle(if (covered) "Accessibility was turned off" else "Blocking has stopped")
-                        .setContentText("Tap to turn StrictFocus on again. Your block is still running.")
+                        .setContentTitle(if (covered || !blocked) "Accessibility was turned off" else "Blocking has stopped")
+                        .setContentText(
+                            if (blocked) "Tap to turn StrictFocus on again. Your block is still running."
+                            else "Tap to turn it on again. Until then StrictFocus can be removed."
+                        )
                         .setPriority(NotificationCompat.PRIORITY_HIGH)
                         .setAutoCancel(true)
                         .setContentIntent(openApp(context))

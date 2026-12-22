@@ -1517,7 +1517,7 @@ internal fun formatDay(millis: Long): String {
 }
 
 /** Rounded up, so a new 2-hour block shows "2h 0m" left. */
-private fun formatRemaining(millis: Long): String = formatDuration(millis + 59_999L)
+internal fun formatRemaining(millis: Long): String = formatDuration(millis + 59_999L)
 
 private fun formatDuration(millis: Long): String {
     val totalMinutes = (millis / 60_000L).coerceAtLeast(1L)
