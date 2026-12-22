@@ -55,7 +55,8 @@ fun SidePanel(
     }
     val settings = listOfNotNull(
         PhoneSetting(Icons.Filled.Accessibility, "Accessibility service", "Detects blocked apps at once", access.accessibility) {
-            openSettings(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            if (!access.accessibility && turnOnAccessibility(context)) onAccessChanged()
+            else openSettings(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         },
         PhoneSetting(Icons.Filled.BatteryFull, "No battery limits", "Stops the phone from closing StrictFocus", access.battery) {
             openSettings(context, batteryIntent(context))

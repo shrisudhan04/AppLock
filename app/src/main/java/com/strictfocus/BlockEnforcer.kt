@@ -21,6 +21,9 @@ object BlockEnforcer {
     private var foregroundAt = 0L
     private var lastLaunch = 0L
 
+    /** The app in front, or null when not known yet. */
+    val front get() = foreground
+
     /** Set by StrictBlockActivity. */
     var blockScreenVisible = false
 

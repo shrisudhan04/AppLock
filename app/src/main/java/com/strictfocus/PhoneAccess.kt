@@ -1,5 +1,6 @@
 package com.strictfocus
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AppOpsManager
 import android.app.NotificationManager
@@ -7,10 +8,12 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
+import android.util.Log
 import android.widget.Toast
 
 /** The phone settings StrictFocus depends on. */
@@ -22,6 +25,28 @@ fun isAccessibilityEnabled(context: Context): Boolean {
     ) ?: return false
     // Phones write the name in a long or a short form.
     return enabled.split(':').any { ComponentName.unflattenFromString(it) == expected }
+}
+
+/** Granted once from a computer (see README); no phone screen offers it. */
+fun canTurnOnAccessibility(context: Context): Boolean =
+    context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
+
+/**
+ * Turns the accessibility service back on after the phone switched it off, and leaves other apps'
+ * services as they are. False when it isn't allowed to.
+ */
+fun turnOnAccessibility(context: Context): Boolean {
+    if (isAccessibilityEnabled(context)) return true
+    if (!canTurnOnAccessibility(context)) return false
+    return runCatching {
+        val settings = context.contentResolver
+        val ours = ComponentName(context, StrictFocusAccessibilityService::class.java).flattenToString()
+        val others = Settings.Secure.getString(settings, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            .orEmpty().split(':').filter { it.isNotBlank() }
+        Settings.Secure.putString(settings, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, (others + ours).joinToString(":"))
+        Settings.Secure.putInt(settings, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+        isAccessibilityEnabled(context)
+    }.onFailure { Log.w("StrictFocus", "Could not turn accessibility on", it) }.getOrDefault(false)
 }
 
 @Suppress("DEPRECATION")

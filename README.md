@@ -38,6 +38,18 @@ Device Owner is an Android enterprise provisioning state, not a normal permissio
 ## Prevent uninstall
 Settings › More › **Prevent uninstall** (1.5.0; all the time since 1.6.0). Once it and Device admin are on, the accessibility service closes the screens that would remove StrictFocus, block or no block: the uninstall question, its App info page (Uninstall, Force stop, Clear storage), the Device admin page and the Accessibility page. Device Admin stops a plain uninstall. `FocusGuardService` keeps running with a notification so the phone doesn't freeze the guard. Turning it off takes 24 hours, can be cancelled with another tap, and waits for a running block to end. Changing the phone's clock doesn't shorten the wait unless the phone is also restarted. It reads English screens only, and can't stop safe mode or a factory reset. Code: `UninstallGuard.kt`.
 
+## Turning Accessibility back on
+Some phones (iQOO's i Manager) switch the accessibility service off. Since 1.6.1 StrictFocus turns it on again within a few seconds while a block, a daily limit or Prevent uninstall is running, if it was given this permission once from a computer with USB debugging:
+
+```
+adb shell pm grant com.strictfocus android.permission.WRITE_SECURE_SETTINGS
+```
+
+The permission lasts until the app is uninstalled. After a force stop it works again once StrictFocus is opened. Code: `turnOnAccessibility` in `PhoneAccess.kt`.
+
+## Payment apps
+Google Pay and super.money don't accept a running accessibility service. With the permission above and usage access, StrictFocus switches its own off when one of them opens and on again a moment after the user leaves it. Meanwhile `FocusGuardService` still covers blocked apps every second; Prevent uninstall's page guard rests until then. The apps are listed in `PaymentPause.kt`.
+
 ## Important limitations
 - Accessibility-based app blocking is best-effort; event delivery, activity launches, and latency are not guaranteed.
 - Device Admin is not the same as Device Owner and only makes force-stopping and uninstalling harder.

@@ -121,6 +121,11 @@ object UninstallGuard {
         main.postDelayed({ checkPlanned = false; check(service) }, wait)
     }
 
+    /** The service just came (back) on: a page may be open already. */
+    fun onConnected(service: AccessibilityService) {
+        main.postDelayed({ check(service) }, CHECK_EVERY_MS)
+    }
+
     private fun check(service: AccessibilityService) {
         val now = SystemClock.uptimeMillis()
         lastCheck = now

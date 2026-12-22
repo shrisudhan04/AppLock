@@ -59,9 +59,12 @@ class FocusGuardService : Service() {
         while (isNeeded(this)) {
             if (power.isInteractive) {
                 readAppInFront()
+                PaymentPause.check(this, BlockEnforcer.front)
                 runCatching { Plans.applyLimits(this) }.onFailure { Log.w(TAG, "Could not check the limits", it) }
                 BlockEnforcer.check(BlockEnforcer.accessibility ?: this)
             }
+            // Not every second, in case something on the phone keeps switching it off.
+            if (ticks % 3 == 0 && !PaymentPause.isPaused(this)) turnOnAccessibility(this)
             show()
             if (ticks++ % 60 == 0) {
                 StrictLockManager.syncClock()
@@ -103,17 +106,19 @@ class FocusGuardService : Service() {
         val active = StrictLockManager.activeRules(now)
         val end = active.maxOfOrNull { it.endMillis }
         val apps = active.map { it.packageName }.distinct().size
-        val protected = isAccessibilityEnabled(this)
+        val paused = PaymentPause.isPaused(this)
+        val protected = paused || isAccessibilityEnabled(this)
         val guarding = UninstallGuard.isGuarding(this)
         val next = StrictLockManager.nextStart(now)
         val limited = Plans.data.value.limits.size
         val title = when {
             end != null -> if (apps == 1) "1 app blocked" else "$apps apps blocked"
             next != null && next - now <= EARLY_MS -> "A block starts soon"
+            paused && limited == 0 && !guarding -> "Paused for your payment app"
             limited == 0 && guarding -> "Prevent uninstall is on"
             else -> if (limited == 1) "1 app has a daily limit" else "$limited apps have a daily limit"
         }
-        val state = Triple(end, title, protected)
+        val state = listOf(end, title, protected, paused)
         if (!force && state == shown) return
         shown = state
         FocusWidget.update(this)
@@ -122,7 +127,13 @@ class FocusGuardService : Service() {
             .setSmallIcon(R.drawable.ic_stat_strictfocus)
             .setColor(0xFF2F55D4.toInt())
             .setContentTitle(title)
-            .setContentText(if (protected) "Stay in your zone." else "Accessibility is off. Tap to turn it on again.")
+            .setContentText(
+                when {
+                    paused -> "Accessibility turns on again when you leave your payment app."
+                    protected -> "Stay in your zone."
+                    else -> "Accessibility is off. Tap to turn it on again."
+                }
+            )
             .setOngoing(true)
             .setSilent(true)
             .setShowWhen(end != null)
@@ -176,7 +187,7 @@ class FocusGuardService : Service() {
 
         /** Running an hour early makes sure a scheduled block starts on time. */
         private fun isNeeded(context: Context, now: Long = FocusClock.now()): Boolean {
-            if (Plans.watchesLimits(context) || UninstallGuard.isGuarding(context)) return true
+            if (Plans.watchesLimits(context) || UninstallGuard.isGuarding(context) || PaymentPause.isPaused(context)) return true
             val next = StrictLockManager.nextStart(now)
             return StrictLockManager.activeRules(now).isNotEmpty() || (next != null && next - now <= EARLY_MS)
         }
@@ -186,16 +197,17 @@ class FocusGuardService : Service() {
             if (StrictLockManager.rules.value == null) return // called again once they are read
             StrictLockManager.syncClock()
             if (!isNeeded(context)) return scheduleWakeUp(context)
-            try {
-                ContextCompat.startForegroundService(context, Intent(context, FocusGuardService::class.java))
-            } catch (error: Exception) {
-                // Android can refuse this while the app is in the background.
-                Log.w(TAG, "Could not start the guard", error)
-                createChannels(context)
-                if (!isAccessibilityEnabled(context)) alert(context)
-                scheduleWakeUp(context)
-            }
+            if (!PaymentPause.isPaused(context)) turnOnAccessibility(context)
+            if (start(context)) return
+            createChannels(context)
+            if (!isAccessibilityEnabled(context)) alert(context)
+            scheduleWakeUp(context)
         }
+
+        /** False when Android refuses, which it can while the app is in the background. */
+        internal fun start(context: Context): Boolean = runCatching {
+            ContextCompat.startForegroundService(context, Intent(context, FocusGuardService::class.java))
+        }.onFailure { Log.w(TAG, "Could not start the guard", it) }.isSuccess
 
         private fun scheduleWakeUp(context: Context, soon: Boolean = false) {
             val now = FocusClock.now()

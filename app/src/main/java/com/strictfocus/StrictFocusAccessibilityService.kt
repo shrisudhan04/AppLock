@@ -12,6 +12,7 @@ class StrictFocusAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         BlockEnforcer.accessibility = this
         FocusGuardService.update(this)
+        UninstallGuard.onConnected(this)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -25,8 +26,10 @@ class StrictFocusAccessibilityService : AccessibilityService() {
         if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
 
         // Keyboards and pop-ups report themselves too, but the app behind them is still in front.
-        if (isActivity(pkg, event.className?.toString())) BlockEnforcer.appInFront(this, pkg)
-        else BlockEnforcer.coverIfBlocked(this, pkg)
+        if (isActivity(pkg, event.className?.toString())) {
+            BlockEnforcer.appInFront(this, pkg)
+            PaymentPause.appOpened(this, pkg)
+        } else BlockEnforcer.coverIfBlocked(this, pkg)
     }
 
     private fun isActivity(pkg: String, name: String?): Boolean {
