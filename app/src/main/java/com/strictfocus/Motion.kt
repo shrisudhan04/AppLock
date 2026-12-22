@@ -12,11 +12,7 @@ import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -86,14 +82,6 @@ fun Modifier.pop(value: Any): Modifier {
         scaleX = size
         scaleY = size
     }
-}
-
-/** Gives way a little under the finger. */
-@Composable
-fun Modifier.pressed(source: InteractionSource): Modifier {
-    val isPressed by source.collectIsPressedAsState()
-    val size by animateFloatAsState(if (isPressed) 0.97f else 1f, tween(140, easing = DaybookEase), label = "press")
-    return graphicsLayer { scaleX = size; scaleY = size }
 }
 
 /** A dot that beats softly while something is running. */

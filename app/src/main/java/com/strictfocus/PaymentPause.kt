@@ -1,7 +1,9 @@
 package com.strictfocus
 
 import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
 import android.content.Context
+import android.os.SystemClock
 
 /**
  * Payment apps warn or stop working while an accessibility service is on. So StrictFocus switches its
@@ -21,6 +23,11 @@ object PaymentPause {
         "com.android.permissioncontroller", "com.google.android.permissioncontroller"
     )
 
+    /** The usage history gets this long to report that the payment app opened. */
+    internal const val SETTLE_MS = 3_000L
+    private var pausedAt = 0L
+    private var goneLooks = 0
+
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** Saved, so accessibility also comes back when the phone closed StrictFocus in the meantime. */
@@ -33,23 +40,47 @@ object PaymentPause {
     fun appOpened(service: AccessibilityService, pkg: String) {
         if (pkg !in APPS || isPaused(service) || !canPause(service)) return
         if (StrictLockManager.blockedUntil(pkg) != null) return // gets the block screen instead
-        prefs(service).edit().putBoolean(KEY, true).apply()
+        pausedAt = SystemClock.elapsedRealtime()
+        goneLooks = 0
+        prefs(service).edit().putBoolean(KEY, true).commit() // saved before anything can stop the app
         // Without the guard nothing would switch accessibility on again.
-        if (FocusGuardService.start(service)) service.disableSelf()
-        else prefs(service).edit().remove(KEY).apply()
+        if (FocusGuardService.start(service)) {
+            FocusGuardService.scheduleWakeUp(service)
+            service.disableSelf()
+        } else prefs(service).edit().remove(KEY).apply()
     }
 
-    internal fun hasLeft(front: String?) = front !in APPS && front !in ON_TOP
+    /** The phone asks for its PIN or pattern on a [screen] of its settings, also for a payment. */
+    internal fun hasLeft(front: String?, screen: String? = null) =
+        front !in APPS && front !in ON_TOP && screen?.contains("Confirm") != true
 
-    /** Every second from the guard. [front] is the app in front, if known. */
-    fun check(context: Context, front: String?) {
-        if (isPaused(context) && (hasLeft(front) || !canPause(context))) end(context)
+    /**
+     * Looks whether the payment app was left. Only the phone's usage history counts here: a late message
+     * of the accessibility service can name the payment app after it was left.
+     */
+    fun check(context: Context, now: Long = SystemClock.elapsedRealtime()) {
+        if (!isPaused(context)) return
+        if (!canPause(context)) return end(context)
+        UsageFront.read(context)
+        if (pausedAt != 0L && now - pausedAt < SETTLE_MS) return
+        // Behind the lock screen the payment app is still the one in front.
+        if (context.getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
+        // Closed without another app reporting itself: sure at the second look.
+        goneLooks = if (UsageFront.isGone) goneLooks + 1 else 0
+        val front = UsageFront.app
+        val left = hasLeft(front, UsageFront.screen)
+        if (!left && goneLooks < 2) return
+        if (front != null && left) BlockEnforcer.appInFront(context, front)
+        end(context)
     }
 
-    /** Switches accessibility on again. */
+    /** The payment app is really in front, not only the last one that was heard of. */
+    internal fun inFront() = UsageFront.app?.takeIf { it in APPS && !UsageFront.isGone }
+
+    /** Switches accessibility on again. AccessibilityKeeper goes on trying when that doesn't work at once. */
     fun end(context: Context) {
         if (!isPaused(context)) return
-        prefs(context).edit().remove(KEY).apply()
-        turnOnAccessibility(context)
+        prefs(context).edit().remove(KEY).commit()
+        AccessibilityKeeper.bringBack(context)
     }
 }

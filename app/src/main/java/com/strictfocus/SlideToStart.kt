@@ -10,9 +10,6 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -61,7 +58,7 @@ fun SlideToStart(isDark: Boolean, label: String, modifier: Modifier = Modifier, 
     var pulled by remember { mutableFloatStateOf(0f) } // where the finger has it, at once
     var holding by remember { mutableStateOf(false) }
     val at = if (holding) pulled else place.value
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(10.dp)
 
     BoxWithConstraints(
         modifier.fillMaxWidth().height(KNOB + GAP * 2)
@@ -120,11 +117,11 @@ fun SlideToStart(isDark: Boolean, label: String, modifier: Modifier = Modifier, 
         )
         if (enabled) Box(
             Modifier.padding(GAP).offset { IntOffset((at * way).roundToInt(), 0) }.size(KNOB)
-                .testTag("knob").clip(RoundedCornerShape(10.dp)).background(accentColor(isDark)),
+                .testTag("knob").clip(RoundedCornerShape(6.dp)).background(accentColor(isDark)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                if (at >= ALL_THE_WAY) Icons.Filled.Lock else Icons.Filled.KeyboardDoubleArrowRight, contentDescription = null,
+                if (at >= ALL_THE_WAY) Lucide.Lock else Lucide.ChevronsRight, contentDescription = null,
                 tint = onAccentColor(isDark), modifier = Modifier.size(22.dp)
             )
         }

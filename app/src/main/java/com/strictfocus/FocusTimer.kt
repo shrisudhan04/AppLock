@@ -136,7 +136,12 @@ object FocusTimer {
 
     /** Stops the timer and the alarm together when it has run out. */
     internal fun ring() {
-        if (!current.value.isOver(SystemClock.elapsedRealtime() + 1_500L)) return
+        val timer = current.value
+        if (!timer.isOver(SystemClock.elapsedRealtime() + 1_500L)) {
+            // The phone's clock was put forward, and the alarm goes by that: set it again.
+            if (timer.isRunning) plan(timer)
+            return
+        }
         notifications.cancel(RUNNING)
         ringNotice("Time's up", "Your ${lengthText(current.value.total)} timer is done.", TimerReceiver.STOP, untilStopped = true)
     }

@@ -5,21 +5,15 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Insights
-import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
@@ -99,24 +93,28 @@ fun FocusAnalyticsCard(
     val fill = rememberGrow()
     // Green once the day's goal is reached, like Daybook's day.
     val barColor = if (progress >= 1f) successColor(isDark) else accent
-    Card(colors = CardDefaults.cardColors(containerColor = surfaceColor(isDark)), border = BorderStroke(1.dp, lineColor(isDark)), shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    TimerCard(isDark) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Insights, contentDescription = null, tint = accent)
-                Spacer(Modifier.width(8.dp))
-                Text("Focus insights", color = text, fontSize = 17.sp, letterSpacing = (-0.01).em, fontWeight = PanelWeight)
-                Spacer(Modifier.weight(1f))
-                Icon(Icons.Filled.LocalFireDepartment, contentDescription = null, tint = warningColor(isDark), modifier = Modifier.size(18.dp))
-                Text("${stats.streakDays} day streak", color = text, fontSize = 13.sp, fontWeight = LabelWeight)
+                CardTitle(isDark, "Focus insights", Lucide.TrendingUp, 2, Modifier.weight(1f))
+                Row(
+                    Modifier.clip(CircleShape).background(warningSoftColor(isDark)).padding(horizontal = 8.dp).height(22.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(Lucide.Flame, contentDescription = null, tint = warningColor(isDark), modifier = Modifier.size(12.dp))
+                    Text("${stats.streakDays} day streak", color = warningColor(isDark), fontSize = 12.sp, fontWeight = LabelWeight, fontFamily = UiFont)
+                }
             }
             Row(verticalAlignment = Alignment.Bottom) {
                 Text("${stats.todayMinutes / 60}h ${stats.todayMinutes % 60}m", color = text, fontSize = 30.sp, lineHeight = 1.2.em, letterSpacing = (-0.01).em, fontFamily = DisplayFont, fontWeight = HeadingWeight)
                 Spacer(Modifier.width(8.dp))
                 Text("planned today", color = muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 5.dp))
                 Spacer(Modifier.weight(1f))
-                Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = successColor(isDark), modifier = Modifier.size(22.dp))
+                if (progress >= 1f) Icon(Lucide.Trophy, contentDescription = null, tint = successColor(isDark), modifier = Modifier.size(20.dp))
             }
-            LinearProgressIndicator(progress = { shownProgress * fill.value }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), color = barColor, trackColor = raisedColor(isDark))
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(raisedColor(isDark))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth((shownProgress * fill.value).coerceIn(0f, 1f)).clip(CircleShape).background(barColor))
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${(progress * 100).toInt()}% of daily goal", color = muted, fontSize = 12.sp)
                 Spacer(Modifier.weight(1f))
@@ -135,15 +133,10 @@ fun FocusAnalyticsCard(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${stats.totalSessions} sessions planned", color = muted, fontSize = 12.sp)
-                Spacer(Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(60, 120, 180, 240).forEach { goal ->
-                        FilterChip(selected = goalMinutes == goal, onClick = { onGoalChange(goal) }, label = { Text("${goal / 60}h", fontSize = 12.sp) }, modifier = Modifier.height(30.dp))
-                    }
-                }
+                Text("${stats.totalSessions} sessions planned", color = muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Segmented(isDark, listOf(60, 120, 180, 240).map { Segment(it, "${it / 60}h") }, goalMinutes, small = true, onChange = onGoalChange)
             }
-            Text("Statistics count planned block duration; Android cannot reliably verify actual focus time.", color = muted, fontSize = 12.sp)
+            Text("Statistics count planned block duration; Android cannot reliably verify actual focus time.", color = faintColor(isDark), fontSize = 12.sp)
         }
     }
 }

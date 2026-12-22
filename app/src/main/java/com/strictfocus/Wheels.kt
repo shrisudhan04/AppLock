@@ -9,9 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -30,7 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import java.util.Calendar
 import kotlin.math.abs
 import kotlin.math.roundToLong
@@ -125,28 +122,17 @@ fun ClockPicker(millis: Long, onPick: (hour: Int, minute: Int) -> Unit, onDismis
     val time = remember { Calendar.getInstance().apply { timeInMillis = millis } }
     var hour by remember { mutableIntStateOf(time.get(Calendar.HOUR_OF_DAY)) }
     var minute by remember { mutableIntStateOf(time.get(Calendar.MINUTE)) }
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(16.dp), color = surfaceColor(isDark), border = BorderStroke(1.dp, lineColor(isDark))) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(
-                    clock(hour * 60 + minute), color = mainTextColor(isDark), fontSize = 22.sp, lineHeight = 1.2.em,
-                    letterSpacing = (-0.01).em, fontWeight = HeadingWeight, fontFamily = DisplayFont
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    NumberField(isDark, "Hour", ((hour + 11) % 12 + 1).toLong(), 12, Modifier.weight(1f), min = 1) {
-                        hour = (it.toInt() % 12) + if (hour >= 12) 12 else 0
-                    }
-                    NumberField(isDark, "Minute", minute.toLong(), 59, Modifier.weight(1f)) { minute = it.toInt() }
-                    NumberField(isDark, "AM or PM", if (hour >= 12) 1 else 0, 1, Modifier.weight(1f), text = { if (it == 0L) "AM" else "PM" }) {
-                        hour = hour % 12 + if (it == 1L) 12 else 0
-                    }
-                }
-                Row(Modifier.align(Alignment.End)) {
-                    TextButton(onClick = onDismiss) { Text("Cancel", color = mutedColor(isDark), fontFamily = UiFont) }
-                    TextButton(onClick = { onPick(hour, minute); onDismiss() }) {
-                        Text("OK", color = accentTextColor(isDark), fontWeight = LabelWeight, fontFamily = UiFont)
-                    }
-                }
+    OneDialog(isDark, clock(hour * 60 + minute), onDismiss, footer = {
+        OneButton(isDark, "Cancel", ButtonKind.Ghost, onClick = onDismiss)
+        OneButton(isDark, "OK", ButtonKind.Primary) { onPick(hour, minute); onDismiss() }
+    }) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            NumberField(isDark, "Hour", ((hour + 11) % 12 + 1).toLong(), 12, Modifier.weight(1f), min = 1) {
+                hour = (it.toInt() % 12) + if (hour >= 12) 12 else 0
+            }
+            NumberField(isDark, "Minute", minute.toLong(), 59, Modifier.weight(1f)) { minute = it.toInt() }
+            NumberField(isDark, "AM or PM", if (hour >= 12) 1 else 0, 1, Modifier.weight(1f), text = { if (it == 0L) "AM" else "PM" }) {
+                hour = hour % 12 + if (it == 1L) 12 else 0
             }
         }
     }

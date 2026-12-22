@@ -15,7 +15,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -184,17 +183,10 @@ private fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> Un
                 Spacer(Modifier.height(7.dp))
                 LockText("Take a breath. One task at a time.", mutedColor(isDark), 13)
                 Spacer(Modifier.height(22.dp))
-                Button(
-                    onClick = onLeave,
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = accentColor(isDark), contentColor = onAccentColor(isDark))
-                ) {
-                    LockText(
-                        if (packageName != null) "Go to home screen" else "Done",
-                        onAccentColor(isDark), 15, FontWeight.Medium
-                    )
-                }
+                OneButton(
+                    isDark, if (packageName != null) "Go to home screen" else "Done", ButtonKind.Primary, Modifier.fillMaxWidth(),
+                    onClick = onLeave
+                )
             }
         }
     }

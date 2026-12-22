@@ -5,8 +5,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.app.usage.UsageEvents
-import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -37,7 +35,7 @@ class FocusGuardService : Service() {
     private var shown: Any? = null
     private var alerted = false
     private var startId = 0
-    private var lastEvent = 0L
+    private var passedOn = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -59,13 +57,16 @@ class FocusGuardService : Service() {
         while (isNeeded(this)) {
             if (power.isInteractive) {
                 readAppInFront()
-                PaymentPause.check(this, BlockEnforcer.front)
+                PaymentPause.check(this)
+                // Opened again before accessibility was back to notice it.
+                BlockEnforcer.accessibility?.let { service -> PaymentPause.inFront()?.let { PaymentPause.appOpened(service, it) } }
                 runCatching { Plans.applyLimits(this) }.onFailure { Log.w(TAG, "Could not check the limits", it) }
                 BlockEnforcer.check(BlockEnforcer.accessibility ?: this)
             }
             // Not every second, in case something on the phone keeps switching it off.
-            if (ticks % 3 == 0 && !PaymentPause.isPaused(this)) turnOnAccessibility(this)
+            if (ticks % 3 == 0) AccessibilityKeeper.bringBack(this)
             show()
+            if (ticks % 10 == 0 && PaymentPause.isPaused(this)) scheduleWakeUp(this)
             if (ticks++ % 60 == 0) {
                 StrictLockManager.syncClock()
                 FocusClock.save()
@@ -78,27 +79,20 @@ class FocusGuardService : Service() {
         if (isNeeded(this)) return watch()
         scheduleWakeUp(this)
         FocusWidget.update(this)
+        // "Your block is still running" is no longer true.
+        getSystemService(NotificationManager::class.java).cancel(ALERT)
+        alerted = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf(startId)
         watching = false
     }
 
     private fun readAppInFront() {
-        if (!hasUsageAccess(this)) return
-        val now = System.currentTimeMillis()
-        // The first look goes further back, to find an app that has been open for a while.
-        val from = if (lastEvent == 0L || lastEvent > now) now - 30 * 60_000L else lastEvent + 1
-        val events = getSystemService(UsageStatsManager::class.java).queryEvents(from, now) ?: return
-        val event = UsageEvents.Event()
-        var latest: String? = null
-        while (events.getNextEvent(event)) {
-            @Suppress("DEPRECATION") // the same value as ACTIVITY_RESUMED, which needs Android 10
-            if (event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) {
-                latest = event.packageName
-                lastEvent = event.timeStamp
-            }
-        }
-        latest?.let { BlockEnforcer.appInFront(BlockEnforcer.accessibility ?: this, it, lastEvent) }
+        UsageFront.read(this)
+        // The payment pause reads the same history, so this goes by what was passed on last.
+        if (UsageFront.since == passedOn) return
+        passedOn = UsageFront.since
+        UsageFront.app?.let { BlockEnforcer.appInFront(BlockEnforcer.accessibility ?: this, it, UsageFront.since) }
     }
 
     private fun show(force: Boolean = false) {
@@ -116,6 +110,7 @@ class FocusGuardService : Service() {
             next != null && next - now <= EARLY_MS -> "A block starts soon"
             paused && limited == 0 && !guarding -> "Paused for your payment app"
             limited == 0 && guarding -> "Prevent uninstall is on"
+            limited == 0 -> "StrictFocus is on"
             else -> if (limited == 1) "1 app has a daily limit" else "$limited apps have a daily limit"
         }
         val state = listOf(end, title, protected, paused)
@@ -160,7 +155,7 @@ class FocusGuardService : Service() {
         if (protected) {
             manager.cancel(ALERT)
             alerted = false
-        } else if ((end != null || guarding) && !alerted) {
+        } else if ((end != null || guarding || AccessibilityKeeper.isWanted(this)) && !alerted) {
             alert(this)
             alerted = true
         }
@@ -184,10 +179,12 @@ class FocusGuardService : Service() {
         private const val ALERT = 2
         private const val EARLY_MS = 60 * 60_000L
         private const val WAKE_UP_MS = 15 * 60_000L
+        private const val PAUSED_WAKE_UP_MS = 20_000L
 
         /** Running an hour early makes sure a scheduled block starts on time. */
         private fun isNeeded(context: Context, now: Long = FocusClock.now()): Boolean {
             if (Plans.watchesLimits(context) || UninstallGuard.isGuarding(context) || PaymentPause.isPaused(context)) return true
+            if (AccessibilityKeeper.isMissing(context)) return true
             val next = StrictLockManager.nextStart(now)
             return StrictLockManager.activeRules(now).isNotEmpty() || (next != null && next - now <= EARLY_MS)
         }
@@ -196,9 +193,12 @@ class FocusGuardService : Service() {
         fun update(context: Context) {
             if (StrictLockManager.rules.value == null) return // called again once they are read
             StrictLockManager.syncClock()
+            PaymentPause.check(context) // the phone may have frozen the guard since the payment app was left
             if (!isNeeded(context)) return scheduleWakeUp(context)
-            if (!PaymentPause.isPaused(context)) turnOnAccessibility(context)
+            AccessibilityKeeper.bringBack(context)
+            if (PaymentPause.isPaused(context) || AccessibilityKeeper.isMissing(context)) scheduleWakeUp(context)
             if (start(context)) return
+            PaymentPause.end(context) // nothing else would notice that the payment app was left
             createChannels(context)
             if (!isAccessibilityEnabled(context)) alert(context)
             scheduleWakeUp(context)
@@ -209,12 +209,17 @@ class FocusGuardService : Service() {
             ContextCompat.startForegroundService(context, Intent(context, FocusGuardService::class.java))
         }.onFailure { Log.w(TAG, "Could not start the guard", it) }.isSuccess
 
-        private fun scheduleWakeUp(context: Context, soon: Boolean = false) {
+        internal fun scheduleWakeUp(context: Context, soon: Boolean = false) {
             val now = FocusClock.now()
             val next = StrictLockManager.nextStart(now)
+            val offForNow = PaymentPause.isPaused(context) || AccessibilityKeeper.isMissing(context)
             val wait = when {
+                offForNow -> PAUSED_WAKE_UP_MS
                 soon && isNeeded(context, now) -> 3_000L
                 isNeeded(context, now) -> WAKE_UP_MS
+                // Looks in between whether the phone switched accessibility off.
+                AccessibilityKeeper.isWanted(context) ->
+                    (if (next != null) next - now - EARLY_MS else Long.MAX_VALUE).coerceIn(WAKE_UP_MS, 2 * WAKE_UP_MS)
                 next != null -> (next - now - EARLY_MS).coerceAtLeast(WAKE_UP_MS)
                 else -> null
             }
@@ -223,8 +228,12 @@ class FocusGuardService : Service() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
             val alarms = context.getSystemService(AlarmManager::class.java)
-            if (wait == null) alarms.cancel(alarm)
-            else alarms.setAndAllowWhileIdle(
+            if (wait == null) return alarms.cancel(alarm)
+            // Some phones freeze StrictFocus behind the payment app; an exact alarm wakes it. Not while the screen is off.
+            if (offForNow && runCatching {
+                    alarms.setExact(AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + wait, alarm)
+                }.isSuccess) return
+            alarms.setAndAllowWhileIdle(
                 AlarmManager.ELAPSED_REALTIME_WAKEUP, android.os.SystemClock.elapsedRealtime() + wait, alarm
             )
         }

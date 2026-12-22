@@ -3,6 +3,8 @@ package com.strictfocus
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 
 class StrictFocusAccessibilityService : AccessibilityService() {
@@ -11,8 +13,13 @@ class StrictFocusAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         BlockEnforcer.accessibility = this
+        AccessibilityKeeper.connected(this)
         FocusGuardService.update(this)
         UninstallGuard.onConnected(this)
+        // A payment app may have been opened while this was still starting.
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (BlockEnforcer.accessibility === this) rootInActiveWindow?.packageName?.let { PaymentPause.appOpened(this, it.toString()) }
+        }, 300)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {

@@ -9,7 +9,7 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 
 /** Headings and big numbers: Fraunces, a soft serif. */
-val DisplayFont = variableFont(R.font.fraunces, 400, 560)
+val DisplayFont = variableFont(R.font.fraunces, 400, 480, 560)
 
 /** Everything else: Onest. */
 val UiFont = variableFont(R.font.onest, 400, 500, 550, 600, 620)

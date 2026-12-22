@@ -39,6 +39,7 @@ data class Phase(val round: Int, val isBreak: Boolean, val left: Long, val lengt
 /** Focus, break, focus, break: rings at every change, and blocks apps only while focusing. */
 object FocusRounds {
     const val SOURCE = "rounds"
+    private const val EARLY_MS = 1_500L
 
     private lateinit var app: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -123,8 +124,14 @@ object FocusRounds {
 
     /** Called by the alarm at the end of every phase. */
     internal fun next() {
+        val now = SystemClock.elapsedRealtime()
+        if (now + EARLY_MS < prefs.getLong("phase_ends", 0L)) {
+            // The phone's clock was put forward, and the alarm goes by that: set it again.
+            phase(now)?.let { plan(it) }
+            return
+        }
         // The alarm can come a moment early.
-        val phase = phase(SystemClock.elapsedRealtime() + 1_500L) ?: return
+        val phase = phase(now + EARLY_MS)?.let { it.copy(left = it.left + EARLY_MS) } ?: return
         val rounds = chosen.value
         when {
             phase.isOver -> {
@@ -146,6 +153,7 @@ object FocusRounds {
     }
 
     private fun plan(phase: Phase) {
+        prefs.edit().putLong("phase_ends", SystemClock.elapsedRealtime() + phase.left).apply()
         val title = if (phase.isBreak) "Break" else "Focus round ${phase.round} of ${chosen.value.count}"
         FocusTimer.planEnd(phase.left, TimerReceiver.NEXT_PHASE, title, FocusTimer.lengthText(phase.length))
     }

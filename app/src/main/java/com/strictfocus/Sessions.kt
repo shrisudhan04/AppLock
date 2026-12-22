@@ -2,17 +2,12 @@ package com.strictfocus
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -27,8 +22,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.em
-import androidx.compose.material3.TextButton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -38,8 +31,8 @@ import java.util.Calendar
 enum class SessionKind(val label: String) { Length("For a time"), Until("Until"), Rounds("Rounds") }
 
 enum class SessionIcon(val label: String, val image: ImageVector) {
-    Work("Work", Icons.Filled.Work), Study("Study", Icons.AutoMirrored.Filled.MenuBook), Sleep("Sleep", Icons.Filled.Bedtime),
-    Sport("Sport", Icons.Filled.FitnessCenter), Calm("Calm", Icons.Filled.SelfImprovement), Home("Home", Icons.Filled.Home)
+    Work("Work", Lucide.Briefcase), Study("Study", Lucide.BookOpen), Sleep("Sleep", Lucide.Moon),
+    Sport("Sport", Lucide.Dumbbell), Calm("Calm", Lucide.Leaf), Home("Home", Lucide.House)
 }
 
 /** A ready-made block on the first page. [amount] is minutes, minutes since midnight or a number of rounds, by [kind]. */
@@ -122,13 +115,12 @@ fun SessionRow(isDark: Boolean, sessions: List<Session>, onStart: (Session) -> U
     Modifier.horizontalScroll(rememberScrollState()).height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)
 ) {
     sessions.forEach { session ->
-        Surface(
+        TapSurface(
             onClick = { if (session.packages.isEmpty()) onEdit(session) else onStart(session) },
-            modifier = Modifier.widthIn(max = 240.dp), shape = RoundedCornerShape(14.dp), color = surfaceColor(isDark),
-            border = BorderStroke(1.dp, lineColor(isDark))
+            modifier = Modifier.widthIn(max = 240.dp), shape = RoundedCornerShape(16.dp), color = surfaceColor(isDark), line = lineColor(isDark)
         ) {
-            Row(Modifier.padding(start = 10.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                SessionTile(isDark, session.icon)
+            Row(Modifier.padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                SectionBadge(isDark, session.icon.image, session.icon.ordinal % 4 + 1)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f, fill = false)) {
                     Text(
@@ -141,34 +133,24 @@ fun SessionRow(isDark: Boolean, sessions: List<Session>, onStart: (Session) -> U
                         fontSize = 12.sp, fontFamily = UiFont, maxLines = 1
                     )
                 }
-                IconButton(onClick = { onEdit(session) }) {
-                    Icon(
-                        Icons.Filled.Edit, contentDescription = "Change ${session.name}", tint = faintColor(isDark),
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
+                Spacer(Modifier.width(4.dp))
+                OneIconButton(isDark, Lucide.Pencil, "Change ${session.name}", size = 14.dp) { onEdit(session) }
             }
         }
     }
-    Surface(
+    TapSurface(
         onClick = { onEdit(Session(Plans.newId(), "", SessionIcon.Calm, SessionKind.Length, 25)) },
-        modifier = Modifier.fillMaxHeight(), shape = RoundedCornerShape(14.dp), color = backgroundColor(isDark),
-        border = BorderStroke(1.dp, strongLineColor(isDark))
+        modifier = Modifier.fillMaxHeight(), shape = RoundedCornerShape(16.dp), color = backgroundColor(isDark), line = strongLineColor(isDark)
     ) {
         Row(
             Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(Icons.Filled.Add, contentDescription = null, tint = accentColor(isDark), modifier = Modifier.size(20.dp))
+            Icon(Lucide.Plus, contentDescription = null, tint = accentTextColor(isDark), modifier = Modifier.size(16.dp))
             Text("New", color = accentTextColor(isDark), fontSize = 13.sp, fontWeight = LabelWeight, fontFamily = UiFont)
         }
     }
 }
-
-@Composable
-private fun SessionTile(isDark: Boolean, icon: SessionIcon, modifier: Modifier = Modifier) = Box(
-    modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(accentSoftColor(isDark)), contentAlignment = Alignment.Center
-) { Icon(icon.image, contentDescription = null, tint = accentColor(isDark), modifier = Modifier.size(20.dp)) }
 
 @Composable
 fun SessionDialog(isDark: Boolean, session: Session, apps: List<InstalledApp>, isNew: Boolean, onClose: () -> Unit) {
@@ -196,32 +178,28 @@ fun SessionDialog(isDark: Boolean, session: Session, apps: List<InstalledApp>, i
             SessionIcon.entries.forEach { icon ->
                 val on = icon == draft.icon
                 Surface(
-                    shape = RoundedCornerShape(10.dp), color = if (on) accentColor(isDark) else surfaceColor(isDark),
+                    shape = RoundedCornerShape(6.dp), color = if (on) accentSoftColor(isDark) else surfaceColor(isDark),
                     border = BorderStroke(1.dp, if (on) accentColor(isDark) else strongLineColor(isDark)),
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp))
                         .selectable(on, role = Role.RadioButton) { draft = draft.copy(icon = icon) }
                         .semantics { contentDescription = "${icon.label} picture" }
                 ) {
                     Icon(
-                        icon.image, contentDescription = null, tint = if (on) onAccentColor(isDark) else mutedColor(isDark),
-                        modifier = Modifier.padding(11.dp).size(20.dp)
+                        icon.image, contentDescription = null, tint = if (on) accentTextColor(isDark) else mutedColor(isDark),
+                        modifier = Modifier.padding(10.dp).size(18.dp)
                     )
                 }
             }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SessionKind.entries.forEach { kind ->
-                FilterButton(isDark, kind.label, kind == draft.kind) {
-                    if (kind != draft.kind) draft = draft.copy(
-                        kind = kind,
-                        amount = if (kind == session.kind) session.amount else when (kind) {
-                            SessionKind.Length -> 50
-                            SessionKind.Until -> 7 * 60
-                            SessionKind.Rounds -> 4
-                        }
-                    )
+        Segmented(isDark, SessionKind.entries.map { Segment(it, it.label) }, draft.kind, fill = true) { kind ->
+            if (kind != draft.kind) draft = draft.copy(
+                kind = kind,
+                amount = if (kind == session.kind) session.amount else when (kind) {
+                    SessionKind.Length -> 50
+                    SessionKind.Until -> 7 * 60
+                    SessionKind.Rounds -> 4
                 }
-            }
+            )
         }
         when (draft.kind) {
             SessionKind.Length -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -255,11 +233,7 @@ fun NewBlockSheet(
     val blocked = rememberBlockedNow()
     var chosen by remember { mutableStateOf(chosenAtFirst - blocked.keys) }
     var minutes by remember { mutableIntStateOf(minutesAtFirst) }
-    Sheet(isDark, onDismiss) {
-        Text(
-            "New block", color = mainTextColor(isDark), fontSize = 22.sp, lineHeight = 1.2.em, letterSpacing = (-0.01).em,
-            fontWeight = HeadingWeight, fontFamily = DisplayFont
-        )
+    Sheet(isDark, "New block", onDismiss) {
         AppsButton(isDark, apps, chosen, blocked = blocked) { chosen = it }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             NumberField(isDark, "Hours", minutes / 60L, 23, Modifier.weight(1f)) { minutes = maxOf(1, it.toInt() * 60 + minutes % 60) }
@@ -269,8 +243,6 @@ fun NewBlockSheet(
         SlideToStart(
             isDark, if (chosen.isEmpty()) "Choose apps first" else "Slide to block ${appCount(chosen.size)}", enabled = chosen.isNotEmpty()
         ) { onStart(chosen, minutes) }
-        TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-            Text("Cancel", color = mutedColor(isDark), fontFamily = UiFont)
-        }
+        OneButton(isDark, "Cancel", ButtonKind.Ghost, Modifier.fillMaxWidth(), onClick = onDismiss)
     }
 }

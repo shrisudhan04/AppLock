@@ -1,5 +1,11 @@
 package com.strictfocus
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -14,12 +20,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
-/** Daybook's theme: cool paper with an ink-blue accent (the colors of its src/styles/tokens.css). */
+/** Onedesk's theme: cool paper with an ink-blue accent (the colors of its src/styles/tokens.css). */
 
 internal fun backgroundColor(isDark: Boolean) = if (isDark) Color(0xFF0D1220) else Color(0xFFEEF1F5)
 internal fun surfaceColor(isDark: Boolean) = if (isDark) Color(0xFF141A2A) else Color(0xFFFFFFFF)
 internal fun fieldColor(isDark: Boolean) = if (isDark) Color(0xFF192033) else Color(0xFFF7F8FA)
-internal fun raisedColor(isDark: Boolean) = if (isDark) Color(0xFF242D43) else Color(0xFFE5E9F0)
+internal fun raisedColor(isDark: Boolean) = if (isDark) Color(0xFF0A0E19) else Color(0xFFE5E9F0)
 internal fun lineColor(isDark: Boolean) = if (isDark) Color(0xFF242D43) else Color(0xFFDDE2EA)
 internal fun strongLineColor(isDark: Boolean) = if (isDark) Color(0xFF36415E) else Color(0xFFC3CAD6)
 internal fun mainTextColor(isDark: Boolean) = if (isDark) Color(0xFFE5E9F3) else Color(0xFF182034)
@@ -35,6 +41,15 @@ internal fun warningColor(isDark: Boolean) = if (isDark) Color(0xFFF0B43C) else 
 internal fun warningSoftColor(isDark: Boolean) = if (isDark) Color(0xFF352A12) else Color(0xFFFDF1D8)
 internal fun dangerColor(isDark: Boolean) = if (isDark) Color(0xFFF2766D) else Color(0xFFC4372F)
 
+/** The icon of every section has its own blue, 1 to 4. */
+internal fun sectionColor(isDark: Boolean, tone: Int) = when (tone) {
+    2 -> if (isDark) Color(0xFF5FB4E0) else Color(0xFF0B6EA8)
+    3 -> if (isDark) Color(0xFFADA6F5) else Color(0xFF5650C4)
+    4 -> if (isDark) Color(0xFF93A7C6) else Color(0xFF4A6080)
+    else -> accentColor(isDark)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StrictFocusTheme(isDark: Boolean, content: @Composable () -> Unit) {
     val base = if (isDark) darkColorScheme() else lightColorScheme()
@@ -76,8 +91,13 @@ fun StrictFocusTheme(isDark: Boolean, content: @Composable () -> Unit) {
             extraLarge = RoundedCornerShape(16.dp)
         ),
         typography = DaybookType,
-        content = content
-    )
+    ) {
+        // No ripples and no extra room around small buttons, as in Onedesk.
+        CompositionLocalProvider(
+            LocalIndication provides PressFade, LocalRippleConfiguration provides null,
+            LocalMinimumInteractiveComponentSize provides Dp.Unspecified, content = content
+        )
+    }
 }
 
 /** Daybook's text: its sizes and weights, and no extra space between letters. */

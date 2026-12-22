@@ -124,7 +124,9 @@ object Plans {
             val key = "$day|$pkg"
             if ((used[pkg] ?: 0L) < minutes * 60_000L || key in limitsApplied) return@forEach
             if (StrictLockManager.blockedUntil(pkg, now).let { it == null || it < nextMidnight(now) }) {
-                StrictLockManager.addRules(context, listOf(pkg), now, maxOf(nextMidnight(now), now + 60_000L), LIMIT)
+                // A day can last 25 hours when the clocks change; a block can't.
+                val end = nextMidnight(now).coerceIn(now + 60_000L, now + 86_400_000L)
+                StrictLockManager.addRules(context, listOf(pkg), now, end, LIMIT)
             }
             limitsApplied += key
         }

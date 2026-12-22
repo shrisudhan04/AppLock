@@ -49,6 +49,17 @@ fun turnOnAccessibility(context: Context): Boolean {
     }.onFailure { Log.w("StrictFocus", "Could not turn accessibility on", it) }.getOrDefault(false)
 }
 
+/** Takes only StrictFocus's service out of the phone's list. */
+internal fun turnOffAccessibility(context: Context) {
+    runCatching {
+        val settings = context.contentResolver
+        val ours = ComponentName(context, StrictFocusAccessibilityService::class.java)
+        val others = Settings.Secure.getString(settings, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            .orEmpty().split(':').filter { it.isNotBlank() && ComponentName.unflattenFromString(it) != ours }
+        Settings.Secure.putString(settings, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, others.joinToString(":"))
+    }.onFailure { Log.w("StrictFocus", "Could not restart accessibility", it) }
+}
+
 @Suppress("DEPRECATION")
 fun hasUsageAccess(context: Context): Boolean =
     context.getSystemService(AppOpsManager::class.java).checkOpNoThrow(

@@ -1,11 +1,9 @@
 package com.strictfocus
 
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.em
-import androidx.compose.animation.animateContentSize
 import android.content.Intent
 import android.provider.Settings
-import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -15,11 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,8 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -53,46 +44,59 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
     var group by remember { mutableStateOf<AppGroup?>(null) }
     var limitApps by remember { mutableStateOf<Set<String>?>(null) }
     val locked = { until: Long ->
-        Toast.makeText(context, "This is blocking now. You can change it after ${formatTime(until)}.", Toast.LENGTH_LONG).show()
+        Toasts.show("This is blocking now. You can change it after ${formatTime(until)}.")
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         TimerCard(isDark, Modifier.slideIn(0)) {
-            CardHead(isDark, "Weekly schedule", "Blocks apps at the same times every week") {
+            CardHead(isDark, "Weekly schedule", "Blocks apps at the same times every week", Lucide.CalendarClock, 1) {
                 plan = WeeklyPlan(Plans.newId(), "", emptySet(), setOf(2, 3, 4, 5, 6), 9 * 60, 13 * 60)
             }
-            data.weekly.forEach { item ->
+            data.weekly.forEachIndexed { i, item ->
                 val until = item.runningUntil(FocusClock.now())
-                PlanRow(isDark, onClick = { if (until != null) locked(until) else plan = item }) {
+                PlanRow(isDark, first = i == 0, onClick = { if (until != null) locked(until) else plan = item }) {
+                    // Onedesk's reminder row: the time, what it is, and its switch.
+                    val quiet = !item.on && until == null
+                    Text(
+                        clock(item.start), color = if (quiet) faintColor(isDark) else mainTextColor(isDark), fontSize = 15.sp,
+                        fontWeight = HeadingWeight, fontFamily = DisplayFont, maxLines = 1, modifier = Modifier.widthIn(min = 66.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        RowTitle(isDark, item.name)
-                        Note(isDark, "${describeDays(item.days)} · ${clock(item.start)} to ${clock(item.end)}")
-                        Note(
-                            isDark, if (until != null) "Blocking now" else appCount(item.packages.size),
-                            if (until != null) successColor(isDark) else mutedColor(isDark)
+                        Text(
+                            item.name, color = if (quiet) faintColor(isDark) else mainTextColor(isDark), fontSize = 13.sp,
+                            fontWeight = FontWeight(600), fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "${describeDays(item.days)}, until ${clock(item.end)} · " +
+                                    if (until != null) "blocking now" else if (item.on) appCount(item.packages.size) else "off",
+                            color = if (until != null) successColor(isDark) else mutedColor(isDark), fontSize = 12.sp, lineHeight = 1.35.em,
+                            fontFamily = UiFont
                         )
                     }
-                    Switch(
-                        checked = item.on,
-                        onCheckedChange = {
+                    Spacer(Modifier.width(8.dp))
+                    OneSwitch(
+                        isDark, item.on, item.name,
+                        onChange = {
                             val next = item.copy(on = it)
                             when {
                                 until != null -> locked(until)
                                 // It would block at once: show that first, and let Save decide.
                                 next.runningUntil(FocusClock.now()) != null -> plan = next
-                                else -> Plans.savePlan(next)
+                                // It started while this page was open.
+                                !Plans.savePlan(next) -> item.runningUntil(FocusClock.now())?.let(locked)
+                                else -> Unit
                             }
-                        },
-                        modifier = Modifier.semantics { contentDescription = item.name }
+                        }
                     )
                 }
             }
         }
 
         TimerCard(isDark, Modifier.slideIn(1)) {
-            CardHead(isDark, "Daily limits", "Closes an app when its time is used up") { limitApps = emptySet() }
+            CardHead(isDark, "Daily limits", "Closes an app when its time is used up", Lucide.Hourglass, 2) { limitApps = emptySet() }
             if (data.limits.isNotEmpty() && !hasUsageAccess) {
-                PlanRow(isDark, onClick = { openSettings(context, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }) {
+                PlanRow(isDark, first = true, onClick = { openSettings(context, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }) {
                     Note(isDark, "Turn on Usage access, or the limits can't count. Tap to open it.", warningColor(isDark))
                 }
             }
@@ -102,11 +106,11 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
                     delay(5_000)
                 }
             }
-            data.limits.toList().sortedBy { (labels[it.first] ?: appName(context, it.first)).lowercase() }.forEach { (pkg, minutes) ->
+            data.limits.toList().sortedBy { (labels[it.first] ?: appName(context, it.first)).lowercase() }.forEachIndexed { i, (pkg, minutes) ->
                 val spent = ((used[pkg] ?: 0L) / 60_000L).toInt()
                 val full = spent >= minutes
                 val grow = key(pkg) { rememberGrow() }
-                PlanRow(isDark, onClick = { limitApps = setOf(pkg) }) {
+                PlanRow(isDark, first = i == 0 && hasUsageAccess, onClick = { limitApps = setOf(pkg) }) {
                     IconTile(isDark, labels[pkg] ?: appName(context, pkg), pkg)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
@@ -130,11 +134,13 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
         }
 
         TimerCard(isDark, Modifier.slideIn(2)) {
-            CardHead(isDark, "App groups", "Pick several apps with one tap") { group = AppGroup(Plans.newId(), "", emptySet()) }
-            data.groups.forEach { item ->
-                PlanRow(isDark, onClick = { group = item }) {
+            CardHead(isDark, "App groups", "Pick several apps with one tap", Lucide.Folder, 3) { group = AppGroup(Plans.newId(), "", emptySet()) }
+            data.groups.forEachIndexed { i, item ->
+                PlanRow(isDark, first = i == 0, onClick = { group = item }) {
                     Box(Modifier.weight(1f)) { RowTitle(isDark, item.name) }
                     Note(isDark, appCount(item.packages.size))
+                    Spacer(Modifier.width(8.dp))
+                    Icon(Lucide.ChevronRight, contentDescription = null, tint = faintColor(isDark), modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -170,33 +176,28 @@ internal fun describeDays(days: Set<Int>): String = when (days) {
 }
 
 @Composable
-private fun CardHead(isDark: Boolean, title: String, text: String, onAdd: () -> Unit) {
+private fun CardHead(isDark: Boolean, title: String, text: String, icon: ImageVector, tone: Int, onAdd: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            CardTitle(isDark, title)
-            Note(isDark, text)
-        }
+        CardTitle(isDark, title, icon, tone, Modifier.weight(1f))
         Spacer(Modifier.width(10.dp))
-        Surface(
-            onClick = onAdd, shape = RoundedCornerShape(10.dp), color = accentSoftColor(isDark),
-            modifier = Modifier.semantics { contentDescription = "Add to $title" }
-        ) {
-            Icon(Icons.Filled.Add, null, tint = accentTextColor(isDark), modifier = Modifier.padding(10.dp).size(20.dp))
-        }
-    }
-}
-
-@Composable
-private fun PlanRow(isDark: Boolean, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
-    Spacer(Modifier.height(10.dp))
-    Surface(
-        onClick = onClick, shape = RoundedCornerShape(10.dp), color = fieldColor(isDark),
-        border = BorderStroke(1.dp, lineColor(isDark)), modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, content = content
+        OneButton(
+            isDark, "Add", ButtonKind.Secondary, Modifier.semantics { contentDescription = "Add to $title" }, icon = Lucide.Plus, small = true,
+            onClick = onAdd
         )
     }
+    Spacer(Modifier.height(8.dp))
+    Note(isDark, text)
+    Spacer(Modifier.height(4.dp))
+}
+
+/** A flat row of a panel, with a thin line between it and the one before. */
+@Composable
+private fun PlanRow(isDark: Boolean, first: Boolean, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
+    if (!first) HorizontalDivider(color = lineColor(isDark))
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, content = content
+    )
 }
 
 @Composable
@@ -209,61 +210,32 @@ internal fun RowTitle(isDark: Boolean, text: String) = Text(
 internal fun Note(isDark: Boolean, text: String, color: androidx.compose.ui.graphics.Color = mutedColor(isDark)) =
     Text(text, color = color, fontSize = 13.sp, fontFamily = UiFont)
 
-/** A popup with its buttons at the bottom. [onSave] returns what is wrong, or null when it was saved. */
+/** A pop-up with its buttons at the bottom. [onSave] returns what is wrong, or null when it was saved. */
 @Composable
 internal fun EditDialog(
     isDark: Boolean, title: String, draft: Any, onDismiss: () -> Unit, onSave: () -> String?, onDelete: (() -> Unit)?,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var error by remember(draft) { mutableStateOf<String?>(null) } // gone once something was changed
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 480.dp).imePadding(),
-            shape = RoundedCornerShape(16.dp), color = surfaceColor(isDark), border = BorderStroke(1.dp, lineColor(isDark))
-        ) {
-            Column(Modifier.padding(20.dp)) {
-                Text(
-                    title, color = mainTextColor(isDark), fontSize = 22.sp, lineHeight = 1.2.em, letterSpacing = (-0.01).em,
-                    fontWeight = HeadingWeight, fontFamily = DisplayFont
-                )
-                Spacer(Modifier.height(14.dp))
-                Column(
-                    Modifier.weight(1f, fill = false).animateContentSize().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(14.dp), content = content
-                )
-                error?.let {
-                    Spacer(Modifier.height(10.dp))
-                    Note(isDark, it, dangerColor(isDark))
-                }
-                Spacer(Modifier.height(16.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (onDelete != null) TextButton(onClick = onDelete, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                        Text("Delete", color = dangerColor(isDark), fontFamily = UiFont)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onDismiss, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                        Text("Cancel", color = mainTextColor(isDark), fontFamily = UiFont)
-                    }
-                    Button(onClick = { error = onSave() }, shape = RoundedCornerShape(10.dp)) {
-                        Text("Save", fontWeight = LabelWeight, fontFamily = UiFont)
-                    }
-                }
-            }
+    OneDialog(isDark, title, onDismiss, error = error, body = content, footer = {
+        if (onDelete != null) {
+            OneButton(isDark, "Delete", ButtonKind.Danger, onClick = onDelete)
+            Spacer(Modifier.weight(1f))
         }
-    }
+        OneButton(isDark, "Cancel", ButtonKind.Ghost, onClick = onDismiss)
+        OneButton(isDark, "Save", ButtonKind.Primary) { error = onSave() }
+    })
 }
 
 @Composable
+internal fun FieldLabel(isDark: Boolean, text: String) =
+    Text(text, color = mutedColor(isDark), fontSize = 13.sp, fontWeight = LabelWeight, fontFamily = UiFont)
+
+@Composable
 internal fun NameField(isDark: Boolean, name: String, hint: String, onChange: (String) -> Unit) = Column {
-    Text("Name", color = mainTextColor(isDark), fontSize = 13.sp, fontWeight = LabelWeight, fontFamily = UiFont)
+    FieldLabel(isDark, "Name")
     Spacer(Modifier.height(6.dp))
-    OutlinedTextField(
-        value = name, onValueChange = { onChange(it.take(40)) }, singleLine = true,
-        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Name" },
-        placeholder = { Text(hint, color = mutedColor(isDark), fontSize = 15.sp, fontFamily = UiFont) },
-        textStyle = LocalTextStyle.current.copy(fontSize = 15.sp),
-        shape = RoundedCornerShape(10.dp)
-    )
+    OneField(isDark, name, hint, "Name") { onChange(it.take(40)) }
 }
 
 /** Shows how many apps are chosen, and opens the list. */
@@ -273,11 +245,8 @@ internal fun AppsButton(
     blocked: Map<String, Long> = emptyMap(), onChange: (Set<String>) -> Unit
 ) {
     var choosing by remember { mutableStateOf(false) }
-    Surface(
-        onClick = { choosing = true }, shape = RoundedCornerShape(10.dp), color = surfaceColor(isDark),
-        border = BorderStroke(1.dp, strongLineColor(isDark)), modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    TapSurface({ choosing = true }, Modifier.fillMaxWidth(), color = surfaceColor(isDark), line = strongLineColor(isDark)) {
+        Row(Modifier.heightIn(min = 38.dp).padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 RowTitle(isDark, if (chosen.isEmpty()) empty else appCount(chosen.size))
                 if (chosen.isNotEmpty()) {
@@ -311,32 +280,20 @@ private fun AppPicker(
     // What was already chosen comes first and stays there while choosing; blocked apps go last.
     val sorted = remember(apps) { apps.sortedBy { if (it.packageName in blocked) 2 else if (it.packageName in chosen) 0 else 1 } }
     val shown = remember(sorted, search) { sorted.filter { it.label.contains(search.trim(), ignoreCase = true) } }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 480.dp).fillMaxHeight(0.86f).imePadding(),
-            shape = RoundedCornerShape(16.dp), color = surfaceColor(isDark), border = BorderStroke(1.dp, lineColor(isDark))
-        ) {
-            Column(Modifier.padding(vertical = 18.dp)) {
-                Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Choose apps", color = mainTextColor(isDark), fontSize = 22.sp, lineHeight = 1.2.em, letterSpacing = (-0.01).em,
-                        fontWeight = HeadingWeight, fontFamily = DisplayFont
-                    )
-                    OutlinedTextField(
-                        value = search, onValueChange = { search = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Search apps", color = mutedColor(isDark), fontFamily = UiFont) },
-                        shape = RoundedCornerShape(10.dp)
-                    )
-                    if (groups.isNotEmpty()) GroupChips(isDark, groups, apps.map { it.packageName }.toSet() - blocked.keys, picked) { picked = it }
-                }
-                Spacer(Modifier.height(6.dp))
+    OneDialog(isDark, "Choose apps", onDismiss, scrolls = false, footer = {
+        Box(Modifier.weight(1f)) { Note(isDark, "${picked.size} chosen") }
+        OneButton(isDark, "Cancel", ButtonKind.Ghost, onClick = onDismiss)
+        OneButton(isDark, "Done", ButtonKind.Primary) { onDone(picked) }
+    }) {
+                OneField(isDark, search, "Search apps", "Search apps", icon = Lucide.Search) { search = it }
+                if (groups.isNotEmpty()) GroupChips(isDark, groups, apps.map { it.packageName }.toSet() - blocked.keys, picked) { picked = it }
                 LazyColumn(Modifier.weight(1f)) {
                     items(shown, key = { it.packageName }) { app ->
                         val until = blocked[app.packageName]
                         if (until != null) {
                             // Already blocked: shown, but it can't be chosen.
                             Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
+                                Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 IconTile(isDark, app.label, app.packageName)
@@ -349,8 +306,8 @@ private fun AppPicker(
                                     Note(isDark, "Blocked until ${formatTime(until)}", successColor(isDark))
                                 }
                                 Icon(
-                                    Icons.Filled.Lock, contentDescription = null, tint = faintColor(isDark),
-                                    modifier = Modifier.padding(12.dp).size(20.dp)
+                                    Lucide.Lock, contentDescription = null, tint = faintColor(isDark),
+                                    modifier = Modifier.padding(horizontal = 2.dp).size(16.dp)
                                 )
                             }
                             return@items
@@ -359,28 +316,16 @@ private fun AppPicker(
                         Row(
                             Modifier.fillMaxWidth().semantics { toggleableState = if (on) ToggleableState.On else ToggleableState.Off }
                                 .clickable { picked = if (on) picked - app.packageName else picked + app.packageName }
-                                .padding(horizontal = 18.dp, vertical = 6.dp),
+                                .heightIn(min = 52.dp).padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconTile(isDark, app.label, app.packageName)
                             Spacer(Modifier.width(12.dp))
                             Box(Modifier.weight(1f)) { RowTitle(isDark, app.label) }
-                            Checkbox(checked = on, onCheckedChange = null, modifier = Modifier.padding(8.dp))
+                            TickBox(isDark, on)
                         }
                     }
                 }
-                HorizontalDivider(color = lineColor(isDark))
-                Row(
-                    Modifier.padding(start = 18.dp, end = 18.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.weight(1f)) { Note(isDark, "${picked.size} chosen") }
-                    TextButton(onClick = onDismiss) { Text("Cancel", color = mainTextColor(isDark), fontFamily = UiFont) }
-                    Button(onClick = { onDone(picked) }, shape = RoundedCornerShape(10.dp)) {
-                        Text("Done", fontWeight = LabelWeight, fontFamily = UiFont)
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -404,7 +349,7 @@ private fun PlanDialog(isDark: Boolean, plan: WeeklyPlan, apps: List<InstalledAp
     var draft by remember { mutableStateOf(plan) }
     var picking by remember { mutableIntStateOf(0) } // 1 = start, 2 = end
     val tooLate = {
-        Toast.makeText(context, "This schedule just started, so it can't be changed now.", Toast.LENGTH_LONG).show()
+        Toasts.show("This schedule just started, so it can't be changed now.", isError = true)
         onClose()
     }
     EditDialog(
@@ -422,23 +367,23 @@ private fun PlanDialog(isDark: Boolean, plan: WeeklyPlan, apps: List<InstalledAp
         onDelete = if (isNew) null else ({ if (Plans.removePlan(plan.id)) onClose() else tooLate() })
     ) {
         NameField(isDark, draft.name, "Work, sleep…") { draft = draft.copy(name = it) }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             val names = DateFormatSymbols.getInstance()
             weekDays().forEach { day ->
                 val on = day in draft.days
-                Surface(
+                TapSurface(
                     onClick = { draft = draft.copy(days = if (on) draft.days - day else draft.days + day) },
-                    modifier = Modifier.weight(1f).semantics {
+                    modifier = Modifier.weight(1f).height(38.dp).semantics {
                         contentDescription = names.weekdays[day]
                         toggleableState = if (on) ToggleableState.On else ToggleableState.Off
                     },
-                    shape = RoundedCornerShape(10.dp), color = if (on) accentColor(isDark) else surfaceColor(isDark),
-                    border = BorderStroke(1.dp, if (on) accentColor(isDark) else strongLineColor(isDark))
+                    color = if (on) accentColor(isDark) else surfaceColor(isDark),
+                    line = if (on) accentColor(isDark) else strongLineColor(isDark)
                 ) {
-                    Box(Modifier.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
+                    Box(contentAlignment = Alignment.Center) {
                         Text(
-                            names.shortWeekdays[day].take(2), color = if (on) onAccentColor(isDark) else mainTextColor(isDark),
-                            fontSize = 13.sp, fontWeight = LabelWeight, fontFamily = UiFont, maxLines = 1
+                            names.shortWeekdays[day].take(2), color = if (on) onAccentColor(isDark) else mutedColor(isDark),
+                            fontSize = 13.sp, fontWeight = FontWeight(600), fontFamily = UiFont, maxLines = 1
                         )
                     }
                 }
@@ -469,12 +414,11 @@ private fun PlanDialog(isDark: Boolean, plan: WeeklyPlan, apps: List<InstalledAp
 }
 
 @Composable
-internal fun TimeButton(isDark: Boolean, label: String, minutes: Int, modifier: Modifier, onClick: () -> Unit) = Surface(
-    onClick = onClick, modifier = modifier, shape = RoundedCornerShape(10.dp), color = surfaceColor(isDark),
-    border = BorderStroke(1.dp, strongLineColor(isDark))
+internal fun TimeButton(isDark: Boolean, label: String, minutes: Int, modifier: Modifier, onClick: () -> Unit) = TapSurface(
+    onClick, modifier, color = surfaceColor(isDark), line = strongLineColor(isDark)
 ) {
     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Filled.Schedule, null, tint = accentColor(isDark), modifier = Modifier.size(18.dp))
+        Icon(Lucide.Clock, null, tint = faintColor(isDark), modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(8.dp))
         Column {
             Note(isDark, label)
@@ -550,7 +494,8 @@ private fun LimitDialog(
 /** How the last seven days went, next to the seven before. */
 @Composable
 fun WeekReportCard(isDark: Boolean, report: WeekReport, labels: Map<String, String>) = TimerCard(isDark) {
-    CardTitle(isDark, "This week")
+    CardTitle(isDark, "This week", Lucide.ChartColumn, 3)
+    Spacer(Modifier.height(8.dp))
     Note(isDark, "The last 7 days, compared with the 7 before")
     Spacer(Modifier.height(12.dp))
     val tries = report.tries.sum()
@@ -604,7 +549,7 @@ private fun change(now: Int, before: Int, unit: String): String = when {
 
 @Composable
 private fun Figure(isDark: Boolean, value: String, label: String, change: String, modifier: Modifier) = Surface(
-    modifier = modifier, shape = RoundedCornerShape(10.dp), color = fieldColor(isDark), border = BorderStroke(1.dp, lineColor(isDark))
+    modifier = modifier, shape = RoundedCornerShape(10.dp), color = fieldColor(isDark)
 ) {
     Column(Modifier.padding(12.dp)) {
         Text(value, color = mainTextColor(isDark), fontSize = 22.sp, lineHeight = 1.2.em, letterSpacing = (-0.01).em, fontWeight = HeadingWeight, fontFamily = DisplayFont)
