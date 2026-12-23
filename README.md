@@ -70,6 +70,11 @@ Google Pay and super.money don't accept a running accessibility service. With th
 - Timer › Clock theme › Your own: any background and number color and one of nine fonts, kept in the backup. Typewriter, Narrow and Handwritten are the phone's own fonts, so they can look different on another phone. Code: `OwnClock.kt`, `ClockFace.kt`.
 - The drawings are drawn in code in the theme's colors, no picture files. Code: `Illustrations.kt`, `Badges.kt`.
 
+## German flashcards
+- Opening a blocked app shows a German word from Deutschly instead of the timer. Turn the card, then say how well you knew it: Hard brings the word back after 30 minutes, Medium after a day, Easy after 4 days, and each time you know it, it rests longer. The time left stays above the card.
+- Flashcards / Timer on the block screen switches between the two and is remembered. Categories, there or under Settings › Flashcards, picks the kinds of words. Both are in the backup.
+- Needs Deutschly on the same phone, in a version with `FocusCardsProvider`, opened once, and signed with the same key as StrictFocus: only then does it hand over its words. Answers count as reviews in Deutschly. A copy of the words stays in StrictFocus, so cards also work while Deutschly can't start. Without words the timer shows. Code: `Flashcards.kt`, `FlashcardViews.kt`.
+
 ## Important limitations
 - Accessibility-based app blocking is best-effort; event delivery, activity launches, and latency are not guaranteed.
 - Device Admin is not the same as Device Owner and only makes force-stopping and uninstalling harder.

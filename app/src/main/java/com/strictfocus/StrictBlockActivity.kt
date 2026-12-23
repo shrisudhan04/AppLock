@@ -116,6 +116,11 @@ internal fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> U
     var progress by remember { mutableFloatStateOf(1f) }
     var over by remember(packageName) { mutableStateOf(false) }
     if (over) return WellDone(isDark, onEnded)
+    val words by Flashcards.cards.collectAsState()
+    val wantsCards by Flashcards.on.collectAsState()
+    val hasCards = packageName != null && words.isNotEmpty()
+    val showCards = hasCards && wantsCards
+    if (packageName != null) LaunchedEffect(packageName) { Flashcards.refresh() }
 
     LaunchedEffect(packageName) {
         StrictLockManager.awaitRules()
@@ -152,16 +157,26 @@ internal fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> U
                     if (appLabel != null) "$appLabel is blocked" else "Stay in your zone.",
                     mainTextColor(isDark), 30, HeadingWeight, font = DisplayFont
                 )
+                val reason = remember { Reason.get(context) }
                 LockText(
-                    when (source) {
+                    if (showCards && reason.isNotBlank() && source != Plans.LIMIT && source != Plans.OPENS) reason else when (source) {
                         Plans.LIMIT -> "You've used today's time for this app."
                         Plans.OPENS -> "You've opened it often enough today."
                         FocusTimer.SOURCE -> "It opens again when your timer ends."
                         FocusRounds.SOURCE -> "It opens again in the break."
                         else -> "The distractions can wait."
                     }, mutedColor(isDark), 13)
+                if (hasCards) {
+                    Spacer(Modifier.height(12.dp))
+                    Segmented(isDark, listOf(Segment(true, "Flashcards"), Segment(false, "Timer")), wantsCards, fill = true) { Flashcards.setOn(it) }
+                }
+                if (showCards) {
+                    Spacer(Modifier.height(10.dp))
+                    LockText("${formatCountdownHms(remaining)} left", mainTextColor(isDark), 15, LabelWeight)
+                }
             }
 
+            if (showCards) WordDeck(isDark, Modifier.weight(1f).padding(vertical = 14.dp))
             // The lock closes first, and the ring draws itself.
             var locked by rememberSaveable(packageName) { mutableStateOf(false) }
             LaunchedEffect(packageName) {
@@ -170,7 +185,7 @@ internal fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> U
             }
             val ring = rememberGrow()
             val part by animateFloatAsState(progress.coerceIn(0f, 1f), tween(900), label = "ring")
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(270.dp).breathing()) {
+            if (!showCards) Box(contentAlignment = Alignment.Center, modifier = Modifier.size(270.dp).breathing()) {
                 Canvas(Modifier.fillMaxSize().padding(8.dp)) {
                     val stroke = Stroke(width = 15.dp.toPx(), cap = StrokeCap.Round)
                     drawArc(raisedColor(isDark), -90f, 360f, useCenter = false, style = stroke)
@@ -189,15 +204,17 @@ internal fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> U
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val reason = remember { Reason.get(context) }
-                if (reason.isNotBlank()) LockText("Your reason", mutedColor(isDark), 13)
-                else LockText("You chose to protect this time.", mainTextColor(isDark), 15, FontWeight.Medium)
-                Spacer(Modifier.height(7.dp))
-                if (reason.isNotBlank()) LockText(reason, mainTextColor(isDark), 17, PanelWeight)
-                else LockText("Take a breath. One task at a time.", mutedColor(isDark), 13)
-                Spacer(Modifier.height(18.dp))
-                if (packageName != null) {
-                    InsteadButton(isDark)
-                    Spacer(Modifier.height(10.dp))
+                if (!showCards) {
+                    if (reason.isNotBlank()) LockText("Your reason", mutedColor(isDark), 13)
+                    else LockText("You chose to protect this time.", mainTextColor(isDark), 15, FontWeight.Medium)
+                    Spacer(Modifier.height(7.dp))
+                    if (reason.isNotBlank()) LockText(reason, mainTextColor(isDark), 17, PanelWeight)
+                    else LockText("Take a breath. One task at a time.", mutedColor(isDark), 13)
+                    Spacer(Modifier.height(18.dp))
+                    if (packageName != null) {
+                        InsteadButton(isDark)
+                        Spacer(Modifier.height(10.dp))
+                    }
                 }
                 OneButton(
                     isDark, if (packageName == null) "Done" else if (Extras.isExtra(packageName)) "Go back" else "Go to home screen", ButtonKind.Primary, Modifier.fillMaxWidth(),

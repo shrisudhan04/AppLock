@@ -13,5 +13,6 @@ class StrictFocusApp : Application() {
         StrictLockManager.init(this)
         FocusTimer.init(this)
         FocusRounds.init(this)
+        Flashcards.init(this)
     }
 }

@@ -158,6 +158,10 @@ fun SettingsTab(
             }
         }
 
+        FoldPanel(isDark, "Flashcards", Lucide.BookOpen, 2, open == "flashcards", Modifier.slideIn(3), { toggle("flashcards") }) {
+            FlashcardSettings(isDark)
+        }
+
         FoldPanel(isDark, "Your reason", Lucide.Quote, 4, open == "reason", Modifier.slideIn(3), { toggle("reason") }) {
             var reason by remember { mutableStateOf(Reason.get(context)) }
             Note(isDark, "Shown in your own words when you open a blocked app, and during a pause.")
