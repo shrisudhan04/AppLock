@@ -28,6 +28,7 @@ object AccessibilityKeeper {
     fun connected(context: Context) {
         prefs(context).edit().putBoolean(KEY, true).apply()
         AccessibilityLog.add(context, AccessibilityLog.What.Back)
+        FocusGuardService.isBack(context)
     }
 
     /** Should run now but doesn't. */

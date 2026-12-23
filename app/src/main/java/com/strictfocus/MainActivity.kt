@@ -219,7 +219,7 @@ private fun Dashboard(
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             StrictLockManager.syncClock()
-            PaymentPause.end(context) // StrictFocus is open, so the payment app isn't
+            PaymentPause.end(context, inApp = true) // StrictFocus is open, so the payment app isn't
             access = PhoneAccess.read(context)
             stats = FocusStatsStore.load(context)
             report = Attempts.report(context)

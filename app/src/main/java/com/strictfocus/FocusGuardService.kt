@@ -123,6 +123,7 @@ class FocusGuardService : Service() {
         val notification = Notices.dress(
             this, CHANNEL, title,
             when {
+                paused && !canTurnOnAccessibility(this) -> "StrictFocus asks you to turn accessibility on when you leave."
                 paused -> "Accessibility turns on again when you leave your payment app."
                 protected -> "Stay in your zone."
                 else -> "Accessibility is off. Tap to turn it on again."
@@ -171,6 +172,7 @@ class FocusGuardService : Service() {
         private const val ALERT_CHANNEL = "focus_problem"
         private const val NOTIFICATION = 1
         private const val ALERT = 2
+        private const val ASK = 3
         private const val EARLY_MS = 60 * 60_000L
         private const val WAKE_UP_MS = 15 * 60_000L
         private const val PAUSED_WAKE_UP_MS = 20_000L
@@ -257,6 +259,31 @@ class FocusGuardService : Service() {
                         .setAutoCancel(true)
                         .setContentIntent(openApp(context))
                         .build()
+                )
+            }
+        }
+
+        /** After a payment app, when StrictFocus may not turn accessibility on by itself. */
+        internal fun askBack(context: Context) {
+            // The guard itself says so while something is blocked or Prevent uninstall is on.
+            if (StrictLockManager.activeRules().isNotEmpty() || UninstallGuard.isGuarding(context)) return
+            ask(context, "Turn accessibility on again", "It went off for your payment app. Tap to turn it on.", openApp(context))
+        }
+
+        /** Without usage access nothing would notice that the payment app was left, so accessibility stays on. */
+        internal fun askUsageAccess(context: Context, pkg: String) = ask(
+            context, "Accessibility is still on", "Allow Usage access, so it can go off in ${appName(context, pkg)}. Tap to open StrictFocus.", openApp(context)
+        )
+
+        internal fun isBack(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(ASK)
+
+        private fun ask(context: Context, title: String, text: String, open: PendingIntent) {
+            createChannels(context)
+            runCatching {
+                context.getSystemService(NotificationManager::class.java).notify(
+                    ASK,
+                    Notices.dress(context, ALERT_CHANNEL, title, text, Tone.Amber, R.drawable.ic_note_warning)
+                        .setPriority(NotificationCompat.PRIORITY_HIGH).setOnlyAlertOnce(true).setAutoCancel(true).setContentIntent(open).build()
                 )
             }
         }

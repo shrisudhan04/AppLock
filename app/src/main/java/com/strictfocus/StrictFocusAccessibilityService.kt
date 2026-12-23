@@ -5,11 +5,21 @@ import android.content.ComponentName
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.view.accessibility.AccessibilityEvent
 
 class StrictFocusAccessibilityService : AccessibilityService() {
 
     private val activities = HashMap<String, Boolean>()
+    private val main = Handler(Looper.getMainLooper())
+    private val looking = object : Runnable {
+        override fun run() {
+            val service = this@StrictFocusAccessibilityService
+            if (BlockEnforcer.accessibility !== service) return
+            if (getSystemService(PowerManager::class.java).isInteractive) PaymentPause.look(service)
+            main.postDelayed(this, LOOK_EVERY_MS)
+        }
+    }
 
     override fun onServiceConnected() {
         BlockEnforcer.accessibility = this
@@ -17,9 +27,11 @@ class StrictFocusAccessibilityService : AccessibilityService() {
         FocusGuardService.update(this)
         UninstallGuard.onConnected(this)
         // A payment app may have been opened while this was still starting.
-        Handler(Looper.getMainLooper()).postDelayed({
+        main.postDelayed({
             if (BlockEnforcer.accessibility === this) rootInActiveWindow?.packageName?.let { PaymentPause.appOpened(this, it.toString()) }
         }, 300)
+        main.removeCallbacks(looking)
+        main.postDelayed(looking, LOOK_EVERY_MS)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -50,9 +62,15 @@ class StrictFocusAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onUnbind(intent: Intent?): Boolean {
+        main.removeCallbacks(looking)
         if (BlockEnforcer.accessibility === this) BlockEnforcer.accessibility = null
         if (!PaymentPause.isPaused(this) && !isAccessibilityEnabled(this)) AccessibilityLog.add(this, AccessibilityLog.What.Phone)
         FocusGuardService.update(this)
         return super.onUnbind(intent)
+    }
+
+    private companion object {
+        /** How often it looks for a payment app that didn't report itself. */
+        const val LOOK_EVERY_MS = 500L
     }
 }

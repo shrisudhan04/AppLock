@@ -240,9 +240,10 @@ private fun PaymentSettings(isDark: Boolean, installed: List<InstalledApp>) {
         chosen = it + (chosen - here) // keeps the ones that aren't on this phone
         PaymentPause.choose(context, chosen)
     }
-    if (!PaymentPause.canPause(context)) Note(
-        isDark, if (hasUsageAccess(context)) "Needs a permission that is given once from a computer. The steps are on the StrictFocus page on GitHub."
-        else "Needs Usage access. Turn it on under Blocking.", warningColor(isDark)
+    if (!PaymentPause.canPause(context)) Note(isDark, "Needs Usage access. Turn it on under Blocking.", warningColor(isDark))
+    else if (!canTurnOnAccessibility(context)) Note(
+        isDark, "It goes off by itself, but you have to turn it on again. To have that done for you, give StrictFocus a permission once from a computer. The steps are on the StrictFocus page on GitHub.",
+        warningColor(isDark)
     )
 }
 
