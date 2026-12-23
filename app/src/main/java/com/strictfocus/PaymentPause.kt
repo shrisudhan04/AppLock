@@ -67,6 +67,7 @@ object PaymentPause {
         if (pkg !in apps || isPaused(service) || !canPause(service)) return
         if (StrictLockManager.blockedUntil(pkg) != null) return // gets the block screen instead
         if (canRemoveApps(service, pkg)) return
+        if (Extras.guards(service, pkg)) return // a blocked website could be opened there
         pausedAt = SystemClock.elapsedRealtime()
         goneLooks = 0
         prefs(service).edit().putBoolean(KEY, true).commit() // saved before anything can stop the app
@@ -91,6 +92,7 @@ object PaymentPause {
         if (!canPause(context)) return end(context)
         UsageFront.read(context)
         if (pausedAt != 0L && now - pausedAt < SETTLE_MS) return
+        if (inFront()?.let { Extras.guards(context, it) } == true) return end(context) // the block began in the meantime
         // Behind the lock screen the payment app is still the one in front.
         if (context.getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
         // Closed without another app reporting itself: sure at the second look.

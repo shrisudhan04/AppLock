@@ -14,6 +14,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -42,13 +43,32 @@ internal fun warningColor(isDark: Boolean) = if (isDark) Color(0xFFF0B43C) else 
 internal fun warningSoftColor(isDark: Boolean) = if (isDark) Color(0xFF352A12) else Color(0xFFFDF1D8)
 internal fun dangerColor(isDark: Boolean) = if (isDark) Color(0xFFF2766D) else Color(0xFFC4372F)
 
-/** The icon of every section has its own blue, 1 to 4. */
-internal fun sectionColor(isDark: Boolean, tone: Int) = when (tone) {
-    2 -> if (isDark) Color(0xFF5FB4E0) else Color(0xFF0B6EA8)
-    3 -> if (isDark) Color(0xFFADA6F5) else Color(0xFF5650C4)
-    4 -> if (isDark) Color(0xFF93A7C6) else Color(0xFF4A6080)
-    else -> accentColor(isDark)
+/** The colors of Onedesk's statuses (its src/styles/modules.css). Every section has one, and its buttons share it. */
+internal enum class Tone { Blue, Teal, Purple, Orange, Pink, Green, Amber, Red, Gray }
+
+/** The full color: a filled button, or the text of a light one. */
+internal fun toneColor(isDark: Boolean, tone: Tone) = when (tone) {
+    Tone.Blue -> accentColor(isDark)
+    Tone.Teal -> if (isDark) Color(0xFF35C6AF) else Color(0xFF00756A)
+    Tone.Purple -> if (isDark) Color(0xFFAB9DF6) else Color(0xFF6446D1)
+    Tone.Orange -> if (isDark) Color(0xFFF08D55) else Color(0xFFB4490F)
+    Tone.Pink -> if (isDark) Color(0xFFF08FBA) else Color(0xFFB3376E)
+    Tone.Green -> successColor(isDark)
+    Tone.Amber -> if (isDark) Color(0xFFF0B43C) else Color(0xFF8F6200)
+    Tone.Red -> dangerColor(isDark)
+    Tone.Gray -> if (isDark) Color(0xFF9AA4B8) else Color(0xFF5B6477)
 }
+
+/** Behind a light button, and the line around it. */
+internal fun toneSoft(isDark: Boolean, tone: Tone) = lerp(surfaceColor(isDark), toneColor(isDark, tone), if (isDark) 0.17f else 0.10f)
+internal fun toneLine(isDark: Boolean, tone: Tone) = lerp(surfaceColor(isDark), toneColor(isDark, tone), if (isDark) 0.42f else 0.36f)
+
+/** What a card or pop-up gives to the buttons, choices and ticks in it. */
+internal val LocalTone = androidx.compose.runtime.compositionLocalOf { Tone.Blue }
+
+/** The section with this number, as the cards count them. */
+internal fun toneOf(number: Int) = Tone.entries[(number - 1).mod(7)]
+internal fun sectionColor(isDark: Boolean, tone: Int) = toneColor(isDark, toneOf(tone))
 
 /** The window behind the screen, which shows until the first picture is drawn, follows the app's theme and not the phone's. */
 internal fun android.app.Activity.paintWindow(isDark: Boolean) {

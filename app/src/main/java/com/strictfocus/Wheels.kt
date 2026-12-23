@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import java.util.Calendar
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
@@ -58,7 +59,8 @@ private fun Wheel(isDark: Boolean, label: String, value: Long, min: Long, max: L
     val count = (max - min + 1).toInt()
     val at = (value - min).toInt().coerceIn(0, count - 1)
     val list = rememberLazyListState(at)
-    val rowPx = with(LocalDensity.current) { ROW.toPx() }
+    val row = ROW * (LocalDensity.current.fontScale / 1.3f).coerceAtLeast(1f)
+    val rowPx = with(LocalDensity.current) { row.toPx() }
     val middle by remember(list) { derivedStateOf { centred(list, rowPx).coerceIn(0, count - 1) } }
     val shown by rememberUpdatedState(value)
     val change by rememberUpdatedState(onChange)
@@ -73,13 +75,19 @@ private fun Wheel(isDark: Boolean, label: String, value: Long, min: Long, max: L
         }
     }
     LaunchedEffect(list) {
-        snapshotFlow { list.isScrollInProgress }.collect { moving -> if (!moving && min + middle != shown) change(min + middle) }
+        snapshotFlow { list.isScrollInProgress }.collect { moving ->
+            if (moving) return@collect
+            if (min + middle != shown) change(min + middle)
+            // Not every number is taken, such as 0 minutes: back to the one that counts.
+            delay(120)
+            if (!list.isScrollInProgress && min + middle != shown) list.animateScrollToItem((shown - min).toInt().coerceIn(0, count - 1))
+        }
     }
     // A preset or a typed number moves it.
     LaunchedEffect(at) { if (!list.isScrollInProgress && middle != at) list.scrollToItem(at) }
 
     Box(
-        Modifier.fillMaxWidth().height(ROW * 3).clip(RoundedCornerShape(10.dp)).background(fieldColor(isDark))
+        Modifier.fillMaxWidth().height(row * 3).clip(RoundedCornerShape(10.dp)).background(fieldColor(isDark))
             .border(BorderStroke(1.dp, strongLineColor(isDark)), RoundedCornerShape(10.dp))
             .clearAndSetSemantics {
                 contentDescription = label
@@ -91,18 +99,18 @@ private fun Wheel(isDark: Boolean, label: String, value: Long, min: Long, max: L
     ) {
         // The chosen row.
         Box(
-            Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(ROW).clip(RoundedCornerShape(8.dp))
-                .background(accentSoftColor(isDark))
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(row).clip(RoundedCornerShape(8.dp))
+                .background(toneSoft(isDark, LocalTone.current))
         )
         LazyColumn(
             state = list, flingBehavior = rememberSnapFlingBehavior(list),
-            contentPadding = PaddingValues(vertical = ROW), modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(vertical = row), modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             items(count) { i ->
                 val here = i == middle
                 Box(
-                    Modifier.height(ROW).fillMaxWidth().graphicsLayer {
+                    Modifier.height(row).fillMaxWidth().graphicsLayer {
                         // Rows fade away from the middle.
                         val item = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == i }
                         val centre = list.layoutInfo.viewportStartOffset + list.layoutInfo.viewportSize.height / 2f

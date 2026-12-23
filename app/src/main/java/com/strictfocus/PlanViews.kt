@@ -48,18 +48,19 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
     var addingSite by remember { mutableStateOf(false) }
     val sites by Extras.sites.collectAsState()
     val real = remember(apps) { apps.filter { !Extras.isExtra(it.packageName) } }
+    val now = rememberNow()
     val locked = { until: Long ->
         Toasts.show("This is blocking now. You can change it after ${formatTime(until)}.")
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        TimerCard(isDark, Modifier.slideIn(0)) {
+        TimerCard(isDark, Modifier.slideIn(0), tone = 1) {
             CardHead(isDark, "Weekly schedule", "Blocks apps at the same times every week", Lucide.CalendarClock, 1) {
                 plan = WeeklyPlan(Plans.newId(), "", emptySet(), setOf(2, 3, 4, 5, 6), 9 * 60, 13 * 60)
             }
             data.weekly.forEachIndexed { i, item ->
-                val until = item.runningUntil(FocusClock.now())
-                PlanRow(isDark, first = i == 0, onClick = { if (until != null) locked(until) else plan = item }) {
+                val until = item.runningUntil(now)
+                PlanRow(isDark, first = i == 0, onClick = { item.runningUntil(FocusClock.now())?.let(locked) ?: run { plan = item } }) {
                     // Onedesk's reminder row: the time, what it is, and its switch.
                     val quiet = !item.on && until == null
                     Text(
@@ -84,8 +85,9 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
                         isDark, item.on, item.name,
                         onChange = {
                             val next = item.copy(on = it)
+                            val running = item.runningUntil(FocusClock.now())
                             when {
-                                until != null -> locked(until)
+                                running != null -> locked(running)
                                 // It would block at once: show that first, and let Save decide.
                                 next.runningUntil(FocusClock.now()) != null -> plan = next
                                 // It started while this page was open.
@@ -98,8 +100,8 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
             }
         }
 
-        TimerCard(isDark, Modifier.slideIn(1)) {
-            CardHead(isDark, "Daily limits", "Closes an app when its time or its opens are used up", Lucide.Hourglass, 2) {
+        TimerCard(isDark, Modifier.slideIn(1), tone = 4) {
+            CardHead(isDark, "Daily limits", "Closes an app when its time or its opens are used up", Lucide.Hourglass, 4) {
                 limitOpens = false
                 limitApps = emptySet()
             }
@@ -137,7 +139,7 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
                         Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(raisedColor(isDark))) {
                             Box(
                                 Modifier.fillMaxWidth((spent.toFloat() / minutes).coerceIn(0f, 1f) * grow.value).fillMaxHeight()
-                                    .clip(CircleShape).background(if (full) dangerColor(isDark) else accentColor(isDark))
+                                    .clip(CircleShape).background(if (full) dangerColor(isDark) else toneColor(isDark, LocalTone.current))
                             )
                         }
                     }
@@ -145,8 +147,8 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
             }
         }
 
-        TimerCard(isDark, Modifier.slideIn(2)) {
-            CardHead(isDark, "Pause before opening", "A moment to breathe before a distracting app opens", Lucide.Wind, 3) { pausing = true }
+        TimerCard(isDark, Modifier.slideIn(2), tone = 2) {
+            CardHead(isDark, "Pause before opening", "A moment to breathe before a distracting app opens", Lucide.Wind, 2) { pausing = true }
             if (data.pauses.isNotEmpty()) PlanRow(isDark, first = true, onClick = { pausing = true }) {
                 Column(Modifier.weight(1f)) {
                     RowTitle(isDark, appCount(data.pauses.size))
@@ -162,8 +164,8 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
             }
         }
 
-        TimerCard(isDark, Modifier.slideIn(3)) {
-            CardHead(isDark, "Websites", "Add one, then choose it in any list of apps to block it", Lucide.Globe, 4) { addingSite = true }
+        TimerCard(isDark, Modifier.slideIn(3), tone = 5) {
+            CardHead(isDark, "Websites", "Add one, then choose it in any list of apps to block it", Lucide.Globe, 5) { addingSite = true }
             sites.forEachIndexed { i, site ->
                 if (i > 0) HorizontalDivider(color = lineColor(isDark))
                 Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -178,8 +180,8 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
             }
         }
 
-        TimerCard(isDark, Modifier.slideIn(4)) {
-            CardHead(isDark, "App groups", "Pick several apps with one tap", Lucide.Folder, 1) { group = AppGroup(Plans.newId(), "", emptySet()) }
+        TimerCard(isDark, Modifier.slideIn(4), tone = 3) {
+            CardHead(isDark, "App groups", "Pick several apps with one tap", Lucide.Folder, 3) { group = AppGroup(Plans.newId(), "", emptySet()) }
             data.groups.forEachIndexed { i, item ->
                 PlanRow(isDark, first = i == 0, onClick = { group = item }) {
                     Box(Modifier.weight(1f)) { RowTitle(isDark, item.name) }
@@ -301,7 +303,7 @@ internal fun AppsButton(
     blocked: Map<String, Long> = emptyMap(), onChange: (Set<String>) -> Unit
 ) {
     var choosing by remember { mutableStateOf(false) }
-    TapSurface({ choosing = true }, Modifier.fillMaxWidth(), color = surfaceColor(isDark), line = strongLineColor(isDark)) {
+    TapSurface({ choosing = true }, Modifier.fillMaxWidth(), color = toneSoft(isDark, LocalTone.current), line = toneLine(isDark, LocalTone.current)) {
         Row(Modifier.heightIn(min = 38.dp).padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 RowTitle(isDark, if (chosen.isEmpty()) empty else appCount(chosen))
@@ -314,7 +316,7 @@ internal fun AppsButton(
                 }
             }
             Text(
-                if (chosen.isEmpty()) "Choose" else "Change", color = accentTextColor(isDark),
+                if (chosen.isEmpty()) "Choose" else "Change", color = toneColor(isDark, LocalTone.current),
                 fontSize = 13.sp, fontWeight = LabelWeight, fontFamily = UiFont
             )
         }
@@ -326,7 +328,7 @@ internal fun AppsButton(
 }
 
 @Composable
-private fun AppPicker(
+internal fun AppPicker(
     isDark: Boolean, apps: List<InstalledApp>, chosen: Set<String>, blocked: Map<String, Long>,
     onDismiss: () -> Unit, onDone: (Set<String>) -> Unit
 ) {
@@ -429,16 +431,16 @@ private fun PlanDialog(isDark: Boolean, plan: WeeklyPlan, apps: List<InstalledAp
                 val on = day in draft.days
                 TapSurface(
                     onClick = { draft = draft.copy(days = if (on) draft.days - day else draft.days + day) },
-                    modifier = Modifier.weight(1f).height(38.dp).semantics {
+                    modifier = Modifier.weight(1f).heightIn(min = 38.dp).semantics {
                         contentDescription = names.weekdays[day]
                         toggleableState = if (on) ToggleableState.On else ToggleableState.Off
                     },
-                    color = if (on) accentColor(isDark) else surfaceColor(isDark),
-                    line = if (on) accentColor(isDark) else strongLineColor(isDark)
+                    color = if (on) toneColor(isDark, LocalTone.current) else toneSoft(isDark, LocalTone.current),
+                    line = if (on) toneColor(isDark, LocalTone.current) else toneLine(isDark, LocalTone.current)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
-                            names.shortWeekdays[day].take(2), color = if (on) onAccentColor(isDark) else mutedColor(isDark),
+                            names.shortWeekdays[day].take(2), color = if (on) onAccentColor(isDark) else toneColor(isDark, LocalTone.current),
                             fontSize = 13.sp, fontWeight = FontWeight(600), fontFamily = UiFont, maxLines = 1
                         )
                     }
@@ -561,9 +563,9 @@ private fun LimitDialog(
 ) {
     val edited = packages.singleOrNull()
     var chosen by remember { mutableStateOf(packages) }
-    var minutes by rememberSaveable { mutableIntStateOf(data.limits[edited] ?: 30) }
-    var opens by rememberSaveable { mutableStateOf(byOpens) }
-    var times by rememberSaveable { mutableIntStateOf(data.opens[edited] ?: 5) }
+    var minutes by remember { mutableIntStateOf(data.limits[edited] ?: 30) }
+    var opens by remember { mutableStateOf(byOpens) }
+    var times by remember { mutableIntStateOf(data.opens[edited] ?: 5) }
     EditDialog(
         isDark, if (edited != null) "Daily limit" else "New daily limit", listOf(chosen, minutes, opens, times), onClose,
         onSave = {
@@ -613,8 +615,8 @@ private fun LimitDialog(
 
 /** How the last seven days went, next to the seven before. */
 @Composable
-fun WeekReportCard(isDark: Boolean, report: WeekReport, labels: Map<String, String>) = TimerCard(isDark) {
-    CardTitle(isDark, "This week", Lucide.ChartColumn, 3)
+fun WeekReportCard(isDark: Boolean, report: WeekReport, labels: Map<String, String>) = TimerCard(isDark, tone = 6) {
+    CardTitle(isDark, "This week", Lucide.ChartColumn, 6)
     Spacer(Modifier.height(8.dp))
     Note(isDark, "The last 7 days, compared with the 7 before")
     Spacer(Modifier.height(12.dp))
@@ -647,7 +649,7 @@ fun WeekReportCard(isDark: Boolean, report: WeekReport, labels: Map<String, Stri
                     Box(
                         Modifier.fillMaxWidth(0.7f).height((40f * count / most * grow.value).coerceAtLeast(3f).dp)
                             .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                            .background(if (count == 0) raisedColor(isDark) else if (chosen == null || chosen == i) accentColor(isDark) else accentColor(isDark).copy(alpha = 0.35f))
+                            .background(if (count == 0) raisedColor(isDark) else if (chosen == null || chosen == i) toneColor(isDark, LocalTone.current) else toneColor(isDark, LocalTone.current).copy(alpha = 0.35f))
                     )
                     Note(isDark, java.text.SimpleDateFormat("EE", java.util.Locale.getDefault()).format(report.days[i]).take(1))
                 }
@@ -674,7 +676,7 @@ fun WeekReportCard(isDark: Boolean, report: WeekReport, labels: Map<String, Stri
 }
 
 private fun change(now: Int, before: Int, unit: String): String = when {
-    before == 0 -> "First week"
+    before == 0 -> "None the week before"
     now == before -> "Same as before"
     else -> "${kotlin.math.abs(now - before)} $unit".trim() + if (now > before) " more" else " less"
 }
@@ -686,7 +688,7 @@ private fun Figure(isDark: Boolean, value: String, label: String, change: String
     Column(Modifier.padding(12.dp)) {
         Text(value, color = mainTextColor(isDark), fontSize = 22.sp, lineHeight = 1.2.em, letterSpacing = (-0.01).em, fontWeight = HeadingWeight, fontFamily = DisplayFont)
         Note(isDark, label)
-        Note(isDark, change, accentTextColor(isDark))
+        Note(isDark, change, toneColor(isDark, LocalTone.current))
     }
 }
 
@@ -694,14 +696,21 @@ private fun Figure(isDark: Boolean, value: String, label: String, change: String
 @Composable
 internal fun rememberBlockedNow(): Map<String, Long> {
     val rules by StrictLockManager.rules.collectAsState()
-    var now by remember { mutableLongStateOf(FocusClock.now()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(15_000)
-            now = FocusClock.now()
-        }
-    }
+    val now = rememberNow()
     return remember(rules, now) {
         rules.orEmpty().filter { it.isActiveAt(now) }.groupBy { it.packageName }.mapValues { (_, all) -> all.maxOf { it.endMillis } }
     }
+}
+
+/** The time, looked at again every few seconds, so what depends on it changes while the page is open. */
+@Composable
+internal fun rememberNow(): Long {
+    var now by remember { mutableLongStateOf(FocusClock.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(5_000)
+            now = FocusClock.now()
+        }
+    }
+    return now
 }

@@ -105,6 +105,16 @@ object Extras {
         context.packageManager.queryIntentActivities(web, android.content.pm.PackageManager.MATCH_ALL).isNotEmpty()
     }
 
+    /** Whether a website or a part of [pkg] is blocked now: only accessibility can keep that closed. */
+    internal fun guards(context: Context, pkg: String): Boolean {
+        val blocked = blockedNow()
+        return blocked.any { host(it) == pkg } || (blocked.any(::isSite) && isBrowser(context, pkg))
+    }
+
+    /** Whether this app, website or part can be blocked on this phone. */
+    internal fun isHere(context: Context, name: String): Boolean =
+        if (isSite(name)) name.removePrefix(SITE) in current.value else context.packageManager.getLaunchIntentForPackage(host(name) ?: name) != null
+
     /** From the accessibility service for every change on the screen, and from the guard every second. */
     fun onWindow(service: AccessibilityService, pkg: String) {
         if (PARTS.none { it.app == pkg } && !isBrowser(service, pkg)) return

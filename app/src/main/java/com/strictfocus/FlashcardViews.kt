@@ -2,10 +2,12 @@ package com.strictfocus
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -35,7 +37,9 @@ import kotlinx.coroutines.delay
 internal fun WordDeck(isDark: Boolean, modifier: Modifier) {
     val hidden by Flashcards.hidden.collectAsState()
     var round by rememberSaveable { mutableIntStateOf(0) }
-    var card by remember { mutableStateOf<WordCard?>(null) }
+    var kept by rememberSaveable { mutableStateOf<String?>(null) }
+    var card by remember { mutableStateOf(Flashcards.chosen().find { it.id == kept }) }
+    kept = card?.id // the same word after the phone was turned
     var wait by remember { mutableStateOf<Long?>(null) }
     var done by remember { mutableIntStateOf(Flashcards.today()) }
     var choosing by remember { mutableStateOf(false) }
@@ -52,7 +56,7 @@ internal fun WordDeck(isDark: Boolean, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { Note(isDark, if (done == 1) "1 word today" else "$done words today") }
-            OneButton(isDark, "Categories", ButtonKind.Ghost, icon = Lucide.Sliders, small = true) { choosing = true }
+            OneButton(isDark, "Categories", ButtonKind.Secondary, icon = Lucide.Sliders, small = true, tone = Tone.Purple) { choosing = true }
         }
         Spacer(Modifier.height(8.dp))
         val shown = card
@@ -62,7 +66,7 @@ internal fun WordDeck(isDark: Boolean, modifier: Modifier) {
         ) {
             EmptyState(
                 isDark, Lucide.CircleCheck, "All caught up",
-                wait?.let { "The next word comes back in ${formatRemaining((it - System.currentTimeMillis()).coerceAtLeast(0L))}." } ?: "Add words in Deutschly to see them here."
+                wait?.let { "The next word comes back in ${formatRemaining((it - System.currentTimeMillis()).coerceAtLeast(0L))}." } ?: "These categories have no words left. Choose others, or add words in Deutschly."
             )
         } else key(shown.id, round) {
             FlipWord(isDark, shown, Modifier.weight(1f, fill = false)) { grade ->
@@ -79,6 +83,7 @@ internal fun WordDeck(isDark: Boolean, modifier: Modifier) {
 
 @Composable
 private fun FlipWord(isDark: Boolean, card: WordCard, modifier: Modifier, onAnswer: (Grade) -> Unit) = Column(modifier) {
+    val tone = wordTone(card.category)
     var turned by rememberSaveable { mutableStateOf(false) }
     val come = rememberGrow()
     val turn = remember { Animatable(if (turned) 180f else 0f) }
@@ -91,13 +96,15 @@ private fun FlipWord(isDark: Boolean, card: WordCard, modifier: Modifier, onAnsw
             alpha = come.value
             translationY = (1f - come.value) * 24.dp.toPx()
         }.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Turn the card") { turned = !turned },
-        shape = RoundedCornerShape(16.dp), color = surfaceColor(isDark), border = androidx.compose.foundation.BorderStroke(1.dp, lineColor(isDark))
+        shape = RoundedCornerShape(16.dp), color = surfaceColor(isDark), border = androidx.compose.foundation.BorderStroke(1.dp, toneLine(isDark, tone))
     ) {
         Column(
             Modifier.fillMaxSize().graphicsLayer { rotationY = if (back) 180f else 0f }.padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            CardText(card.category, accentTextColor(isDark), 12, LabelWeight)
+            Box(Modifier.clip(CircleShape).background(toneSoft(isDark, tone)).padding(horizontal = 10.dp, vertical = 3.dp)) {
+                CardText(card.category, toneColor(isDark, tone), 12, LabelWeight)
+            }
             Column(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
@@ -123,12 +130,17 @@ private fun FlipWord(isDark: Boolean, card: WordCard, modifier: Modifier, onAnsw
         }
     }
     Spacer(Modifier.height(12.dp))
-    if (!turned) OneButton(isDark, "Show the answer", ButtonKind.Secondary, Modifier.fillMaxWidth().height(52.dp)) { turned = true }
+    if (!turned) OneButton(isDark, "Show the answer", ButtonKind.Primary, Modifier.fillMaxWidth().height(52.dp), tone = tone) { turned = true }
     else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val state = remember { Flashcards.stateOf(card) }
         val touch = LocalHapticFeedback.current
         var answered by remember { mutableStateOf(false) }
         Grade.entries.forEach { grade ->
+            val color = when (grade) {
+                Grade.Hard -> Tone.Red
+                Grade.Medium -> Tone.Amber
+                Grade.Easy -> Tone.Green
+            }
             TapSurface(
                 {
                     // Two quick taps are one answer.
@@ -138,17 +150,13 @@ private fun FlipWord(isDark: Boolean, card: WordCard, modifier: Modifier, onAnsw
                         onAnswer(grade)
                     }
                 },
-                Modifier.weight(1f).height(52.dp), color = surfaceColor(isDark), line = strongLineColor(isDark)
+                Modifier.weight(1f).height(52.dp), color = toneColor(isDark, color)
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Text(
-                        grade.label, color = when (grade) {
-                            Grade.Hard -> dangerColor(isDark)
-                            Grade.Medium -> warningColor(isDark)
-                            Grade.Easy -> successColor(isDark)
-                        }, fontSize = 15.sp, fontWeight = LabelWeight, fontFamily = UiFont
+                        grade.label, color = onAccentColor(isDark), fontSize = 15.sp, fontWeight = LabelWeight, fontFamily = UiFont
                     )
-                    Text(WordPlan.returns(state, grade), color = mutedColor(isDark), fontSize = 12.sp, fontFamily = UiFont)
+                    Text(WordPlan.returns(state, grade), color = onAccentColor(isDark), fontSize = 12.sp, fontFamily = UiFont)
                 }
             }
         }
@@ -161,6 +169,17 @@ private fun CardText(text: String, color: Color, size: Int, weight: FontWeight =
     text, color = color, fontSize = size.sp, lineHeight = 1.35.em, letterSpacing = if (size >= 22) (-0.01).em else 0.em, fontWeight = weight,
     fontFamily = font, textAlign = TextAlign.Center
 )
+
+/** Every kind of word has its color. */
+private fun wordTone(category: String) = when (category) {
+    "Verbs" -> Tone.Orange
+    "Patterns" -> Tone.Purple
+    "Prepositions" -> Tone.Teal
+    "Time" -> Tone.Pink
+    "Adverbs" -> Tone.Green
+    "Adjectives" -> Tone.Amber
+    else -> Tone.Blue
+}
 
 /** Which of Deutschly's categories come on the block screen. */
 @Composable
@@ -186,7 +205,7 @@ private fun Categories(isDark: Boolean) {
             ) {
                 Box(Modifier.weight(1f)) { RowTitle(isDark, category) }
                 Note(isDark, if (count == 1) "1 word" else "$count words")
-                TickBox(isDark, on)
+                CompositionLocalProvider(LocalTone provides wordTone(category)) { TickBox(isDark, on) }
             }
         }
     }

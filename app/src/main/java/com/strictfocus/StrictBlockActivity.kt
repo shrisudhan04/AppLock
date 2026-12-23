@@ -163,7 +163,9 @@ internal fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> U
                         Plans.LIMIT -> "You've used today's time for this app."
                         Plans.OPENS -> "You've opened it often enough today."
                         FocusTimer.SOURCE -> "It opens again when your timer ends."
-                        FocusRounds.SOURCE -> "It opens again in the break."
+                        // No break comes after the last round, nor after stopping them.
+                        FocusRounds.SOURCE -> if ((FocusRounds.phase()?.round ?: Int.MAX_VALUE) < FocusRounds.settings.value.count) "It opens again in the break."
+                        else "It opens again when this round ends."
                         else -> "The distractions can wait."
                     }, mutedColor(isDark), 13)
                 if (hasCards) {
@@ -185,8 +187,9 @@ internal fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> U
             }
             val ring = rememberGrow()
             val part by animateFloatAsState(progress.coerceIn(0f, 1f), tween(900), label = "ring")
-            if (!showCards) Box(contentAlignment = Alignment.Center, modifier = Modifier.size(270.dp).breathing()) {
-                Canvas(Modifier.fillMaxSize().padding(8.dp)) {
+            // Smaller where the phone is small or the text is large; the buttons always stay in sight.
+            if (!showCards) BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { val room = minOf(maxWidth, maxHeight, 270.dp); Box(contentAlignment = Alignment.Center, modifier = Modifier.breathing()) {
+                if (room >= 190.dp) Canvas(Modifier.size(room).padding(8.dp)) {
                     val stroke = Stroke(width = 15.dp.toPx(), cap = StrokeCap.Round)
                     drawArc(raisedColor(isDark), -90f, 360f, useCenter = false, style = stroke)
                     drawArc(accentColor(isDark), -90f, 360f * part * ring.value, useCenter = false, style = stroke)
@@ -200,7 +203,7 @@ internal fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> U
                     Spacer(Modifier.height(8.dp))
                     LockText("Focus mode active", successColor(isDark), 13, LabelWeight)
                 } }
-            }
+            } }
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val reason = remember { Reason.get(context) }

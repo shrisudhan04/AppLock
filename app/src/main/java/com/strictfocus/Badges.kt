@@ -36,12 +36,12 @@ enum class Badge(val title: String, val text: String, val icon: ImageVector, val
     First("First step", "Start your first block.", Lucide.Sprout, 1, 1, "blocks", { it.blocks }),
     Ten("Getting going", "Start 10 blocks.", Lucide.Focus, 2, 10, "blocks", { it.blocks }),
     Fifty("Regular", "Start 50 blocks.", Lucide.ShieldCheck, 3, 50, "blocks", { it.blocks }),
-    Days3("Three in a row", "Focus on 3 days in a row.", Lucide.Flame, 1, 3, "days", { it.longestStreak }),
-    Days7("A whole week", "Focus on 7 days in a row.", Lucide.CalendarDays, 2, 7, "days", { it.longestStreak }),
-    Days30("A whole month", "Focus on 30 days in a row.", Lucide.Trophy, 3, 30, "days", { it.longestStreak }),
-    Hours10("Ten hours", "Plan 10 hours of focus.", Lucide.Hourglass, 1, 10, "hours", { it.minutes / 60 }),
+    Days3("Three in a row", "Focus on 3 days in a row.", Lucide.Flame, 4, 3, "days", { it.longestStreak }),
+    Days7("A whole week", "Focus on 7 days in a row.", Lucide.CalendarDays, 5, 7, "days", { it.longestStreak }),
+    Days30("A whole month", "Focus on 30 days in a row.", Lucide.Trophy, 7, 30, "days", { it.longestStreak }),
+    Hours10("Ten hours", "Plan 10 hours of focus.", Lucide.Hourglass, 6, 10, "hours", { it.minutes / 60 }),
     Hours100("A hundred hours", "Plan 100 hours of focus.", Lucide.Medal, 2, 100, "hours", { it.minutes / 60 }),
-    Held25("Strong will", "Turn back from a blocked app 25 times.", Lucide.Lock, 3, 25, "times", { it.heldBack });
+    Held25("Strong will", "Turn back from a blocked app 25 times.", Lucide.Lock, 5, 25, "times", { it.heldBack });
 
     fun isEarned(progress: Progress) = value(progress) >= need
 }
@@ -87,7 +87,7 @@ private fun Medal(isDark: Boolean, badge: Badge, earned: Boolean, modifier: Modi
 }
 
 @Composable
-fun BadgesCard(isDark: Boolean, progress: Progress) = TimerCard(isDark) {
+fun BadgesCard(isDark: Boolean, progress: Progress) = TimerCard(isDark, tone = 4) {
     var open by remember { mutableStateOf<Badge?>(null) }
     val earned = Badge.entries.count { it.isEarned(progress) }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -146,7 +146,7 @@ fun BadgeDialog(isDark: Boolean, badge: Badge, progress: Progress, isNew: Boolea
             if (earned) Note(isDark, "Earned", successColor(isDark))
             else {
                 Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(raisedColor(isDark))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(has.toFloat() / badge.need * grow.value).clip(CircleShape).background(accentColor(isDark)))
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(has.toFloat() / badge.need * grow.value).clip(CircleShape).background(sectionColor(isDark, badge.tone)))
                 }
                 Note(isDark, "$has of ${badge.need} ${badge.unit}")
             }
@@ -156,10 +156,10 @@ fun BadgeDialog(isDark: Boolean, badge: Badge, progress: Progress, isNew: Boolea
 
 /** The last five weeks, darker the more was planned. A tap shows the day. */
 @Composable
-fun DaysCard(isDark: Boolean, goal: Int, days: Map<String, Int>) = TimerCard(isDark) {
+fun DaysCard(isDark: Boolean, goal: Int, days: Map<String, Int>) = TimerCard(isDark, tone = 3) {
     CardTitle(isDark, "Last five weeks", Lucide.CalendarDays, 3)
     Spacer(Modifier.height(12.dp))
-    val today = remember(days) { Calendar.getInstance() }
+    val today = remember(days, dayKey(rememberNow())) { Calendar.getInstance() } // also right after midnight
     val first = remember(today) {
         (today.clone() as Calendar).apply {
             add(Calendar.DAY_OF_YEAR, -((get(Calendar.DAY_OF_WEEK) - firstDayOfWeek + 7) % 7))
@@ -192,8 +192,8 @@ fun DaysCard(isDark: Boolean, goal: Int, days: Map<String, Int>) = TimerCard(isD
                     if (key > now) Spacer(Modifier.weight(1f).height(30.dp))
                     else Box(
                         Modifier.weight(1f).height(30.dp).clip(shape).background(raisedColor(isDark))
-                            .background(accentColor(isDark).copy(alpha = if (minutes == 0) 0f else (0.25f + 0.75f * part) * grow.value))
-                            .border(if (isChosen) 2.dp else 0.dp, if (isChosen) accentTextColor(isDark) else androidx.compose.ui.graphics.Color.Transparent, shape)
+                            .background(toneColor(isDark, LocalTone.current).copy(alpha = if (minutes == 0) 0f else (0.25f + 0.75f * part) * grow.value))
+                            .border(if (isChosen) 2.dp else 0.dp, if (isChosen) toneColor(isDark, LocalTone.current) else androidx.compose.ui.graphics.Color.Transparent, shape)
                             .clickable { chosen = key }
                             .semantics { contentDescription = dayText(key, minutes); selected = isChosen }
                     )
@@ -220,14 +220,14 @@ internal val INSTEAD = listOf(
 @Composable
 fun InsteadButton(isDark: Boolean) {
     var at by remember { mutableIntStateOf(kotlin.random.Random.nextInt(INSTEAD.size)) }
-    TapSurface({ at = (at + 1) % INSTEAD.size }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), color = surfaceColor(isDark), line = lineColor(isDark)) {
+    TapSurface({ at = (at + 1) % INSTEAD.size }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), color = toneSoft(isDark, Tone.Amber), line = toneLine(isDark, Tone.Amber)) {
         Row(Modifier.padding(horizontal = 14.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(Lucide.Lightbulb, contentDescription = null, tint = warningColor(isDark), modifier = Modifier.size(18.dp).pop(at))
             Column(Modifier.weight(1f)) {
                 Text("Do this instead", color = mutedColor(isDark), fontSize = 12.sp, fontFamily = UiFont)
                 androidx.compose.animation.Crossfade(at, animationSpec = tween(220), label = "idea") { RowTitle(isDark, INSTEAD[it]) }
             }
-            Icon(Lucide.Repeat, contentDescription = "Another idea", tint = faintColor(isDark), modifier = Modifier.size(16.dp))
+            Icon(Lucide.Repeat, contentDescription = "Another idea", tint = toneColor(isDark, Tone.Amber), modifier = Modifier.size(16.dp))
         }
     }
 }

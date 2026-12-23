@@ -115,34 +115,26 @@ class FocusGuardService : Service() {
             limited == 0 -> "StrictFocus is on"
             else -> if (limited == 1) "1 app has a daily limit" else "$limited apps have a daily limit"
         }
-        val state = listOf(end, title, protected, paused)
+        val state = listOf(end, title, protected, paused, Notices.isDark(this))
         if (!force && state == shown) return
         shown = state
         FocusWidget.update(this)
 
-        val notification = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_strictfocus)
-            .setColor(0xFF2F55D4.toInt())
-            .setContentTitle(title)
-            .setContentText(
-                when {
-                    paused -> "Accessibility turns on again when you leave your payment app."
-                    protected -> "Stay in your zone."
-                    else -> "Accessibility is off. Tap to turn it on again."
-                }
-            )
+        val notification = Notices.dress(
+            this, CHANNEL, title,
+            when {
+                paused -> "Accessibility turns on again when you leave your payment app."
+                protected -> "Stay in your zone."
+                else -> "Accessibility is off. Tap to turn it on again."
+            },
+            if (paused) Tone.Teal else if (protected) Tone.Blue else Tone.Amber,
+            if (!protected) R.drawable.ic_note_warning else if (end != null) R.drawable.ic_note_lock else R.drawable.ic_note_shield,
+            left = end?.let { it - now }
+        )
             .setOngoing(true)
             .setSilent(true)
-            .setShowWhen(end != null)
             .setContentIntent(openApp(this))
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .apply {
-                if (end != null) {
-                    setWhen(System.currentTimeMillis() + (end - now))
-                    setUsesChronometer(true)
-                    setChronometerCountDown(true)
-                }
-            }
             .build()
         try {
             ServiceCompat.startForeground(
@@ -254,14 +246,13 @@ class FocusGuardService : Service() {
             runCatching {
                 context.getSystemService(NotificationManager::class.java).notify(
                     ALERT,
-                    NotificationCompat.Builder(context, ALERT_CHANNEL)
-                        .setSmallIcon(R.drawable.ic_stat_strictfocus)
-                        .setColor(0xFF2F55D4.toInt())
-                        .setContentTitle(if (covered || !blocked) "Accessibility was turned off" else "Blocking has stopped")
-                        .setContentText(
-                            if (blocked) "Tap to turn StrictFocus on again. Your block is still running."
-                            else "Tap to turn it on again. Until then StrictFocus can be removed."
-                        )
+                    Notices.dress(
+                        context, ALERT_CHANNEL,
+                        if (covered || !blocked) "Accessibility was turned off" else "Blocking has stopped",
+                        if (blocked) "Tap to turn StrictFocus on again. Your block is still running."
+                        else "Tap to turn it on again. Until then StrictFocus can be removed.",
+                        if (covered || !blocked) Tone.Amber else Tone.Red, R.drawable.ic_note_warning
+                    )
                         .setPriority(NotificationCompat.PRIORITY_HIGH)
                         .setAutoCancel(true)
                         .setContentIntent(openApp(context))

@@ -96,7 +96,7 @@ fun SettingsTab(
                 if (i > 0) HorizontalDivider(color = lineColor(isDark))
                 SettingLine(isDark, setting.title, setting.why, onClick = setting.open.takeIf { setting.isOn }) {
                     if (setting.isOn) Icon(Lucide.CircleCheck, contentDescription = "On", tint = successColor(isDark), modifier = Modifier.size(18.dp))
-                    else OneButton(isDark, "Turn on", ButtonKind.Primary, small = true, onClick = setting.open)
+                    else OneButton(isDark, "Turn on", ButtonKind.Primary, small = true, tone = Tone.Green, onClick = setting.open)
                 }
             }
             HorizontalDivider(color = lineColor(isDark))
@@ -115,7 +115,7 @@ fun SettingsTab(
             PaymentSettings(isDark, installed)
         }
 
-        FoldPanel(isDark, "Uninstall protection", Lucide.Lock, 3, open == "uninstall", Modifier.slideIn(2), { toggle("uninstall") }) {
+        FoldPanel(isDark, "Uninstall protection", Lucide.Lock, 5, open == "uninstall", Modifier.slideIn(2), { toggle("uninstall") }) {
             SettingLine(
                 isDark, "Prevent uninstall",
                 when {
@@ -130,7 +130,8 @@ fun SettingsTab(
                 val isOff = !access.preventUninstall || !access.admin
                 OneButton(
                     isDark, if (isOff) "Turn on" else if (access.uninstallOffIn != null) "Keep on" else "Turn off",
-                    if (isOff || access.uninstallOffIn != null) ButtonKind.Primary else ButtonKind.Secondary, small = true
+                    if (isOff || access.uninstallOffIn != null) ButtonKind.Primary else ButtonKind.Secondary, small = true,
+                    tone = if (isOff || access.uninstallOffIn != null) Tone.Green else Tone.Red
                 ) {
                     when {
                         !access.preventUninstall -> {
@@ -154,11 +155,11 @@ fun SettingsTab(
             HorizontalDivider(color = lineColor(isDark))
             SettingLine(isDark, "Device admin", "Optional. Makes StrictFocus harder to uninstall.") {
                 if (access.admin) Icon(Lucide.CircleCheck, contentDescription = "On", tint = successColor(isDark), modifier = Modifier.size(18.dp))
-                else OneButton(isDark, "Turn on", ButtonKind.Secondary, small = true) { addAdmin() }
+                else OneButton(isDark, "Turn on", ButtonKind.Secondary, small = true, tone = Tone.Green) { addAdmin() }
             }
         }
 
-        FoldPanel(isDark, "Flashcards", Lucide.BookOpen, 2, open == "flashcards", Modifier.slideIn(3), { toggle("flashcards") }) {
+        FoldPanel(isDark, "Flashcards", Lucide.BookOpen, 3, open == "flashcards", Modifier.slideIn(3), { toggle("flashcards") }) {
             FlashcardSettings(isDark)
         }
 
@@ -171,7 +172,7 @@ fun SettingsTab(
             }
         }
 
-        FoldPanel(isDark, "Appearance", Lucide.Palette, 1, open == "appearance", Modifier.slideIn(4), { toggle("appearance") }) {
+        FoldPanel(isDark, "Appearance", Lucide.Palette, 7, open == "appearance", Modifier.slideIn(4), { toggle("appearance") }) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FieldLabel(isDark, "Theme")
                 Segmented(isDark, listOf(Segment(false, "Light"), Segment(true, "Dark")), isDark, fill = true, onChange = onTheme)
@@ -182,11 +183,11 @@ fun SettingsTab(
             TileLine(isDark)
         }
 
-        FoldPanel(isDark, "Backup", Lucide.Save, 2, open == "backup", Modifier.slideIn(5), { toggle("backup") }) {
+        FoldPanel(isDark, "Backup", Lucide.Save, 6, open == "backup", Modifier.slideIn(5), { toggle("backup") }) {
             BackupSettings(isDark, onRestored)
         }
 
-        FoldPanel(isDark, "About StrictFocus", Lucide.Info, 4, open == "about", Modifier.slideIn(6), { toggle("about") }) {
+        FoldPanel(isDark, "About StrictFocus", Lucide.Info, 1, open == "about", Modifier.slideIn(6), { toggle("about") }) {
             VersionRow(isDark, update)
         }
     }
@@ -357,7 +358,7 @@ internal fun RestoreDialog(isDark: Boolean, copy: SavedCopy, onClose: () -> Unit
 private fun FoldPanel(
     isDark: Boolean, title: String, icon: ImageVector, tone: Int, open: Boolean, modifier: Modifier, onToggle: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
-) = TimerCard(isDark, modifier, vertical = if (open) 20.dp else 12.dp) {
+) = TimerCard(isDark, modifier, vertical = if (open) 20.dp else 12.dp, tone = tone) {
     val turn by animateFloatAsState(if (open) 180f else 0f, tween(250, easing = DaybookEase), label = "chevron")
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onToggle).heightIn(min = 36.dp)

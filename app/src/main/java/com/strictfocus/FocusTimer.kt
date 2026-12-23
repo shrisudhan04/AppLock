@@ -63,6 +63,9 @@ object FocusTimer {
 
     private val look = MutableStateFlow(ClockLook.Daybook)
     val clockLook: StateFlow<ClockLook> = look
+    private val wantsBlock = MutableStateFlow<Boolean?>(null)
+    /** Whether the timer blocks apps too, or null as long as nobody has chosen. */
+    val blocks: StateFlow<Boolean?> = wantsBlock
     private val own = MutableStateFlow(ClockStyle.START)
     val ownClock: StateFlow<ClockStyle> = own
 
@@ -81,11 +84,17 @@ object FocusTimer {
             if (end == null) emptySet() else prefs.getStringSet("blocked", emptySet()).orEmpty().toSet()
         )
         look.value = ClockLook.entries.find { it.name == prefs.getString("look", null) } ?: ClockLook.Daybook
+        wantsBlock.value = if (prefs.contains("blocks")) prefs.getBoolean("blocks", false) else null
         own.value = ClockStyle.read(prefs.getString("own_clock", null)) ?: ClockStyle.START
     }
 
     internal fun bootCount() =
         android.provider.Settings.Global.getInt(app.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0)
+
+    fun setBlocks(block: Boolean) {
+        wantsBlock.value = block
+        prefs.edit().putBoolean("blocks", block).apply()
+    }
 
     fun setOwnClock(style: ClockStyle) {
         own.value = style
@@ -112,7 +121,13 @@ object FocusTimer {
 
     /** Sets the length. Only while it isn't counting. */
     fun setLength(millis: Long) {
-        if (!current.value.isRunning) set(TimerState(millis.coerceIn(0L, MAX)))
+        val before = current.value
+        if (before.isRunning) return
+        val next = TimerState(millis.coerceIn(0L, MAX))
+        if (before.isPaused) return set(next)
+        // Nothing is planned, so there is nothing to take back: the wheels call this for every number.
+        current.value = next
+        prefs.edit().putLong("total", next.total).apply()
     }
 
     fun start() {
@@ -151,25 +166,25 @@ object FocusTimer {
             return
         }
         notifications.cancel(RUNNING)
-        ringNotice("Time's up", "Your ${lengthText(current.value.total)} timer is done.", TimerReceiver.STOP, untilStopped = true)
+        FocusWidget.update(app)
+        ringNotice("Time's up", "${lengthText(current.value.total)} timer done.", TimerReceiver.STOP, untilStopped = true)
     }
 
     /** Rings once, or until it is stopped (a minute at most). */
-    internal fun ringNotice(title: String, text: String, stop: String?, untilStopped: Boolean) {
+    internal fun ringNotice(title: String, text: String, stop: String?, untilStopped: Boolean, tone: Tone = Tone.Green) {
         createChannels()
         notifications.notify(
             DONE,
-            NotificationCompat.Builder(app, DONE_CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat_strictfocus)
-                .setColor(BLUE)
-                .setContentTitle(title)
-                .setContentText(text)
+            Notices.dress(
+                app, DONE_CHANNEL, title, text, tone, R.drawable.ic_note_check,
+                button = stop?.let { Notices.Button("Stop", Tone.Red, action(it)) }
+            )
                 .setAutoCancel(!untilStopped)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setContentIntent(openApp())
-                .apply { stop?.let { setDeleteIntent(action(it)).addAction(0, "Stop", action(it)) } }
+                .apply { stop?.let { setDeleteIntent(action(it)) } }
                 .setTimeoutAfter(if (untilStopped) RING_MS else 20_000L)
                 .build()
                 .apply { if (untilStopped) flags = flags or android.app.Notification.FLAG_INSISTENT }
@@ -179,8 +194,15 @@ object FocusTimer {
     private fun plan(timer: TimerState) {
         if (timer.endsAt == null) clearNotices(TimerReceiver.RING)
         else planEnd(
-            timer.left(SystemClock.elapsedRealtime()), TimerReceiver.RING, "Timer", "${lengthText(timer.total)} in total"
+            timer.left(SystemClock.elapsedRealtime()), TimerReceiver.RING, "Timer", "${lengthText(timer.total)} in total" +
+                    if (timer.blocked.isEmpty()) "" else ", ${appCount(timer.blocked)} blocked", Tone.Teal
         )
+    }
+
+    /** Shows a running timer's notification again. */
+    internal fun showAgain() {
+        val timer = current.value
+        if (timer.isRunning && !timer.isOver(SystemClock.elapsedRealtime())) plan(timer)
     }
 
     /** Takes back the alarm and every notification of the timer. */
@@ -192,7 +214,7 @@ object FocusTimer {
     }
 
     /** Sets the alarm for when this is over, and shows the time that is left. */
-    internal fun planEnd(left: Long, alarm: String, title: String, text: String) {
+    internal fun planEnd(left: Long, alarm: String, title: String, text: String, tone: Tone) {
         val alarms = app.getSystemService(AlarmManager::class.java)
         val ring = action(alarm)
         FocusWidget.update(app)
@@ -205,17 +227,9 @@ object FocusTimer {
         createChannels()
         notifications.notify(
             RUNNING,
-            NotificationCompat.Builder(app, RUNNING_CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat_strictfocus)
-                .setColor(BLUE)
-                .setContentTitle(title)
-                .setContentText(text)
+            Notices.dress(app, RUNNING_CHANNEL, title, text, tone, R.drawable.ic_note_timer, left)
                 .setOngoing(true)
                 .setSilent(true)
-                .setWhen(end)
-                .setShowWhen(true)
-                .setUsesChronometer(true)
-                .setChronometerCountDown(true)
                 .setTimeoutAfter(left)
                 .setContentIntent(openApp())
                 .build()
@@ -254,8 +268,6 @@ object FocusTimer {
             }
         )
     )
-
-    private const val BLUE = 0xFF2F55D4.toInt()
 }
 
 class TimerReceiver : BroadcastReceiver() {

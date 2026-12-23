@@ -126,26 +126,18 @@ internal fun TapSurface(
 
 internal enum class ButtonKind { Primary, Secondary, Ghost, Danger }
 
-/** 36 high, or 30 when [small]. The finger may land a little outside it. */
+/** 36 high, or 30 when [small]. The finger may land a little outside it. In the color of the card it is on, or its own [tone]. */
 @Composable
 internal fun OneButton(
     isDark: Boolean, text: String, kind: ButtonKind, modifier: Modifier = Modifier, icon: ImageVector? = null, small: Boolean = false,
-    enabled: Boolean = true, onClick: () -> Unit
+    enabled: Boolean = true, tone: Tone = if (kind == ButtonKind.Danger) Tone.Red else if (kind == ButtonKind.Ghost) Tone.Gray else LocalTone.current,
+    onClick: () -> Unit
 ) {
-    val ink = when (kind) {
-        ButtonKind.Primary -> onAccentColor(isDark)
-        ButtonKind.Secondary -> mainTextColor(isDark)
-        ButtonKind.Ghost -> mutedColor(isDark)
-        ButtonKind.Danger -> dangerColor(isDark)
-    }
+    val ink = if (kind == ButtonKind.Primary) onAccentColor(isDark) else toneColor(isDark, tone)
     TapSurface(
-        onClick, modifier.graphicsLayer { alpha = if (enabled) 1f else 0.5f }.height(if (small) 30.dp else 36.dp), enabled,
-        color = when (kind) {
-            ButtonKind.Primary -> accentColor(isDark)
-            ButtonKind.Secondary -> surfaceColor(isDark)
-            else -> Color.Transparent
-        },
-        line = if (kind == ButtonKind.Secondary) strongLineColor(isDark) else null
+        onClick, modifier.graphicsLayer { alpha = if (enabled) 1f else 0.5f }.heightIn(min = if (small) 30.dp else 36.dp), enabled,
+        color = if (kind == ButtonKind.Primary) toneColor(isDark, tone) else toneSoft(isDark, tone),
+        line = if (kind == ButtonKind.Secondary) toneLine(isDark, tone) else null
     ) {
         Row(
             Modifier.padding(horizontal = if (small) 10.dp else 14.dp), verticalAlignment = Alignment.CenterVertically,
@@ -173,14 +165,17 @@ internal fun OneIconButton(
 
 /** A round choice, as in Onedesk's reminders and filters. */
 @Composable
-internal fun FilterButton(isDark: Boolean, label: String, chosen: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
-    val fill by animateColorAsState(if (chosen) accentSoftColor(isDark) else surfaceColor(isDark), tween(160, easing = DaybookEase), label = "fill")
-    val line by animateColorAsState(if (chosen) accentColor(isDark) else strongLineColor(isDark), tween(160, easing = DaybookEase), label = "line")
-    val ink by animateColorAsState(if (chosen) accentTextColor(isDark) else mutedColor(isDark), tween(160, easing = DaybookEase), label = "ink")
-    TapSurface(onClick, Modifier.height(28.dp), shape = CircleShape, color = fill, line = line) {
+internal fun FilterButton(
+    isDark: Boolean, label: String, chosen: Boolean, icon: ImageVector? = null, tone: Tone = LocalTone.current, modifier: Modifier = Modifier,
+    side: Dp = 12.dp, onClick: () -> Unit
+) {
+    val fill by animateColorAsState(if (chosen) toneColor(isDark, tone) else toneSoft(isDark, tone), tween(160, easing = DaybookEase), label = "fill")
+    val line by animateColorAsState(if (chosen) toneColor(isDark, tone) else toneLine(isDark, tone), tween(160, easing = DaybookEase), label = "line")
+    val ink by animateColorAsState(if (chosen) onAccentColor(isDark) else toneColor(isDark, tone), tween(160, easing = DaybookEase), label = "ink")
+    TapSurface(onClick, modifier.heightIn(min = 28.dp), shape = CircleShape, color = fill, line = line) {
         Row(
-            Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Modifier.padding(horizontal = side), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
         ) {
             if (icon != null) Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
             Text(label, color = ink, fontSize = 13.sp, fontFamily = UiFont, maxLines = 1)
@@ -195,7 +190,7 @@ internal class Segment<T>(val value: T, val label: String, val count: Int? = nul
 @Composable
 internal fun <T> Segmented(
     isDark: Boolean, options: List<Segment<T>>, value: T, modifier: Modifier = Modifier, fill: Boolean = false, small: Boolean = false,
-    onChange: (T) -> Unit
+    tone: Tone = LocalTone.current, onChange: (T) -> Unit
 ) = Row(
     modifier.clip(RoundedCornerShape(10.dp)).background(raisedColor(isDark))
         .then(if (fill) Modifier.fillMaxWidth() else Modifier.sideScroll()).padding(3.dp).selectableGroup(),
@@ -205,26 +200,26 @@ internal fun <T> Segmented(
         val on = option.value == value
         val shape = RoundedCornerShape(7.dp)
         val ground by animateColorAsState(
-            if (on) surfaceColor(isDark) else surfaceColor(isDark).copy(alpha = 0f), tween(160, easing = DaybookEase), label = "tab"
+            if (on) toneColor(isDark, tone) else toneColor(isDark, tone).copy(alpha = 0f), tween(160, easing = DaybookEase), label = "tab"
         )
         Row(
-            (if (fill) Modifier.weight(1f) else Modifier).height(if (small) 26.dp else 30.dp)
+            (if (fill) Modifier.weight(1f) else Modifier).heightIn(min = if (small) 26.dp else 30.dp)
                 .then(if (on) Modifier.shadow(1.dp, shape) else Modifier).clip(shape)
                 .selectable(on, role = Role.RadioButton) { onChange(option.value) }.background(ground)
                 .padding(horizontal = if (fill) 6.dp else if (small) 10.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
         ) {
             Text(
-                option.label, color = if (on) mainTextColor(isDark) else mutedColor(isDark), fontSize = if (small) 12.sp else 13.sp,
+                option.label, color = if (on) onAccentColor(isDark) else mutedColor(isDark), fontSize = if (small) 12.sp else 13.sp,
                 fontWeight = LabelWeight, fontFamily = UiFont, maxLines = 1
             )
             if (option.count != null) Box(
                 Modifier.widthIn(min = 18.dp).clip(CircleShape)
-                    .background(if (on) accentSoftColor(isDark) else faintColor(isDark).copy(alpha = 0.16f)).padding(horizontal = 5.dp),
+                    .background(if (on) onAccentColor(isDark).copy(alpha = 0.22f) else faintColor(isDark).copy(alpha = 0.16f)).padding(horizontal = 5.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    "${option.count}", color = if (on) accentTextColor(isDark) else mutedColor(isDark), fontSize = 11.sp,
+                    "${option.count}", color = if (on) onAccentColor(isDark) else mutedColor(isDark), fontSize = 11.sp,
                     fontWeight = LabelWeight, fontFamily = UiFont
                 )
             }
@@ -234,7 +229,7 @@ internal fun <T> Segmented(
 
 @Composable
 internal fun OneSwitch(isDark: Boolean, on: Boolean, label: String, onChange: (Boolean) -> Unit) {
-    val track by animateColorAsState(if (on) accentColor(isDark) else strongLineColor(isDark), tween(160, easing = DaybookEase), label = "track")
+    val track by animateColorAsState(if (on) toneColor(isDark, LocalTone.current) else strongLineColor(isDark), tween(160, easing = DaybookEase), label = "track")
     val place by animateDpAsState(if (on) 21.dp else 3.dp, tween(160, easing = DaybookEase), label = "thumb")
     Box(
         Modifier.size(42.dp, 24.dp).clip(CircleShape).toggleable(on, role = Role.Switch, onValueChange = onChange)
@@ -248,6 +243,7 @@ internal fun OneSwitch(isDark: Boolean, on: Boolean, label: String, onChange: (B
 @Composable
 internal fun TickBox(isDark: Boolean, on: Boolean) {
     val shape = RoundedCornerShape(5.dp)
+    val color = toneColor(isDark, LocalTone.current)
     val size = remember { Animatable(1f) }
     var before by remember { mutableStateOf(on) }
     val touch = LocalHapticFeedback.current
@@ -262,15 +258,15 @@ internal fun TickBox(isDark: Boolean, on: Boolean) {
     }
     Box(
         Modifier.size(20.dp).graphicsLayer { scaleX = size.value; scaleY = size.value }.clip(shape)
-            .background(if (on) accentColor(isDark) else surfaceColor(isDark))
-            .border(1.75.dp, if (on) accentColor(isDark) else strongLineColor(isDark), shape),
+            .background(if (on) color else surfaceColor(isDark))
+            .border(1.75.dp, if (on) color else strongLineColor(isDark), shape),
         contentAlignment = Alignment.Center
     ) {
         if (on) Icon(Lucide.Check, contentDescription = null, tint = onAccentColor(isDark), modifier = Modifier.size(14.dp))
     }
 }
 
-/** The icon of a section on its own shade of blue; [tone] is 1 to 4. */
+/** The icon of a section in its own color. */
 @Composable
 internal fun SectionBadge(isDark: Boolean, icon: ImageVector, tone: Int, small: Boolean = false) = Box(
     Modifier.size(if (small) 22.dp else 30.dp).clip(RoundedCornerShape(if (small) 6.dp else 9.dp)).background(sectionColor(isDark, tone)),
@@ -316,8 +312,8 @@ internal fun EmptyState(
     if (scene != null) {
         scene()
         Spacer(Modifier.height(4.dp))
-    } else Box(Modifier.size(44.dp).clip(CircleShape).background(raisedColor(isDark)), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = null, tint = faintColor(isDark), modifier = Modifier.size(22.dp))
+    } else Box(Modifier.size(44.dp).clip(CircleShape).background(toneSoft(isDark, LocalTone.current)), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = toneColor(isDark, LocalTone.current), modifier = Modifier.size(22.dp))
     }
     Text(title, color = mainTextColor(isDark), fontSize = 15.sp, fontWeight = FontWeight(600), fontFamily = UiFont)
     Text(text, color = mutedColor(isDark), fontSize = 13.sp, fontFamily = UiFont, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 300.dp))
@@ -346,7 +342,7 @@ internal fun OneField(
                 drawRoundRect(
                     accentSoftColor(isDark), Offset(-ring, -ring), Size(size.width + 2 * ring, size.height + 2 * ring), CornerRadius(9.dp.toPx())
                 )
-            }.clip(shape).background(surfaceColor(isDark)).border(1.dp, line, shape).height(38.dp).padding(start = 11.dp, end = 3.dp),
+            }.clip(shape).background(surfaceColor(isDark)).border(1.dp, line, shape).heightIn(min = 38.dp).padding(start = 11.dp, end = 3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (icon != null) {

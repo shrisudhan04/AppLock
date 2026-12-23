@@ -137,16 +137,16 @@ object FocusRounds {
             phase.isOver -> {
                 FocusTimer.clearNotices(TimerReceiver.NEXT_PHASE)
                 FocusTimer.ringNotice(
-                    "All ${rounds.count} rounds done", "You focused for ${FocusTimer.lengthText(rounds.count * rounds.focus * 60_000L)}.",
+                    "All ${rounds.count} rounds done", "${FocusTimer.lengthText(rounds.count * rounds.focus * 60_000L)} of focus.",
                     TimerReceiver.STOP_ROUNDS, untilStopped = true
                 )
                 return
             }
             phase.isBreak -> FocusTimer.ringNotice(
-                "Time for a break", "${rounds.rest} min, then round ${phase.round + 1} of ${rounds.count}.", null, untilStopped = false
+                "Time for a break", "${rounds.rest} min, then round ${phase.round + 1} of ${rounds.count}.", null, untilStopped = false, Tone.Orange
             )
             else -> FocusTimer.ringNotice(
-                "Back to focus", "Round ${phase.round} of ${rounds.count}, ${rounds.focus} min.", null, untilStopped = false
+                "Back to focus", "Round ${phase.round} of ${rounds.count}, ${rounds.focus} min.", null, untilStopped = false, Tone.Purple
             )
         }
         plan(phase)
@@ -155,6 +155,11 @@ object FocusRounds {
     private fun plan(phase: Phase) {
         prefs.edit().putLong("phase_ends", SystemClock.elapsedRealtime() + phase.left).apply()
         val title = if (phase.isBreak) "Break" else "Focus round ${phase.round} of ${chosen.value.count}"
-        FocusTimer.planEnd(phase.left, TimerReceiver.NEXT_PHASE, title, FocusTimer.lengthText(phase.length))
+        FocusTimer.planEnd(phase.left, TimerReceiver.NEXT_PHASE, title, FocusTimer.lengthText(phase.length), if (phase.isBreak) Tone.Orange else Tone.Purple)
+    }
+
+    /** Shows the notification of running rounds again. */
+    internal fun showAgain() {
+        phase()?.takeIf { !it.isOver }?.let { plan(it) }
     }
 }

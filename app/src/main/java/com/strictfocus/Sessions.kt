@@ -118,12 +118,13 @@ fun SessionRow(isDark: Boolean, sessions: List<Session>, onStart: (Session) -> U
     Modifier.sideScroll().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)
 ) {
     sessions.forEach { session ->
+        val tone = toneOf(session.icon.ordinal + 1)
         TapSurface(
             onClick = { if (session.packages.isEmpty()) onEdit(session) else onStart(session) },
-            modifier = Modifier.widthIn(max = 240.dp), shape = RoundedCornerShape(16.dp), color = surfaceColor(isDark), line = lineColor(isDark)
+            modifier = Modifier.widthIn(max = 240.dp), shape = RoundedCornerShape(16.dp), color = toneSoft(isDark, tone), line = toneLine(isDark, tone)
         ) {
             Row(Modifier.padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                SectionBadge(isDark, session.icon.image, session.icon.ordinal % 4 + 1)
+                SectionBadge(isDark, session.icon.image, session.icon.ordinal + 1)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f, fill = false)) {
                     Text(
@@ -132,12 +133,12 @@ fun SessionRow(isDark: Boolean, sessions: List<Session>, onStart: (Session) -> U
                     )
                     Text(
                         if (session.packages.isEmpty()) "Choose apps" else "${session.describe()} · ${appCount(session.packages)}",
-                        color = if (session.packages.isEmpty()) accentTextColor(isDark) else mutedColor(isDark),
+                        color = if (session.packages.isEmpty()) toneColor(isDark, tone) else mutedColor(isDark),
                         fontSize = 12.sp, fontFamily = UiFont, maxLines = 1
                     )
                 }
                 Spacer(Modifier.width(4.dp))
-                OneIconButton(isDark, Lucide.Pencil, "Change ${session.name}", size = 14.dp) { onEdit(session) }
+                OneIconButton(isDark, Lucide.Pencil, "Change ${session.name}", size = 14.dp, tint = toneColor(isDark, tone)) { onEdit(session) }
             }
         }
     }
@@ -180,15 +181,16 @@ fun SessionDialog(isDark: Boolean, session: Session, apps: List<InstalledApp>, i
         Row(Modifier.sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SessionIcon.entries.forEach { icon ->
                 val on = icon == draft.icon
+                val tone = toneOf(icon.ordinal + 1)
                 Surface(
-                    shape = RoundedCornerShape(6.dp), color = if (on) accentSoftColor(isDark) else surfaceColor(isDark),
-                    border = BorderStroke(1.dp, if (on) accentColor(isDark) else strongLineColor(isDark)),
+                    shape = RoundedCornerShape(6.dp), color = if (on) toneColor(isDark, tone) else toneSoft(isDark, tone),
+                    border = BorderStroke(1.dp, if (on) toneColor(isDark, tone) else toneLine(isDark, tone)),
                     modifier = Modifier.clip(RoundedCornerShape(6.dp))
                         .selectable(on, role = Role.RadioButton) { draft = draft.copy(icon = icon) }
                         .semantics { contentDescription = "${icon.label} picture" }
                 ) {
                     Icon(
-                        icon.image, contentDescription = null, tint = if (on) accentTextColor(isDark) else mutedColor(isDark),
+                        icon.image, contentDescription = null, tint = if (on) onAccentColor(isDark) else toneColor(isDark, tone),
                         modifier = Modifier.padding(10.dp).size(18.dp)
                     )
                 }

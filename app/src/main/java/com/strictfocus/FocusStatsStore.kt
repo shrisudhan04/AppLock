@@ -98,13 +98,13 @@ fun FocusAnalyticsCard(
 ) {
     val text = mainTextColor(isDark)
     val muted = mutedColor(isDark)
-    val accent = accentColor(isDark)
+    val accent = toneColor(isDark, toneOf(2))
     val progress = (stats.todayMinutes.toFloat() / goalMinutes.coerceAtLeast(1)).coerceIn(0f, 1f)
     val shownProgress by animateFloatAsState(progress, tween(400, easing = DaybookEase), label = "goal")
     val fill = rememberGrow()
     // Green once the day's goal is reached, like Daybook's day.
     val barColor = if (progress >= 1f) successColor(isDark) else accent
-    TimerCard(isDark) {
+    TimerCard(isDark, tone = 2) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CardTitle(isDark, "Focus insights", Lucide.TrendingUp, 2, Modifier.weight(1f))

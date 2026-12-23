@@ -104,9 +104,18 @@ fun TimerTab(isDark: Boolean, apps: List<InstalledApp>, selected: Set<String>, o
     val look by FocusTimer.clockLook.collectAsState()
     val own by FocusTimer.ownClock.collectAsState()
     val clock = clockNow()
+    // Until it is chosen: apps that are ticked are blocked, as they are on the Focus page.
+    val wants by FocusTimer.blocks.collectAsState()
+    val blocks = wants ?: chosen.isNotEmpty()
+    var choosing by remember { mutableStateOf(false) }
+    val choose = { picked: Set<String> -> onSelect(picked + (selected intersect blocked.keys)) }
+    if (choosing) AppPicker(isDark, apps, chosen, blocked, onDismiss = { choosing = false }) {
+        choosing = false
+        choose(it)
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        TimerCard(isDark, Modifier.slideIn(0)) {
+        TimerCard(isDark, Modifier.slideIn(0), tone = 2) {
             if (clock.isIdle) {
                 Segmented(isDark, listOf(Segment(false, "Timer"), Segment(true, "Focus rounds")), clock.isRounds, fill = true) { FocusRounds.show(it) }
                 Spacer(Modifier.height(12.dp))
@@ -125,28 +134,34 @@ fun TimerTab(isDark: Boolean, apps: List<InstalledApp>, selected: Set<String>, o
             }
             if (clock.isRounds) {
                 Spacer(Modifier.height(12.dp))
-                RoundsLine(isDark, clock.note)
+                RoundsLine(isDark, clock.note, clock.left)
             }
             if (clock.blocked > 0 && clock.isRunning && !clock.isOver) {
                 Spacer(Modifier.height(12.dp))
                 BlockedNote(isDark, clock)
             }
             Spacer(Modifier.height(14.dp))
-            TimerButtons(isDark, clock, chosen)
+            if (clock.isIdle && !clock.isRounds) {
+                Segmented(
+                    isDark, listOf(Segment(false, "Just a timer"), Segment(true, "Block apps")), blocks, fill = true, tone = if (blocks) Tone.Pink else Tone.Teal
+                ) { FocusTimer.setBlocks(it) }
+                Spacer(Modifier.height(10.dp))
+            }
+            TimerButtons(isDark, clock, if (blocks) chosen else emptySet(), onChoose = if (blocks) ({ choosing = true }) else null)
         }
 
         if (clock.isIdle && clock.isRounds) RoundsCard(isDark, apps)
-        if (clock.isIdle && !clock.isRounds) TimerCard(isDark, Modifier.slideIn(1)) {
-            CardTitle(isDark, "Block apps while it runs", Lucide.Lock, 2)
+        if (clock.isIdle && !clock.isRounds && blocks) TimerCard(isDark, Modifier.slideIn(1), tone = 5) {
+            CardTitle(isDark, "Block apps while it runs", Lucide.Lock, 5)
             Spacer(Modifier.height(12.dp))
-            AppsButton(isDark, apps, chosen, "No apps selected", blocked) { onSelect(it + (selected intersect blocked.keys)) }
+            AppsButton(isDark, apps, chosen, "No apps selected", blocked) { choose(it) }
             Spacer(Modifier.height(8.dp))
             Note(
                 isDark, if (chosen.isEmpty()) "Select apps to block them until the timer ends."
                 else "The same apps as on the Focus page. You're asked before anything is blocked."
             )
         }
-        if (clock.isIdle && !clock.isRounds) TimerCard(isDark, Modifier.slideIn(1)) {
+        if (clock.isIdle && !clock.isRounds) TimerCard(isDark, Modifier.slideIn(1), tone = 3) {
             CardTitle(isDark, "Set the time", Lucide.Clock, 3)
             Spacer(Modifier.height(12.dp))
             LengthFields(isDark, timer.total)
@@ -163,7 +178,7 @@ fun TimerTab(isDark: Boolean, apps: List<InstalledApp>, selected: Set<String>, o
             }
         }
 
-        TimerCard(isDark, Modifier.slideIn(2)) {
+        TimerCard(isDark, Modifier.slideIn(2), tone = 4) {
             CardTitle(isDark, "Clock theme", Lucide.Palette, 4)
             Spacer(Modifier.height(12.dp))
             var changing by remember { mutableStateOf(false) }
@@ -188,9 +203,9 @@ fun TimerTab(isDark: Boolean, apps: List<InstalledApp>, selected: Set<String>, o
 
 /** One bar for every round and break: done, running and still to come. */
 @Composable
-private fun RoundsLine(isDark: Boolean, note: String?) {
+private fun RoundsLine(isDark: Boolean, note: String?, left: Long) {
     val rounds by FocusRounds.settings.collectAsState()
-    val phase = FocusRounds.phase()
+    val phase = remember(left, note) { FocusRounds.phase() } // [left] changes every second, and the bar with it
     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         repeat(rounds.count) { i ->
             val past = phase != null && (phase.isOver || phase.round > i + 1 || (phase.round == i + 1 && phase.isBreak))
@@ -217,7 +232,7 @@ private fun RowScope.RoundBar(isDark: Boolean, weight: Float, done: Boolean, run
     val shape = androidx.compose.foundation.shape.CircleShape
     val fill by animateColorAsState(
         when {
-            running != null -> accentSoftColor(isDark)
+            running != null -> toneSoft(isDark, LocalTone.current)
             done -> successColor(isDark)
             else -> raisedColor(isDark)
         }, tween(300), label = "round"
@@ -225,15 +240,15 @@ private fun RowScope.RoundBar(isDark: Boolean, weight: Float, done: Boolean, run
     Box(Modifier.weight(weight).height(8.dp).clip(shape).background(fill)) {
         // The running part fills up while it goes on.
         if (running != null) Box(
-            Modifier.fillMaxHeight().fillMaxWidth(running.coerceIn(0.04f, 1f)).clip(shape).background(accentColor(isDark))
+            Modifier.fillMaxHeight().fillMaxWidth(running.coerceIn(0.04f, 1f)).clip(shape).background(toneColor(isDark, LocalTone.current))
         )
     }
 }
 
 @Composable
-private fun RoundsCard(isDark: Boolean, apps: List<InstalledApp>) = TimerCard(isDark, Modifier.slideIn(1)) {
+private fun RoundsCard(isDark: Boolean, apps: List<InstalledApp>) = TimerCard(isDark, Modifier.slideIn(1), tone = 3) {
     val rounds by FocusRounds.settings.collectAsState()
-    CardTitle(isDark, "Set the rounds", Lucide.Repeat, 2)
+    CardTitle(isDark, "Set the rounds", Lucide.Repeat, 3)
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         NumberField(isDark, "Focus min", rounds.focus.toLong(), 90, Modifier.weight(1f), min = 1) { FocusRounds.change(rounds.copy(focus = it.toInt())) }
@@ -250,12 +265,16 @@ private fun RoundsCard(isDark: Boolean, apps: List<InstalledApp>) = TimerCard(is
 }
 
 @Composable
-internal fun TimerCard(isDark: Boolean, modifier: Modifier = Modifier, vertical: Dp = 20.dp, content: @Composable ColumnScope.() -> Unit) = Card(
+internal fun TimerCard(isDark: Boolean, modifier: Modifier = Modifier, vertical: Dp = 20.dp, tone: Int = 1, content: @Composable ColumnScope.() -> Unit) = Card(
     modifier = modifier,
     colors = CardDefaults.cardColors(containerColor = surfaceColor(isDark)),
     border = BorderStroke(1.dp, lineColor(isDark)),
     shape = RoundedCornerShape(16.dp)
-) { Column(Modifier.fillMaxWidth().animateContentSize(tween(260, easing = DaybookEase)).padding(horizontal = 16.dp, vertical = vertical), content = content) }
+) {
+    CompositionLocalProvider(LocalTone provides toneOf(tone)) {
+        Column(Modifier.fillMaxWidth().animateContentSize(tween(260, easing = DaybookEase)).padding(horizontal = 16.dp, vertical = vertical), content = content)
+    }
+}
 
 /** The name of a panel, behind its badge. */
 @Composable
@@ -279,10 +298,10 @@ private fun LookTile(isDark: Boolean, look: ClockLook, chosen: Boolean, modifier
         ClockFace(
             look, isDark, "25:00", 0.7f,
             Modifier.fillMaxWidth().height(76.dp).clip(shape)
-                .border(if (chosen) 2.dp else 1.dp, if (chosen) accentColor(isDark) else lineColor(isDark), shape)
+                .border(if (chosen) 2.dp else 1.dp, if (chosen) toneColor(isDark, LocalTone.current) else lineColor(isDark), shape)
         )
         Text(
-            look.label, color = if (chosen) accentTextColor(isDark) else mutedColor(isDark),
+            look.label, color = if (chosen) toneColor(isDark, LocalTone.current) else mutedColor(isDark),
             fontSize = 13.sp, fontWeight = if (chosen) LabelWeight else FontWeight.Normal, fontFamily = UiFont,
             modifier = Modifier.padding(vertical = 6.dp)
         )
@@ -291,7 +310,7 @@ private fun LookTile(isDark: Boolean, look: ClockLook, chosen: Boolean, modifier
 
 /** Start, pause and reset; one button to stop the ringing when the time is up. */
 @Composable
-private fun TimerButtons(isDark: Boolean, clock: ClockNow, selected: Set<String>) {
+private fun TimerButtons(isDark: Boolean, clock: ClockNow, selected: Set<String>, onChoose: (() -> Unit)? = null) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val rounds by FocusRounds.settings.collectAsState()
@@ -337,10 +356,11 @@ private fun TimerButtons(isDark: Boolean, clock: ClockNow, selected: Set<String>
     )
 
     val over = clock.isOver
+    val mustChoose = onChoose != null && clock.isIdle && !clock.isRounds && toBlock.isEmpty()
     val stopRounds = clock.isRounds && clock.isRunning
     val stopTimer = clock.blocked > 0 && clock.isRunning
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (!over && !clock.isIdle && !stopRounds && !stopTimer) OneButton(isDark, "Reset", ButtonKind.Secondary, Modifier.weight(1f)) {
+        if (!over && !clock.isIdle && !stopRounds && !stopTimer) OneButton(isDark, "Reset", ButtonKind.Secondary, Modifier.weight(1f), icon = Lucide.RotateCcw, tone = Tone.Purple) {
             FocusTimer.reset()
         }
         OneButton(
@@ -351,15 +371,19 @@ private fun TimerButtons(isDark: Boolean, clock: ClockNow, selected: Set<String>
                 stopTimer -> "Stop the timer"
                 clock.isRunning -> "Pause"
                 clock.isPaused -> "Continue"
+                mustChoose -> "Choose apps to block"
                 toBlock.isNotEmpty() -> "Start and block ${appCount(toBlock)}"
                 else -> "Start"
             },
-            ButtonKind.Primary, Modifier.weight(1.4f), enabled = !clock.isIdle || ready,
+            ButtonKind.Primary, Modifier.weight(1.4f), enabled = !clock.isIdle || ready || mustChoose,
+            icon = if (over) null else if (mustChoose) Lucide.Lock else if (stopRounds || stopTimer) Lucide.Square else if (clock.isRunning) Lucide.Pause else Lucide.Play,
+            tone = if (over) Tone.Green else if (mustChoose) Tone.Pink else if (stopRounds || stopTimer) Tone.Red else if (clock.isRunning) Tone.Amber else Tone.Green,
             onClick = {
                 when {
                     stopRounds -> FocusRounds.stop()
                     over || stopTimer -> FocusTimer.reset()
                     clock.isRunning -> FocusTimer.pause()
+                    mustChoose -> onChoose?.invoke()
                     clock.isIdle && toBlock.isNotEmpty() -> {
                         focus.clearFocus()
                         asking = true
@@ -415,7 +439,7 @@ internal fun StartDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SlideToStart(isDark, "Slide to block and start", onStart = onBlock)
                     if (onOnlyTimer != null) OneButton(
-                        isDark, "Start without blocking", ButtonKind.Secondary, Modifier.fillMaxWidth(), onClick = onOnlyTimer
+                        isDark, "Start without blocking", ButtonKind.Secondary, Modifier.fillMaxWidth(), tone = Tone.Green, onClick = onOnlyTimer
                     )
                     OneButton(isDark, "Cancel", ButtonKind.Ghost, Modifier.fillMaxWidth(), onClick = onDismiss)
                 }
@@ -457,11 +481,14 @@ class ClockActivity : ComponentActivity() {
 @Composable
 private fun FullClock(isDark: Boolean, onClose: () -> Unit) {
     val context = LocalContext.current
-    val selected = remember {
+    val blocked = rememberBlockedNow()
+    val kept = remember {
         context.getSharedPreferences("strictfocus_app_selection", android.content.Context.MODE_PRIVATE)
             .getStringSet("selected_packages", emptySet()).orEmpty()
-            .filterTo(mutableSetOf()) { context.packageManager.getLaunchIntentForPackage(it) != null }
+            .filterTo(mutableSetOf()) { Extras.isHere(context, it) }
     }
+    val wants by FocusTimer.blocks.collectAsState()
+    val selected = if (wants == false) emptySet() else kept - blocked.keys
     val look by FocusTimer.clockLook.collectAsState()
     val own by FocusTimer.ownClock.collectAsState()
     val clock = clockNow()

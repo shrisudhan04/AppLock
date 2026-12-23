@@ -17,7 +17,8 @@ import androidx.compose.ui.semantics.semantics
 
 /** Where a [Sheet] is drawn: over the page, in the same window. */
 class SheetHost {
-    internal var content by mutableStateOf<(@Composable () -> Unit)?>(null)
+    /** The open ones; the last one is on top, and the one below it comes back when it closes. */
+    internal val open = mutableStateListOf<@Composable () -> Unit>()
 }
 
 val LocalSheetHost = staticCompositionLocalOf<SheetHost?> { null }
@@ -25,7 +26,7 @@ val LocalSheetHost = staticCompositionLocalOf<SheetHost?> { null }
 /** Draws the open sheet; goes last, over everything else. */
 @Composable
 fun SheetLayer(host: SheetHost) {
-    host.content?.invoke()
+    host.open.lastOrNull()?.let { key(it) { it() } }
 }
 
 /**
@@ -44,8 +45,8 @@ fun Sheet(isDark: Boolean, title: String, onDismiss: () -> Unit, content: @Compo
     }
     DisposableEffect(host) {
         val shown: @Composable () -> Unit = { SheetFrame(isDark, name, { dismiss() }, body) }
-        host.content = shown
-        onDispose { if (host.content === shown) host.content = null }
+        host.open.add(shown)
+        onDispose { host.open.remove(shown) }
     }
 }
 

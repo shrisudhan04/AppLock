@@ -21,7 +21,7 @@ Starter implementation for voluntary app blocking on Android. It persists an abs
 
 - Weekly plans, daily limits and focus rounds (`Plans.kt`, `FocusRounds.kt`) become the same kind of block, so a running one can't be ended either. Daily limits need usage access and keep `FocusGuardService` running.
 
-The look is Onedesk's as it is on a phone: colors in `Theme.kt`; buttons, tabs, switches, pop-ups and messages in `Onedesk.kt`; the menu and its hop in `MainActivity.kt`; icons in `Lucide.kt` (Lucide, ISC License). Fonts: Fraunces and Onest (SIL Open Font License 1.1).
+The look is Onedesk's as it is on a phone: colors in `Theme.kt`; buttons, tabs, switches, pop-ups and messages in `Onedesk.kt`; the menu and its hop in `MainActivity.kt`; every section has one of Onedesk's status colors (`Tone` in `Theme.kt`), which its card hands to the buttons in it (`LocalTone`), and actions are green to start, red to stop and amber to pause; icons in `Lucide.kt` (Lucide, ISC License). Fonts: Fraunces and Onest (SIL Open Font License 1.1).
 
 ## Updates
 StrictFocus looks at this repository's latest GitHub release when it opens (at most twice a day) and from Settings › About StrictFocus. To publish one: raise `versionCode` and `versionName`, build the release APK on the computer whose debug key signed the installed app, then:
@@ -48,7 +48,7 @@ adb shell pm grant com.strictfocus android.permission.WRITE_SECURE_SETTINGS
 The permission lasts until the app is uninstalled. After a force stop it works again once StrictFocus is opened. It also undoes switching it off by hand; to stop that, take the permission away with `adb shell pm revoke` and the same names. Code: `AccessibilityKeeper.kt`.
 
 ## Payment apps
-Google Pay and super.money don't accept a running accessibility service. With the permission above and usage access, StrictFocus switches its own off when one of them opens and on again within a few seconds after the user leaves it, which it reads from the usage history (`UsageFront.kt`). An alarm every 20 seconds helps on phones that freeze it meanwhile. Meanwhile `FocusGuardService` still covers blocked apps every second; Prevent uninstall's page guard rests until then. Which apps these are is chosen under Settings › Payment apps (`PaymentPause.kt`); app stores, settings and phone managers are left out, because StrictFocus could be removed there while accessibility is off. Settings › Blocking › Accessibility history shows when it went off, why, and how fast it came back (`AccessibilityLog.kt`).
+Google Pay and super.money don't accept a running accessibility service. With the permission above and usage access, StrictFocus switches its own off when one of them opens and on again within a few seconds after the user leaves it, which it reads from the usage history (`UsageFront.kt`). An alarm every 20 seconds helps on phones that freeze it meanwhile. Meanwhile `FocusGuardService` still covers blocked apps every second; Prevent uninstall's page guard rests until then. Which apps these are is chosen under Settings › Payment apps (`PaymentPause.kt`); app stores, settings and phone managers are left out, because StrictFocus could be removed there while accessibility is off. While a website, Shorts or Reels is blocked, accessibility also stays on in browsers and in that app, as only it can keep them closed. Settings › Blocking › Accessibility history shows when it went off, why, and how fast it came back (`AccessibilityLog.kt`).
 
 ## Pauses, longer blocks, your reason, backup
 - Plans › Pause before opening: a chosen app asks for 5 to 30 seconds of patience first, then opens for 5, 15 or 30 minutes and asks again. A pause is not a block: it can always be passed or removed. Code: `Pauses.kt`.
@@ -67,6 +67,8 @@ Google Pay and super.money don't accept a running accessibility service. With th
 - A plant on the Focus page and in Focus insights grows with today's goal, from a seed to a flower. Tap it to hear how far it is.
 - Blocked › Last five weeks shows every day (tap one), Badges nine medals. Badges earned before 1.10.0 are counted without an announcement. Both count planned focus, not proven focus, and are not part of the backup.
 - The block screen suggests something small to do instead (tap for another idea) and says "Well done" when a block ends while it is open.
+- Timer › Just a timer or Block apps: chosen above the Start button and kept; the full-screen clock follows it. Until it is chosen, ticked apps are blocked.
+- Notifications are cards in the app's theme with the section's color and a live countdown (`Notices.kt`, `res/layout/note_small.xml`, `note_big.xml`). Their text is in the phone's font, as a notification can't use the app's.
 - Timer › Clock theme › Your own: any background and number color and one of nine fonts, kept in the backup. Typewriter, Narrow and Handwritten are the phone's own fonts, so they can look different on another phone. Code: `OwnClock.kt`, `ClockFace.kt`.
 - The drawings are drawn in code in the theme's colors, no picture files. Code: `Illustrations.kt`, `Badges.kt`.
 

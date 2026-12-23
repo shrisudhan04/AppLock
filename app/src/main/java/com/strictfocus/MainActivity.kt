@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity() {
 
         val themePrefs = getSharedPreferences("strictfocus_preferences", MODE_PRIVATE)
         paintWindow(themePrefs.getBoolean("dark_theme", true))
+        Notices.showAgain(this) // back again after an update of the app, which takes the notifications and can take the alarm
 
         setContent {
             var isDarkTheme by remember {
@@ -110,6 +111,7 @@ class MainActivity : ComponentActivity() {
                     onTheme = {
                         isDarkTheme = it
                         themePrefs.edit().putBoolean("dark_theme", isDarkTheme).apply()
+                        Notices.showAgain(this@MainActivity)
                         FocusWidget.update(this)
                     }
                 )
@@ -163,7 +165,7 @@ private fun Dashboard(
     var stats by remember { mutableStateOf(FocusStatsStore.load(context)) }
     var report by remember { mutableStateOf(Attempts.report(context)) }
     val progress = remember(stats, report) { Badges.progress(context) }
-    var newBadge by remember { mutableStateOf<Badge?>(null) }
+    var newBadges by remember { mutableStateOf(emptyList<Badge>()) }
     val groups = Plans.data.collectAsState().value.groups
 
     var appFilter by rememberSaveable { mutableStateOf(ALL) } // ALL, FAVORITES or the id of a group
@@ -221,14 +223,21 @@ private fun Dashboard(
             access = PhoneAccess.read(context)
             stats = FocusStatsStore.load(context)
             report = Attempts.report(context)
-            Badges.takeNew(context, Badges.progress(context)).lastOrNull()?.let { newBadge = it }
+            newBadges = newBadges + Badges.takeNew(context, Badges.progress(context))
             FocusGuardService.update(context)
             access = PhoneAccess.read(context) // the guard may have turned accessibility on again
             Updates.resumed()
             Updates.checkQuietly(context)
             launch { apps = loadInstalledApps(context) }
+            var day = dayKey(System.currentTimeMillis())
             while (true) {
                 nowMillis.longValue = FocusClock.now()
+                val today = dayKey(System.currentTimeMillis())
+                if (today != day) { // midnight, with the page open
+                    day = today
+                    stats = FocusStatsStore.load(context)
+                    report = Attempts.report(context)
+                }
                 delay(1000)
             }
         }
@@ -431,8 +440,8 @@ private fun Dashboard(
                                     color = faintColor(isDark), fontSize = 12.sp, fontFamily = UiFont
                                 )
                             }
-                            if (toBlock.isNotEmpty()) OneButton(isDark, "Clear", ButtonKind.Ghost, small = true) { selected = emptySet() }
-                            if (free.isNotEmpty() && !allChosen) OneButton(isDark, "Select all", ButtonKind.Ghost, small = true) {
+                            if (toBlock.isNotEmpty()) OneButton(isDark, "Clear", ButtonKind.Ghost, small = true, tone = Tone.Red) { selected = emptySet() }
+                            if (free.isNotEmpty() && !allChosen) OneButton(isDark, "Select all", ButtonKind.Ghost, small = true, tone = Tone.Blue) {
                                 selected = selected + free
                             }
                         }
@@ -472,8 +481,8 @@ private fun Dashboard(
 
                 1 -> {
                     part("blocked", "card") {
-                        TimerCard(isDark, Modifier.slideIn(0)) {
-                            CardTitle(isDark, "Blocked apps", Lucide.Lock, 1)
+                        TimerCard(isDark, Modifier.slideIn(0), tone = 5) {
+                            CardTitle(isDark, "Blocked apps", Lucide.Lock, 5)
                             if (blocks.isEmpty()) EmptyState(
                                 isDark, Lucide.Ban, "Nothing is blocked", "Start a block to see the apps and the time left here.",
                                 scene = { NightScene(isDark, Modifier.fillMaxWidth().height(130.dp)) }
@@ -509,10 +518,11 @@ private fun Dashboard(
         } }
 
         if (update.offer) UpdateDialog(isDark, update)
-        else newBadge?.let { BadgeDialog(isDark, it, progress, isNew = true) { newBadge = null } }
+        else newBadges.firstOrNull()?.let { androidx.compose.runtime.key(it) { BadgeDialog(isDark, it, progress, isNew = true) { newBadges = newBadges - it } } }
 
         editing?.let { SessionDialog(isDark, it, installed, isNew = sessions.none { old -> old.id == it.id }) { editing = null } }
-        starting?.let { session ->
+        // Until the list is there, every app looks removed.
+        if (apps != null) starting?.let { session ->
             val packages = session.packages.filterTo(mutableSetOf()) { it in labels }
             val length = remember(session) { if (session.kind == SessionKind.Rounds) 0L else session.length(FocusClock.now()) }
             if (packages.isEmpty()) LaunchedEffect(session) { // all of them were removed from the phone
@@ -535,7 +545,7 @@ private fun Dashboard(
                 activity.openNew = false
             }
         }
-        if (adding) NewBlockSheet(
+        if (adding && apps != null) NewBlockSheet(
             isDark, installed, toBlock.toSet(), durationMinutes,
             onStart = { packages, minutes ->
                 adding = false
@@ -591,6 +601,7 @@ private fun Dashboard(
                 onEndChange = { scheduleEnd = it },
                 onDismiss = { pendingApp = null },
                 onConfirm = {
+                    if (!canBlock()) return@ScheduleDialog
                     val start = scheduleStart
                     val end = scheduleEnd
                     scope.launch {
@@ -698,7 +709,7 @@ private fun WarningCard(isDark: Boolean, text: String, onClick: () -> Unit) =
 
 /** Always at the bottom of the first page: how long, and the start. */
 @Composable
-private fun StartBar(
+internal fun StartBar(
     isDark: Boolean, names: List<String>, adding: Boolean, durationMinutes: Int, onDuration: (Int) -> Unit, onStart: () -> Unit
 ) {
     val count = names.size
@@ -719,16 +730,23 @@ private fun StartBar(
                     val presets = listOf(25 to "25 min", 50 to "50 min", 90 to "90 min", 120 to "2 hours", 180 to "3 hours", 240 to "4 hours")
                     FilterButton(
                         isDark, if (exact || presets.none { it.first == durationMinutes }) formatDuration(durationMinutes * 60_000L) else "Set",
-                        exact || presets.none { it.first == durationMinutes }, Lucide.Sliders
+                        exact || presets.none { it.first == durationMinutes }, Lucide.Sliders, Tone.Orange
                     ) { exact = !exact }
-                    Row(
-                        Modifier.sideScroll(rememberScrollState(if (durationMinutes > 90) 10_000 else 0)), // in sight from the start
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        presets.forEach { (preset, label) ->
-                            FilterButton(isDark, label, !exact && durationMinutes == preset) {
-                                exact = false
-                                onDuration(preset)
+                    // All of them side by side, none cut off. Only very large text makes them scroll.
+                    BoxWithConstraints(Modifier.weight(1f)) {
+                        val fits = maxWidth >= 32.dp * presets.size * androidx.compose.ui.platform.LocalDensity.current.fontScale + 6.dp * (presets.size - 1)
+                        Row(
+                            if (fits) Modifier.fillMaxWidth() else Modifier.sideScroll(rememberScrollState(if (durationMinutes > 90) 10_000 else 0)),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            presets.forEach { (preset, label) ->
+                                FilterButton(
+                                    isDark, if (preset > 90) "${preset / 60}h" else "${preset}m", !exact && durationMinutes == preset, tone = Tone.Teal,
+                                    modifier = (if (fits) Modifier.weight(1f) else Modifier).semantics { contentDescription = label }, side = if (fits) 0.dp else 12.dp
+                                ) {
+                                    exact = false
+                                    onDuration(preset)
+                                }
                             }
                         }
                     }
@@ -808,7 +826,7 @@ private fun AppRow(
             }
             OneIconButton(
                 isDark, if (isFavorite) Lucide.StarFilled else Lucide.Star, if (isFavorite) "Remove from favorites" else "Add to favorites",
-                Modifier.pop(isFavorite), tint = if (isFavorite) warningColor(isDark) else faintColor(isDark), onClick = onFavorite
+                Modifier.pop(isFavorite), tint = toneColor(isDark, Tone.Amber), onClick = onFavorite
             )
             Spacer(Modifier.width(10.dp))
             if (block == null) TickBox(isDark, isSelected)
@@ -859,20 +877,20 @@ private fun BlockedRow(
             val left by remember(block.activeUntil) {
                 derivedStateOf { formatRemaining(block.activeUntil - now.longValue) }
             }
-            TapSurface(onShowClock, shape = CircleShape, color = accentSoftColor(isDark)) {
+            TapSurface(onShowClock, shape = CircleShape, color = toneSoft(isDark, LocalTone.current), line = toneLine(isDark, LocalTone.current)) {
                 Row(
-                    modifier = Modifier.height(28.dp).padding(horizontal = 10.dp),
+                    modifier = Modifier.heightIn(min = 28.dp).padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
                         Lucide.Timer,
                         contentDescription = null,
-                        tint = accentTextColor(isDark),
+                        tint = toneColor(isDark, LocalTone.current),
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        left, color = accentTextColor(isDark),
+                        left, color = toneColor(isDark, LocalTone.current),
                         fontSize = 13.sp, fontWeight = LabelWeight, fontFamily = UiFont
                     )
                 }
@@ -962,7 +980,7 @@ private fun TimeCard(
 /** Shows a day or a time as a field; a tap opens its picker. */
 @Composable
 private fun PickButton(isDark: Boolean, icon: ImageVector, text: String, modifier: Modifier, onClick: () -> Unit) =
-    TapSurface(onClick, modifier.height(38.dp), color = surfaceColor(isDark), line = strongLineColor(isDark)) {
+    TapSurface(onClick, modifier.heightIn(min = 38.dp), color = toneSoft(isDark, LocalTone.current), line = toneLine(isDark, LocalTone.current)) {
         Row(
             Modifier.padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1147,12 +1165,12 @@ private fun BottomMenu(isDark: Boolean, selectedTab: Int, needsSetup: Boolean, o
         Column {
             HorizontalDivider(color = lineColor(isDark))
             Row(Modifier.navigationBarsPadding().height(63.dp).selectableGroup()) {
-                MenuItem(isDark, "Focus", Lucide.Focus, selectedTab == 0, Modifier.weight(1f)) { onSelectTab(0) }
-                MenuItem(isDark, "Timer", Lucide.Timer, selectedTab == 2, Modifier.weight(1f)) { onSelectTab(2) }
+                MenuItem(isDark, "Focus", Lucide.Focus, selectedTab == 0, Modifier.weight(1f), Tone.Blue) { onSelectTab(0) }
+                MenuItem(isDark, "Timer", Lucide.Timer, selectedTab == 2, Modifier.weight(1f), Tone.Teal) { onSelectTab(2) }
                 AddButton(isDark, onAdd)
-                MenuItem(isDark, "Plans", Lucide.CalendarDays, selectedTab == 3, Modifier.weight(1f)) { onSelectTab(3) }
+                MenuItem(isDark, "Plans", Lucide.CalendarDays, selectedTab == 3, Modifier.weight(1f), Tone.Purple) { onSelectTab(3) }
                 MenuItem(
-                    isDark, "More", Lucide.Menu, here != null, Modifier.weight(1f), dot = needsSetup,
+                    isDark, "More", Lucide.Menu, here != null, Modifier.weight(1f), Tone.Orange, dot = needsSetup,
                     description = if (here != null) "More pages, $here is open" else "More pages"
                 ) { more = true }
             }
@@ -1183,18 +1201,18 @@ private fun MorePages(isDark: Boolean, selectedTab: Int, needsSetup: Boolean, on
                 .sideScroll().selectableGroup()
         ) {
             val size = Modifier.size(76.dp, 60.dp)
-            MenuItem(isDark, "Blocked", Lucide.Lock, selectedTab == 1, size) { onSelectTab(1) }
-            MenuItem(isDark, "Settings", Lucide.Settings, selectedTab == 4, size, dot = needsSetup) { onSelectTab(4) }
+            MenuItem(isDark, "Blocked", Lucide.Lock, selectedTab == 1, size, Tone.Pink) { onSelectTab(1) }
+            MenuItem(isDark, "Settings", Lucide.Settings, selectedTab == 4, size, Tone.Orange, dot = needsSetup) { onSelectTab(4) }
         }
     }
 }
 
 @Composable
 private fun MenuItem(
-    isDark: Boolean, label: String, icon: ImageVector, active: Boolean, modifier: Modifier, dot: Boolean = false,
+    isDark: Boolean, label: String, icon: ImageVector, active: Boolean, modifier: Modifier, tone: Tone, dot: Boolean = false,
     description: String = label, onClick: () -> Unit
 ) {
-    val color = if (active) accentTextColor(isDark) else faintColor(isDark)
+    val color = if (active) toneColor(isDark, tone) else faintColor(isDark)
     // Onedesk's nav-hop: the chosen icon jumps up 5 and lands again, also when the menu first shows.
     val hop = remember { Animatable(0f) }
     LaunchedEffect(active) {

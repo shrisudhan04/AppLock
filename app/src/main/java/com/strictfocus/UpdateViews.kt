@@ -32,7 +32,7 @@ fun VersionRow(isDark: Boolean, update: UpdateState) {
         },
         noteColor = if (update.error != null && release == null) dangerColor(isDark) else faintColor(isDark)
     ) {
-        if (release != null) OneButton(isDark, "Update to ${release.version}", ButtonKind.Primary, icon = Lucide.Download, small = true) { Updates.show() }
+        if (release != null) OneButton(isDark, "Update to ${release.version}", ButtonKind.Primary, icon = Lucide.Download, small = true, tone = Tone.Green) { Updates.show() }
         else OneButton(isDark, "Check", ButtonKind.Secondary, small = true, enabled = update.status != UpdateStatus.Checking) { Updates.check(context) }
     }
 }
@@ -46,7 +46,7 @@ fun UpdateDialog(isDark: Boolean, update: UpdateState) {
     val downloading = update.status == UpdateStatus.Downloading
     OneDialog(isDark, "StrictFocus ${release.version} is ready", { Updates.later(context) }, canDismiss = !downloading, footer = {
         OneButton(isDark, "Later", ButtonKind.Ghost, enabled = !downloading) { Updates.later(context) }
-        OneButton(isDark, if (downloading) "Downloading…" else "Update now", ButtonKind.Primary, icon = Lucide.Download, enabled = !downloading) {
+        OneButton(isDark, if (downloading) "Downloading…" else "Update now", ButtonKind.Primary, icon = Lucide.Download, enabled = !downloading, tone = Tone.Green) {
             Updates.install(context)
         }
     }) {
