@@ -52,13 +52,19 @@ data class PlanData(
     val groups: List<AppGroup> = emptyList(),
     val weekly: List<WeeklyPlan> = emptyList(),
     /** Minutes a day, by app. */
-    val limits: Map<String, Int> = emptyMap()
+    val limits: Map<String, Int> = emptyMap(),
+    /** Apps that ask for a moment before they open, and how long that takes. */
+    val pauses: Set<String> = emptySet(),
+    val pauseSeconds: Int = 10,
+    /** How often a day an app may be opened. */
+    val opens: Map<String, Int> = emptyMap()
 )
 
 /** App groups, weekly blocks and daily limits. */
 object Plans {
     const val WEEKLY = "weekly"
     const val LIMIT = "limit"
+    const val OPENS = "opens"
 
     private lateinit var app: Context
     private val current = MutableStateFlow(PlanData())
@@ -107,26 +113,58 @@ object Plans {
 
     fun removeLimit(packageName: String) = save(current.value.run { copy(limits = limits - packageName) })
 
+    fun setOpens(packages: Collection<String>, times: Int) =
+        save(current.value.run { copy(opens = opens + packages.associateWith { times }) })
+
+    fun removeOpens(packageName: String) = save(current.value.run { copy(opens = opens - packageName) })
+
+    /** A website that was removed. A schedule that is blocking now keeps it. */
+    fun forget(name: String, now: Long = FocusClock.now()) = save(current.value.run {
+        copy(
+            groups = groups.map { it.copy(packages = it.packages - name) },
+            weekly = weekly.map { if (it.runningUntil(now) != null) it else it.copy(packages = it.packages - name) }
+        )
+    })
+
+    fun setPauses(packages: Set<String>, seconds: Int) = save(current.value.copy(pauses = packages, pauseSeconds = seconds))
+
+    /**
+     * Takes over a saved copy. A schedule that is blocking now stays as it is, and one from the copy that
+     * would block right away comes switched off.
+     */
+    fun restore(copy: PlanData, now: Long = FocusClock.now()) {
+        val running = current.value.weekly.filter { it.runningUntil(now) != null }
+        val others = copy.weekly.filter { plan -> running.none { it.id == plan.id } }
+        save(copy.copy(weekly = running + others.map { if (it.runningUntil(now) != null) it.copy(on = false) else it }))
+    }
+
     fun weeklyRules(now: Long): List<BlockRule> = current.value.weekly.flatMap { plan ->
         plan.times(now).flatMap { (from, to) -> plan.packages.map { BlockRule(it, from, to, WEEKLY) } }
     }
 
-    fun watchesLimits(context: Context) = current.value.limits.isNotEmpty() && hasUsageAccess(context)
+    /** The guard notices these apps while accessibility is off. */
+    fun watchesPauses(context: Context) = current.value.pauses.isNotEmpty() && hasUsageAccess(context) && !isAccessibilityEnabled(context)
+
+    fun watchesLimits(context: Context) = current.value.run { limits.isNotEmpty() || opens.isNotEmpty() } && hasUsageAccess(context)
 
     /** Blocks every app whose time for today is used up, until midnight. */
     suspend fun applyLimits(context: Context) {
         val limits = current.value.limits
-        if (limits.isEmpty() || !hasUsageAccess(context)) return
+        val opens = current.value.opens
+        if (limits.isEmpty() && opens.isEmpty() || !hasUsageAccess(context)) return
         val used = withContext(Dispatchers.IO) { UsageMeter.today(context) }
         val now = FocusClock.now()
         val day = dayKey(now)
-        limits.forEach { (pkg, minutes) ->
-            val key = "$day|$pkg"
-            if ((used[pkg] ?: 0L) < minutes * 60_000L || key in limitsApplied) return@forEach
+        val opened = UsageMeter.opensSoFar()
+        val usedUp = limits.filter { (pkg, minutes) -> (used[pkg] ?: 0L) >= minutes * 60_000L }.keys.map { it to LIMIT } +
+                opens.filter { (pkg, times) -> (opened[pkg] ?: 0) > times }.keys.map { it to OPENS }
+        usedUp.forEach { (pkg, why) ->
+            val key = "$day|$pkg|$why"
+            if (key in limitsApplied) return@forEach
             if (StrictLockManager.blockedUntil(pkg, now).let { it == null || it < nextMidnight(now) }) {
                 // A day can last 25 hours when the clocks change; a block can't.
                 val end = nextMidnight(now).coerceIn(now + 60_000L, now + 86_400_000L)
-                StrictLockManager.addRules(context, listOf(pkg), now, end, LIMIT)
+                StrictLockManager.addRules(context, listOf(pkg), now, end, why)
             }
             limitsApplied += key
         }
@@ -149,6 +187,8 @@ internal fun writePlans(data: PlanData): String = JSONObject()
             .put("days", JSONArray(it.days)).put("start", it.start).put("end", it.end).put("on", it.on)
     }))
     .put("limits", JSONObject(data.limits.toMap<String, Any>()))
+    .put("pauses", JSONArray(data.pauses)).put("pauseSeconds", data.pauseSeconds)
+    .put("opens", JSONObject(data.opens.toMap<String, Any>()))
     .toString()
 
 internal fun readPlans(json: String): PlanData {
@@ -156,6 +196,7 @@ internal fun readPlans(json: String): PlanData {
     fun objects(name: String) = all.optJSONArray(name)?.let { list -> (0 until list.length()).map { list.getJSONObject(it) } }.orEmpty()
     fun JSONObject.apps() = getJSONArray("apps").let { list -> (0 until list.length()).map { list.getString(it) }.toSet() }
     val limits = all.optJSONObject("limits")
+    val opens = all.optJSONObject("opens")
     return PlanData(
         groups = objects("groups").map { AppGroup(it.getString("id"), it.getString("name"), it.apps()) },
         weekly = objects("weekly").map { plan ->
@@ -166,7 +207,10 @@ internal fun readPlans(json: String): PlanData {
                 plan.getInt("start"), plan.getInt("end"), plan.getBoolean("on")
             )
         },
-        limits = limits?.keys()?.asSequence()?.associateWith { limits.getInt(it) }.orEmpty()
+        limits = limits?.keys()?.asSequence()?.associateWith { limits.getInt(it) }.orEmpty(),
+        pauses = all.optJSONArray("pauses")?.let { list -> (0 until list.length()).map { list.getString(it) }.toSet() }.orEmpty(),
+        pauseSeconds = all.optInt("pauseSeconds", 10).coerceIn(5, 60),
+        opens = opens?.keys()?.asSequence()?.associateWith { opens.getInt(it) }.orEmpty()
     )
 }
 
@@ -175,11 +219,16 @@ internal class UsageCounter(private val dayStart: Long) {
     private val used = HashMap<String, Long>()
     private var open: String? = null
     private var openSince = 0L
+    private val leftAt = HashMap<String, Long>()
+    /** How often each app was opened today. A short look elsewhere doesn't count as leaving it. */
+    val opens = HashMap<String, Int>()
 
     fun opened(packageName: String, at: Long) {
         if (open != packageName) {
             close(at)
             open = packageName
+            val left = leftAt[packageName]
+            if (at >= dayStart && (left == null || at - left > SHORT_BREAK_MS)) opens[packageName] = (opens[packageName] ?: 0) + 1
             openSince = maxOf(at, dayStart) // it can be open since yesterday
         }
     }
@@ -190,8 +239,15 @@ internal class UsageCounter(private val dayStart: Long) {
 
     /** Another app came to the front, or the screen went off. */
     fun close(at: Long) {
-        open?.let { add(it, at - openSince) }
+        open?.let {
+            add(it, at - openSince)
+            leftAt[it] = at
+        }
         open = null
+    }
+
+    companion object {
+        const val SHORT_BREAK_MS = 60_000L
     }
 
     private fun add(packageName: String, time: Long) {
@@ -232,6 +288,10 @@ object UsageMeter {
         }
         return counter.total(now)
     }
+
+    /** As of the last time [today] was read. */
+    @Synchronized
+    fun opensSoFar(): Map<String, Int> = HashMap(counter.opens)
 
     private const val LOOK_BACK = 6 * 3_600_000L
     private const val SCREEN_OFF = 16 // SCREEN_NON_INTERACTIVE, Android 9

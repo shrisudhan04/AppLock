@@ -25,7 +25,10 @@ object AccessibilityKeeper {
     /** The user turned the service on once, and StrictFocus may do it again. */
     fun isWanted(context: Context) = prefs(context).getBoolean(KEY, false) && canTurnOnAccessibility(context)
 
-    fun connected(context: Context) = prefs(context).edit().putBoolean(KEY, true).apply()
+    fun connected(context: Context) {
+        prefs(context).edit().putBoolean(KEY, true).apply()
+        AccessibilityLog.add(context, AccessibilityLog.What.Back)
+    }
 
     /** Should run now but doesn't. */
     fun isMissing(context: Context) =
@@ -36,12 +39,14 @@ object AccessibilityKeeper {
         if (BlockEnforcer.accessibility != null || PaymentPause.isPaused(context)) return
         if (!isAccessibilityEnabled(context)) {
             changedAt = now
+            if (isWanted(context)) AccessibilityLog.add(context, AccessibilityLog.What.Phone)
             turnOnAccessibility(context)
             return
         }
         // On in the settings, but not running: only switching it off and on starts it again.
         if (!canTurnOnAccessibility(context) || now - changedAt < START_MS) return
         changedAt = now
+        AccessibilityLog.add(context, AccessibilityLog.What.Stopped)
         turnOffAccessibility(context)
         val app = context.applicationContext
         main.postDelayed({ if (!PaymentPause.isPaused(app)) turnOnAccessibility(app) }, 500)

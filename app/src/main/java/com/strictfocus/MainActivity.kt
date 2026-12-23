@@ -72,14 +72,19 @@ class MainActivity : ComponentActivity() {
     /** Set when the timer's notification was tapped. */
     internal var openTimer by mutableStateOf(false)
 
+    /** Set when the button in the phone's Quick Settings was tapped. */
+    internal var openNew by mutableStateOf(false)
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(OPEN_TIMER, false)) openTimer = true
+        if (intent.getBooleanExtra(OPEN_NEW, false)) openNew = true
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         openTimer = savedInstanceState == null && intent.getBooleanExtra(OPEN_TIMER, false)
+        openNew = savedInstanceState == null && intent.getBooleanExtra(OPEN_NEW, false)
 
         val themePrefs = getSharedPreferences("strictfocus_preferences", MODE_PRIVATE)
 
@@ -112,6 +117,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val OPEN_TIMER = "open_timer"
+        const val OPEN_NEW = "open_new"
     }
 }
 
@@ -170,6 +176,7 @@ private fun Dashboard(
         }
     }
     var search by rememberSaveable { mutableStateOf("") }
+    val sites by Extras.sites.collectAsState()
     var apps by remember { mutableStateOf<List<InstalledApp>?>(null) }
     var access by remember { mutableStateOf(PhoneAccess.read(context)) }
 
@@ -226,11 +233,13 @@ private fun Dashboard(
         ActivityResultContracts.RequestPermission()
     ) { access = PhoneAccess.read(context) }
 
-    val installed = apps.orEmpty()
-    val labels = remember(apps) { installed.associate { it.packageName to it.label } }
+    val installed = remember(apps, sites) {
+        apps?.let { all -> (all + Extras.items(all, sites)).sortedBy { it.label.lowercase() } }.orEmpty()
+    }
+    val labels = remember(installed) { installed.associate { it.packageName to it.label } }
     // A group can be deleted while it is chosen here.
     val inFilter = if (appFilter == FAVORITES) favorites else groups.find { it.id == appFilter }?.packages
-    val filteredApps = remember(apps, inFilter, search) {
+    val filteredApps = remember(installed, inFilter, search) {
         val query = search.trim()
         installed.filter { app ->
             (inFilter == null || app.packageName in inFilter) &&
@@ -238,7 +247,7 @@ private fun Dashboard(
         }
     }
     // Apps that are already blocked, or no longer installed, don't count.
-    val toBlock = remember(apps, selected, blocks) {
+    val toBlock = remember(installed, selected, blocks) {
         installed.map { it.packageName }.filter { it in selected && it !in blocks }
     }
 
@@ -374,7 +383,7 @@ private fun Dashboard(
                 2 -> part("timer", "timer") { TimerTab(isDark, installed, selected) { selected = it } }
                 3 -> part("plans", "plans") { PlansTab(isDark, installed, access.usage) }
                 4 -> part("settings", "settings") {
-                    SettingsTab(isDark, access, update, onTheme) { access = PhoneAccess.read(context) }
+                    SettingsTab(isDark, access, update, installed, onTheme, onRestored = { activity.recreate() }) { access = PhoneAccess.read(context) }
                 }
 
                 0 -> {
@@ -508,6 +517,12 @@ private fun Dashboard(
             )
         }
 
+        LaunchedEffect(activity.openNew, apps) {
+            if (activity.openNew && apps != null) {
+                adding = true
+                activity.openNew = false
+            }
+        }
         if (adding) NewBlockSheet(
             isDark, installed, toBlock.toSet(), durationMinutes,
             onStart = { packages, minutes ->
@@ -525,6 +540,25 @@ private fun Dashboard(
                     isDark = isDark,
                     appLabel = labels[pkg] ?: appName(context, pkg),
                     endMillis = end,
+                    others = blocks.count { it.key != pkg && it.value.activeUntil != null },
+                    onAdd = { minutes, all ->
+                        clockPackage = null
+                        val now = FocusClock.now()
+                        val longer = blocks.filter { (it.key == pkg || all) && it.value.activeUntil != null }.map { (name, block) ->
+                            BlockRule(name, now, (maxOf(block.activeUntil!!, now) + minutes * 60_000L).coerceAtMost(now + 86_400_000L))
+                        }
+                        scope.launch {
+                            runCatching { StrictLockManager.add(context, longer) }.onSuccess {
+                                FocusStatsStore.recordPlannedSession(context, minutes, longer.size, isNew = false)
+                                stats = FocusStatsStore.load(context)
+                                val until = longer.first { it.packageName == pkg }.endMillis
+                                Toasts.show(
+                                    if (longer.size > 1) "${longer.size} apps are blocked longer"
+                                    else "${labels[pkg] ?: appName(context, pkg)} is blocked until ${formatTime(until)}"
+                                )
+                            }.onFailure { Toasts.show(it.message ?: "Could not save the block.", isError = true) }
+                        }
+                    },
                     onDismiss = { clockPackage = null }
                 )
             }
@@ -704,7 +738,8 @@ internal fun IconTile(isDark: Boolean, label: String, packageName: String) {
             .background(raisedColor(isDark)),
         contentAlignment = Alignment.Center
     ) {
-        AppIcon(packageName) {
+        if (Extras.isSite(packageName)) Icon(Lucide.Globe, contentDescription = null, tint = accentColor(isDark), modifier = Modifier.size(18.dp))
+        else AppIcon(packageName) {
             Text(
                 label.take(1).uppercase(),
                 color = accentColor(isDark), fontWeight = LabelWeight, fontFamily = UiFont
@@ -926,8 +961,12 @@ private fun SessionClockDialog(
     isDark: Boolean,
     appLabel: String,
     endMillis: Long,
+    others: Int,
+    onAdd: (minutes: Int, all: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var more by remember { mutableIntStateOf(0) }
+    var all by remember { mutableStateOf(false) }
     val accent = accentColor(isDark)
     val muted = mutedColor(isDark)
     val textColor = mainTextColor(isDark)
@@ -946,7 +985,13 @@ private fun SessionClockDialog(
     val progress = (remaining.toFloat() / initialRemaining.toFloat()).coerceIn(0f, 1f)
     val countdown = formatCountdownHms(remaining)
 
-    OneDialog(isDark, appLabel, onDismiss, footer = { OneButton(isDark, "Got it", ButtonKind.Primary, onClick = onDismiss) }) {
+    OneDialog(isDark, appLabel, onDismiss, footer = {
+        if (more == 0) OneButton(isDark, "Got it", ButtonKind.Primary, onClick = onDismiss)
+        else {
+            OneButton(isDark, "Cancel", ButtonKind.Ghost, onClick = onDismiss)
+            OneButton(isDark, "Block ${FocusTimer.lengthText(more * 60_000L)} longer", ButtonKind.Primary) { onAdd(more, all) }
+        }
+    }) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 // Circular countdown ring with a live HH:MM:SS timer in the center.
                 Box(
@@ -1033,6 +1078,28 @@ private fun SessionClockDialog(
                     textAlign = TextAlign.Center
                 )
             }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FieldLabel(isDark, "Block it longer")
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(15 to "15 min", 30 to "30 min", 60 to "1 hour", 120 to "2 hours").forEach { (minutes, label) ->
+                    FilterButton(isDark, label, more == minutes) { more = if (more == minutes) 0 else minutes }
+                }
+            }
+            if (more > 0) {
+                if (others > 0) Row(
+                    Modifier.fillMaxWidth().semantics { toggleableState = if (all) ToggleableState.On else ToggleableState.Off }
+                        .clickable { all = !all }.heightIn(min = 40.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    TickBox(isDark, all)
+                    Text(
+                        if (others == 1) "Also the other blocked app" else "Also the other $others blocked apps",
+                        color = mainTextColor(isDark), fontSize = 13.sp, fontFamily = UiFont
+                    )
+                }
+                Note(isDark, "This can't be undone.", warningColor(isDark))
+            }
+        }
     }
 }
 
@@ -1161,7 +1228,7 @@ internal fun formatDay(millis: Long): String {
 /** Rounded up, so a new 2-hour block shows "2h 0m" left. */
 internal fun formatRemaining(millis: Long): String = formatDuration(millis + 59_999L)
 
-private fun formatDuration(millis: Long): String {
+internal fun formatDuration(millis: Long): String {
     val totalMinutes = (millis / 60_000L).coerceAtLeast(1L)
     val hours = totalMinutes / 60
     val minutes = totalMinutes % 60

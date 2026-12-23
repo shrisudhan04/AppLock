@@ -30,6 +30,7 @@ class StrictFocusAccessibilityService : AccessibilityService() {
 
         // Prevent uninstall: closes the screens that would remove StrictFocus.
         UninstallGuard.onWindow(this, pkg)
+        Extras.onWindow(this, pkg)
         if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
 
         // Keyboards and pop-ups report themselves too, but the app behind them is still in front.
@@ -50,6 +51,7 @@ class StrictFocusAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         if (BlockEnforcer.accessibility === this) BlockEnforcer.accessibility = null
+        if (!PaymentPause.isPaused(this) && !isAccessibilityEnabled(this)) AccessibilityLog.add(this, AccessibilityLog.What.Phone)
         FocusGuardService.update(this)
         return super.onUnbind(intent)
     }

@@ -1,5 +1,12 @@
 package com.strictfocus
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Intent
@@ -38,7 +45,10 @@ private class PhoneSetting(val title: String, val why: String, val isOn: Boolean
 
 /** Onedesk's Settings page: panels that open one at a time. */
 @Composable
-fun SettingsTab(isDark: Boolean, access: PhoneAccess, update: UpdateState, onTheme: (Boolean) -> Unit, onAccessChanged: () -> Unit) {
+fun SettingsTab(
+    isDark: Boolean, access: PhoneAccess, update: UpdateState, installed: List<InstalledApp>, onTheme: (Boolean) -> Unit,
+    onRestored: () -> Unit, onAccessChanged: () -> Unit
+) {
     val context = LocalContext.current
     val app = Uri.parse("package:${context.packageName}")
     val addAdmin = {
@@ -75,6 +85,8 @@ fun SettingsTab(isDark: Boolean, access: PhoneAccess, update: UpdateState, onThe
     ).sortedBy { it.isOn } // what is missing comes first
 
     var open by rememberSaveable { mutableStateOf<String?>("blocking") }
+    var history by remember { mutableStateOf(false) }
+    if (history) HistoryDialog(isDark) { history = false }
     val toggle = { id: String -> open = if (open == id) null else id }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -87,6 +99,10 @@ fun SettingsTab(isDark: Boolean, access: PhoneAccess, update: UpdateState, onThe
                     else OneButton(isDark, "Turn on", ButtonKind.Primary, small = true, onClick = setting.open)
                 }
             }
+            HorizontalDivider(color = lineColor(isDark))
+            SettingLine(isDark, "Accessibility history", "When it went off, why, and when it came back.") {
+                OneButton(isDark, "Show", ButtonKind.Secondary, small = true) { history = true }
+            }
             if (access.hasAutoStart) {
                 HorizontalDivider(color = lineColor(isDark))
                 SettingLine(isDark, "Auto-start", "Allow StrictFocus in this list, so it can restart itself.") {
@@ -95,7 +111,11 @@ fun SettingsTab(isDark: Boolean, access: PhoneAccess, update: UpdateState, onThe
             }
         }
 
-        FoldPanel(isDark, "Uninstall protection", Lucide.Lock, 2, open == "uninstall", Modifier.slideIn(1), { toggle("uninstall") }) {
+        FoldPanel(isDark, "Payment apps", Lucide.Wallet, 2, open == "payment", Modifier.slideIn(1), { toggle("payment") }) {
+            PaymentSettings(isDark, installed)
+        }
+
+        FoldPanel(isDark, "Uninstall protection", Lucide.Lock, 3, open == "uninstall", Modifier.slideIn(2), { toggle("uninstall") }) {
             SettingLine(
                 isDark, "Prevent uninstall",
                 when {
@@ -138,18 +158,195 @@ fun SettingsTab(isDark: Boolean, access: PhoneAccess, update: UpdateState, onThe
             }
         }
 
-        FoldPanel(isDark, "Appearance", Lucide.Palette, 3, open == "appearance", Modifier.slideIn(2), { toggle("appearance") }) {
+        FoldPanel(isDark, "Your reason", Lucide.Quote, 4, open == "reason", Modifier.slideIn(3), { toggle("reason") }) {
+            var reason by remember { mutableStateOf(Reason.get(context)) }
+            Note(isDark, "Shown in your own words when you open a blocked app, and during a pause.")
+            OneField(isDark, reason, "I want to finish my course", "Your reason") {
+                reason = it.take(Reason.LENGTH)
+                Reason.set(context, reason.trim())
+            }
+        }
+
+        FoldPanel(isDark, "Appearance", Lucide.Palette, 1, open == "appearance", Modifier.slideIn(4), { toggle("appearance") }) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FieldLabel(isDark, "Theme")
                 Segmented(isDark, listOf(Segment(false, "Light"), Segment(true, "Dark")), isDark, fill = true, onChange = onTheme)
             }
+            HorizontalDivider(color = lineColor(isDark))
+            GrayLine(isDark)
+            HorizontalDivider(color = lineColor(isDark))
+            TileLine(isDark)
         }
 
-        FoldPanel(isDark, "About StrictFocus", Lucide.Info, 4, open == "about", Modifier.slideIn(3), { toggle("about") }) {
+        FoldPanel(isDark, "Backup", Lucide.Save, 2, open == "backup", Modifier.slideIn(5), { toggle("backup") }) {
+            BackupSettings(isDark, onRestored)
+        }
+
+        FoldPanel(isDark, "About StrictFocus", Lucide.Info, 4, open == "about", Modifier.slideIn(6), { toggle("about") }) {
             VersionRow(isDark, update)
         }
     }
 }
+
+@Composable
+private fun GrayLine(isDark: Boolean) {
+    val context = LocalContext.current
+    var on by remember { mutableStateOf(GrayScreen.isOn(context)) }
+    val can = canTurnOnAccessibility(context)
+    SettingLine(
+        isDark, "Black and white", if (can) "Takes the colors away while a block runs." else "Needs a permission that is given once from a computer.",
+        if (can) faintColor(isDark) else warningColor(isDark)
+    ) {
+        OneSwitch(isDark, on, "Black and white", onChange = {
+            if (it && !can) Toasts.show("The steps are on the StrictFocus page on GitHub.", isError = true)
+            else {
+                on = it
+                GrayScreen.set(context, it)
+            }
+        })
+    }
+}
+
+@Composable
+private fun TileLine(isDark: Boolean) {
+    val context = LocalContext.current
+    val canAdd = android.os.Build.VERSION.SDK_INT >= 33
+    SettingLine(
+        isDark, "Quick Settings button", if (canAdd) "Opens a new block from the panel at the top of the phone."
+        else "Pull the panel at the top all the way down, tap the pencil and drag StrictFocus in."
+    ) {
+        if (canAdd) OneButton(isDark, "Add", ButtonKind.Secondary, small = true) {
+            if (android.os.Build.VERSION.SDK_INT >= 33) context.getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
+                ComponentName(context, FocusTile::class.java), "StrictFocus",
+                android.graphics.drawable.Icon.createWithResource(context, R.drawable.ic_stat_strictfocus), context.mainExecutor
+            ) { if (it == android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) Toasts.show("The button is already there.") }
+        }
+    }
+}
+
+@Composable
+private fun PaymentSettings(isDark: Boolean, installed: List<InstalledApp>) {
+    val context = LocalContext.current
+    var chosen by remember { mutableStateOf(PaymentPause.apps) }
+    val choice = remember(installed) { installed.filter { !Extras.isExtra(it.packageName) && !PaymentPause.canRemoveApps(context, it.packageName) } }
+    val here = remember(choice) { choice.map { it.packageName }.toSet() }
+    Note(isDark, "Accessibility goes off while one of these is open, and comes back when you leave it. For payment and bank apps that refuse to open otherwise.")
+    AppsButton(isDark, choice, chosen intersect here) {
+        chosen = it + (chosen - here) // keeps the ones that aren't on this phone
+        PaymentPause.choose(context, chosen)
+    }
+    if (!PaymentPause.canPause(context)) Note(
+        isDark, if (hasUsageAccess(context)) "Needs a permission that is given once from a computer. The steps are on the StrictFocus page on GitHub."
+        else "Needs Usage access. Turn it on under Blocking.", warningColor(isDark)
+    )
+}
+
+@Composable
+private fun HistoryDialog(isDark: Boolean, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val times = remember { AccessibilityLog.times(AccessibilityLog.read(context)) }
+    OneDialog(isDark, "Accessibility history", onClose, footer = { OneButton(isDark, "Close", ButtonKind.Primary, onClick = onClose) }) {
+        if (times.isEmpty()) EmptyState(isDark, Lucide.History, "Nothing yet", "It shows here when accessibility goes off, and when it comes back.")
+        else Column {
+            times.forEachIndexed { i, (entry, off) ->
+                if (i > 0) HorizontalDivider(color = lineColor(isDark))
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        RowTitle(
+                            isDark, when (entry.what) {
+                                AccessibilityLog.What.Payment -> entry.app?.let { appName(context, it) } ?: "Payment app"
+                                AccessibilityLog.What.Stopped -> "It had stopped"
+                                else -> "Switched off on the phone"
+                            }
+                        )
+                        Text(
+                            java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.getDefault()).format(entry.at) + ", " + formatTime(entry.at),
+                            color = faintColor(isDark), fontSize = 12.sp, fontFamily = UiFont
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Note(
+                        isDark, if (off == null) "Not back yet" else "Back after ${offText(off)}",
+                        if (off == null) dangerColor(isDark) else successColor(isDark)
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun offText(millis: Long): String = when {
+    millis < 1_000L -> "1 s"
+    millis < 60_000L -> "${millis / 1_000L} s"
+    else -> formatDuration(millis)
+}
+
+@Composable
+private fun BackupSettings(isDark: Boolean, onRestored: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var found by remember { mutableStateOf<SavedCopy?>(null) }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { file ->
+        if (file != null) scope.launch {
+            val text = Backup.write(context)
+            val done = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openOutputStream(file, "wt")!!.use { it.write(text.toByteArray()) } }.isSuccess
+            }
+            if (done) Toasts.show("Your copy is saved.") else Toasts.show("Could not save the copy.", isError = true)
+        }
+    }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { file ->
+        if (file != null) scope.launch {
+            found = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(file)!!.use { input ->
+                        val bytes = ByteArray(Backup.MAX_SIZE + 1)
+                        var size = 0
+                        while (size < bytes.size) size += input.read(bytes, size, bytes.size - size).takeIf { it > 0 } ?: break
+                        if (size > Backup.MAX_SIZE) null else Backup.read(String(bytes, 0, size))
+                    }
+                }.getOrNull()
+            }
+            if (found == null) Toasts.show("This isn't a copy of StrictFocus.", isError = true)
+        }
+    }
+    SettingLine(isDark, "Save a copy", "Schedules, limits, pauses, groups, sessions and favorites, as one file.") {
+        OneButton(isDark, "Save", ButtonKind.Primary, small = true) {
+            runCatching { save.launch("StrictFocus-${dayKey(System.currentTimeMillis())}.json") }
+                .onFailure { Toasts.show("This phone has no app to save files.", isError = true) }
+        }
+    }
+    HorizontalDivider(color = lineColor(isDark))
+    SettingLine(isDark, "Bring a copy back", "Replaces what is set up now. Running blocks stay.") {
+        OneButton(isDark, "Choose file", ButtonKind.Secondary, small = true) {
+            runCatching { open.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
+                .onFailure { Toasts.show("This phone has no app to choose files.", isError = true) }
+        }
+    }
+    found?.let { copy -> RestoreDialog(isDark, copy, onClose = { found = null }) {
+        found = null
+        Backup.restore(context, copy)
+        Toasts.show("Your copy is back.")
+        onRestored()
+    } }
+}
+
+@Composable
+internal fun RestoreDialog(isDark: Boolean, copy: SavedCopy, onClose: () -> Unit, onRestore: () -> Unit) =
+    OneDialog(isDark, "Bring this copy back?", onClose, footer = {
+        OneButton(isDark, "Cancel", ButtonKind.Ghost, onClick = onClose)
+        OneButton(isDark, "Bring back", ButtonKind.Primary, onClick = onRestore)
+    }) {
+        fun count(n: Int, one: String) = if (n == 1) "1 $one" else "$n ${one}s"
+        Note(isDark, "Saved on " + java.text.SimpleDateFormat("EEE d MMM yyyy", java.util.Locale.getDefault()).format(copy.at) + ", " + formatTime(copy.at) + ".")
+        Note(
+            isDark, listOf(
+                count(copy.plans.weekly.size, "schedule"), count(copy.plans.limits.size + copy.plans.opens.size, "daily limit"), count(copy.sites.size, "website"), count(copy.plans.groups.size, "group"),
+                count(copy.sessions.size, "session"), count(copy.favorites.size, "favorite")
+            ).joinToString(", ") + ".", mainTextColor(isDark)
+        )
+        Note(isDark, "This replaces what is set up now. Running blocks stay, and a schedule that would block right away comes switched off.")
+    }
 
 /** A panel whose whole head opens and closes it. */
 @Composable

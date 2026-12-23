@@ -55,6 +55,7 @@ class FocusGuardService : Service() {
         val power = getSystemService(PowerManager::class.java)
         var ticks = 0
         while (isNeeded(this)) {
+            GrayScreen.update(this)
             if (power.isInteractive) {
                 readAppInFront()
                 PaymentPause.check(this)
@@ -74,6 +75,7 @@ class FocusGuardService : Service() {
             }
             delay(1000)
         }
+        GrayScreen.update(this)
         runCatching { StrictLockManager.removeEnded(this) }
         // A new block may have been added in the meantime.
         if (isNeeded(this)) return watch()
@@ -104,7 +106,7 @@ class FocusGuardService : Service() {
         val protected = paused || isAccessibilityEnabled(this)
         val guarding = UninstallGuard.isGuarding(this)
         val next = StrictLockManager.nextStart(now)
-        val limited = Plans.data.value.limits.size
+        val limited = Plans.data.value.run { limits.keys + opens.keys }.size
         val title = when {
             end != null -> if (apps == 1) "1 app blocked" else "$apps apps blocked"
             next != null && next - now <= EARLY_MS -> "A block starts soon"
@@ -183,7 +185,7 @@ class FocusGuardService : Service() {
 
         /** Running an hour early makes sure a scheduled block starts on time. */
         private fun isNeeded(context: Context, now: Long = FocusClock.now()): Boolean {
-            if (Plans.watchesLimits(context) || UninstallGuard.isGuarding(context) || PaymentPause.isPaused(context)) return true
+            if (Plans.watchesLimits(context) || Plans.watchesPauses(context) || UninstallGuard.isGuarding(context) || PaymentPause.isPaused(context)) return true
             if (AccessibilityKeeper.isMissing(context)) return true
             val next = StrictLockManager.nextStart(now)
             return StrictLockManager.activeRules(now).isNotEmpty() || (next != null && next - now <= EARLY_MS)
@@ -193,6 +195,7 @@ class FocusGuardService : Service() {
         fun update(context: Context) {
             if (StrictLockManager.rules.value == null) return // called again once they are read
             StrictLockManager.syncClock()
+            GrayScreen.update(context)
             PaymentPause.check(context) // the phone may have frozen the guard since the payment app was left
             if (!isNeeded(context)) return scheduleWakeUp(context)
             AccessibilityKeeper.bringBack(context)

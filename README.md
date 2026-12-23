@@ -48,7 +48,20 @@ adb shell pm grant com.strictfocus android.permission.WRITE_SECURE_SETTINGS
 The permission lasts until the app is uninstalled. After a force stop it works again once StrictFocus is opened. It also undoes switching it off by hand; to stop that, take the permission away with `adb shell pm revoke` and the same names. Code: `AccessibilityKeeper.kt`.
 
 ## Payment apps
-Google Pay and super.money don't accept a running accessibility service. With the permission above and usage access, StrictFocus switches its own off when one of them opens and on again within a few seconds after the user leaves it, which it reads from the usage history (`UsageFront.kt`). An alarm every 20 seconds helps on phones that freeze it meanwhile. Meanwhile `FocusGuardService` still covers blocked apps every second; Prevent uninstall's page guard rests until then. The apps are listed in `PaymentPause.kt`.
+Google Pay and super.money don't accept a running accessibility service. With the permission above and usage access, StrictFocus switches its own off when one of them opens and on again within a few seconds after the user leaves it, which it reads from the usage history (`UsageFront.kt`). An alarm every 20 seconds helps on phones that freeze it meanwhile. Meanwhile `FocusGuardService` still covers blocked apps every second; Prevent uninstall's page guard rests until then. Which apps these are is chosen under Settings › Payment apps (`PaymentPause.kt`); app stores, settings and phone managers are left out, because StrictFocus could be removed there while accessibility is off. Settings › Blocking › Accessibility history shows when it went off, why, and how fast it came back (`AccessibilityLog.kt`).
+
+## Pauses, longer blocks, your reason, backup
+- Plans › Pause before opening: a chosen app asks for 5 to 30 seconds of patience first, then opens for 5, 15 or 30 minutes and asks again. A pause is not a block: it can always be passed or removed. Code: `Pauses.kt`.
+- A running block can be made longer in its countdown (up to 24 hours from now), never shorter.
+- Settings › Your reason: a line of your own on the block and pause screens.
+- Settings › Backup saves schedules, limits, pauses, groups, websites, sessions, favorites, the goal, the theme, the clock's look, your reason and the payment apps as one JSON file. Bringing it back never ends a running block, keeps a schedule that is blocking now, and switches off one that would start at once. Prevent uninstall, statistics and the running blocks themselves are not in the file. Code: `Backup.kt`.
+
+## Websites, Shorts and Reels, and more ways to block
+- Plans › Websites: an added website shows up in every list of apps and is blocked like one, with all its pages. "YouTube Shorts" and "Instagram Reels" are in those lists when their app is installed; the rest of the app stays usable. All of this is read from the screen by the accessibility service, so it rests while that is off, and a changed app or browser can need an update of `Extras.kt`. A blocked website is replaced by Google's start page in the browser.
+- New block › All but these blocks every app except the chosen ones. Calls, alarms, the keyboard, the home screen and Settings always stay open. An app installed during the block isn't included.
+- Plans › Daily limits can also count how often an app is opened. Coming back within a minute doesn't count again.
+- Settings › Appearance › Black and white takes the colors away while a block runs (not for a used-up daily limit) and puts back what the phone had. It needs the permission from "Turning Accessibility back on". Code: `GrayScreen.kt`.
+- Settings › Appearance › Quick Settings button opens a new block from the phone's panel. Code: `FocusTile.kt`.
 
 ## Important limitations
 - Accessibility-based app blocking is best-effort; event delivery, activity launches, and latency are not guaranteed.

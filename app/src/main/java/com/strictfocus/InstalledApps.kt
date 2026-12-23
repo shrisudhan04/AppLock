@@ -48,12 +48,22 @@ suspend fun loadInstalledApps(context: Context): List<InstalledApp> = withContex
         .sortedBy { it.label.lowercase() }
 }
 
+/** Never blocked by "All but these": without them a call, an alarm or typing in an allowed app would be covered. */
+internal fun alwaysOpen(context: Context): Set<String> {
+    val alarms = context.packageManager.queryIntentActivities(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS), 0)
+        .map { it.activityInfo.packageName }
+    val keyboards = context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+        ?.enabledInputMethodList.orEmpty().map { it.packageName }
+    return (alarms + keyboards).toSet()
+}
+
 private val iconCache = LruCache<String, ImageBitmap>(200)
 
 /** The app's icon, loaded once and kept, or [placeholder] until it is there. */
 @Composable
 fun AppIcon(packageName: String, placeholder: @Composable () -> Unit) {
     val context = LocalContext.current
+    val packageName = Extras.host(packageName) ?: packageName
     val icon by produceState(iconCache[packageName], packageName) {
         if (value == null) value = withContext(Dispatchers.IO) {
             runCatching {

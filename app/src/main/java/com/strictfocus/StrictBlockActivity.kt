@@ -79,7 +79,8 @@ class StrictBlockActivity : ComponentActivity() {
 
     /** Goes to the home screen, never back to the blocked app behind this screen. */
     private fun leave() {
-        if (blockedPackage != null) {
+        // A website or video page was already left behind this screen, so its app may be used.
+        if (blockedPackage?.let(Extras::isExtra) == false) {
             startActivity(
                 Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
@@ -102,7 +103,7 @@ private fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> Un
     val context = androidx.compose.ui.platform.LocalContext.current
     val appLabel = remember(packageName) {
         packageName?.let { pkg ->
-            runCatching {
+            Extras.label(pkg) ?: runCatching {
                 val manager = context.packageManager
                 manager.getApplicationLabel(manager.getApplicationInfo(pkg, 0)).toString()
             }.getOrNull()
@@ -119,6 +120,8 @@ private fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> Un
             val now = FocusClock.now()
             val rule = StrictLockManager.activeRules(now)
                 .filter { packageName == null || it.packageName == packageName }
+                // A new block shows its own time, not that of a used-up daily limit.
+                .let { all -> if (packageName == null) all.filter { it.source != Plans.LIMIT && it.source != Plans.OPENS }.ifEmpty { all } else all }
                 .maxByOrNull { it.endMillis }
             if (rule == null) {
                 onEnded()
@@ -147,6 +150,7 @@ private fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> Un
                 LockText(
                     when (source) {
                         Plans.LIMIT -> "You've used today's time for this app."
+                        Plans.OPENS -> "You've opened it often enough today."
                         FocusTimer.SOURCE -> "It opens again when your timer ends."
                         FocusRounds.SOURCE -> "It opens again in the break."
                         else -> "The distractions can wait."
@@ -179,12 +183,15 @@ private fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> Un
             }
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                LockText("You chose to protect this time.", mainTextColor(isDark), 15, FontWeight.Medium)
+                val reason = remember { Reason.get(context) }
+                if (reason.isNotBlank()) LockText("Your reason", mutedColor(isDark), 13)
+                else LockText("You chose to protect this time.", mainTextColor(isDark), 15, FontWeight.Medium)
                 Spacer(Modifier.height(7.dp))
-                LockText("Take a breath. One task at a time.", mutedColor(isDark), 13)
+                if (reason.isNotBlank()) LockText(reason, mainTextColor(isDark), 17, PanelWeight)
+                else LockText("Take a breath. One task at a time.", mutedColor(isDark), 13)
                 Spacer(Modifier.height(22.dp))
                 OneButton(
-                    isDark, if (packageName != null) "Go to home screen" else "Done", ButtonKind.Primary, Modifier.fillMaxWidth(),
+                    isDark, if (packageName == null) "Done" else if (Extras.isExtra(packageName)) "Go back" else "Go to home screen", ButtonKind.Primary, Modifier.fillMaxWidth(),
                     onClick = onLeave
                 )
             }
@@ -193,7 +200,7 @@ private fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> Un
 }
 
 @Composable
-private fun LockText(
+internal fun LockText(
     text: String, color: Color, size: Int, weight: FontWeight = FontWeight.Normal,
     font: FontFamily = UiFont
 ) = Text(

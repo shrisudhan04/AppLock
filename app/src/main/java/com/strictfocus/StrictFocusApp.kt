@@ -6,6 +6,8 @@ class StrictFocusApp : Application() {
     override fun onCreate() {
         super.onCreate()
         FocusClock.init(this)
+        PaymentPause.init(this)
+        Extras.init(this)
         Plans.init(this)
         Sessions.init(this)
         StrictLockManager.init(this)

@@ -1,5 +1,6 @@
 package com.strictfocus
 
+import androidx.compose.ui.platform.LocalContext
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
@@ -85,6 +86,8 @@ object Sessions {
         if (current.value.any { it.id == session.id }) current.value.map { if (it.id == session.id) session else it }
         else current.value + session
     )
+
+    fun restore(sessions: List<Session>) = store(sessions)
 
     fun remove(id: String) = store(current.value.filter { it.id != id })
 
@@ -233,16 +236,33 @@ fun NewBlockSheet(
     val blocked = rememberBlockedNow()
     var chosen by remember { mutableStateOf(chosenAtFirst - blocked.keys) }
     var minutes by remember { mutableIntStateOf(minutesAtFirst) }
+    val context = LocalContext.current
+    val saved = remember { context.getSharedPreferences("strictfocus_app_selection", Context.MODE_PRIVATE) }
+    var allBut by remember { mutableStateOf(false) }
+    var allowed by remember { mutableStateOf(saved.getStringSet("allowed_packages", null)?.toSet() ?: emptySet()) }
+    val others = remember(apps) {
+        val open = alwaysOpen(context)
+        apps.filter { !Extras.isExtra(it.packageName) && it.packageName !in open }
+    }
+    val here = remember(others) { others.map { it.packageName }.toSet() }
+    val toBlock = if (allBut) here - allowed else chosen
     Sheet(isDark, "New block", onDismiss) {
-        AppsButton(isDark, apps, chosen, blocked = blocked) { chosen = it }
+        Segmented(isDark, listOf(Segment(false, "These apps"), Segment(true, "All but these")), allBut, fill = true) { allBut = it }
+        if (allBut) {
+            AppsButton(isDark, others, allowed intersect here, "Choose the apps that stay open") {
+                allowed = it
+                saved.edit().putStringSet("allowed_packages", it).apply()
+            }
+            Note(isDark, "Calls, alarms, the keyboard, the home screen and Settings always stay open.")
+        } else AppsButton(isDark, apps, chosen, blocked = blocked) { chosen = it }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             NumberField(isDark, "Hours", minutes / 60L, 23, Modifier.weight(1f)) { minutes = maxOf(1, it.toInt() * 60 + minutes % 60) }
             NumberField(isDark, "Minutes", minutes % 60L, 59, Modifier.weight(1f)) { minutes = maxOf(1, minutes / 60 * 60 + it.toInt()) }
         }
         Note(isDark, "Blocked until ${formatTime(FocusClock.now() + minutes * 60_000L)}. You can't end the block before then.")
         SlideToStart(
-            isDark, if (chosen.isEmpty()) "Choose apps first" else "Slide to block ${appCount(chosen.size)}", enabled = chosen.isNotEmpty()
-        ) { onStart(chosen, minutes) }
+            isDark, if (toBlock.isEmpty()) "Choose apps first" else "Slide to block ${appCount(toBlock.size)}", enabled = toBlock.isNotEmpty()
+        ) { onStart(toBlock, minutes) }
         OneButton(isDark, "Cancel", ButtonKind.Ghost, Modifier.fillMaxWidth(), onClick = onDismiss)
     }
 }

@@ -1,0 +1,73 @@
+package com.strictfocus
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** What the user set up, as one file: to keep, or to bring to another phone. Blocks are not in it. */
+data class SavedCopy(
+    val at: Long, val plans: PlanData, val sessions: List<Session>, val favorites: Set<String>, val goal: Int,
+    val sites: List<String>, val dark: Boolean, val reason: String, val look: String?, val payment: Set<String>
+)
+
+object Backup {
+    private const val NAME = "StrictFocus"
+    internal const val MAX_SIZE = 1_000_000
+
+    fun write(context: Context, now: Long = System.currentTimeMillis()): String {
+        val favorites = context.getSharedPreferences("strictfocus_favorites", Context.MODE_PRIVATE)
+        return JSONObject()
+            .put("app", NAME).put("version", 1).put("at", now)
+            .put("plans", JSONObject(writePlans(Plans.data.value)))
+            .put("sessions", JSONArray(writeSessions(Sessions.all.value)))
+            .put("favorites", JSONArray(favorites.getStringSet("favorite_packages", emptySet()).orEmpty()))
+            .put("goal", favorites.getInt("goal_minutes", 120))
+            .put("sites", JSONArray(Extras.sites.value))
+            .put("dark", context.getSharedPreferences("strictfocus_preferences", Context.MODE_PRIVATE).getBoolean("dark_theme", true))
+            .put("reason", Reason.get(context))
+            .put("look", FocusTimer.clockLook.value.name)
+            .put("payment", JSONArray(PaymentPause.apps))
+            .toString(2)
+    }
+
+    /** Reads all of it before anything is changed; null when it isn't a copy of StrictFocus. */
+    fun read(text: String): SavedCopy? = runCatching {
+        val all = JSONObject(text)
+        if (all.getString("app") != NAME || all.getInt("version") != 1) return null
+        fun apps(name: String) = all.getJSONArray(name).let { list -> (0 until list.length()).map { list.getString(it) }.toSet() }
+        val plans = readPlans(all.getJSONObject("plans").toString())
+        SavedCopy(
+            at = all.getLong("at"),
+            plans = plans.copy(
+                weekly = plans.weekly.filter { plan -> plan.start in 0..1439 && plan.end in 0..1439 && plan.days.all { it in 1..7 } },
+                limits = plans.limits.filterValues { it in 1..1440 },
+                opens = plans.opens.filterValues { it in 1..99 }
+            ),
+            sessions = readSessions(all.getJSONArray("sessions").toString()).filter { it.amount in 0..1440 },
+            favorites = apps("favorites"), sites = if (all.has("sites")) apps("sites").toList() else emptyList(), goal = all.getInt("goal").coerceIn(60, 240), dark = all.getBoolean("dark"),
+            reason = all.optString("reason").take(Reason.LENGTH), look = all.optString("look"), payment = apps("payment")
+        )
+    }.getOrNull()
+
+    /** Never ends or weakens a schedule that is blocking now, and never starts a block by itself. */
+    fun restore(context: Context, copy: SavedCopy) {
+        Plans.restore(copy.plans)
+        Sessions.restore(copy.sessions)
+        Extras.setSites(copy.sites)
+        context.getSharedPreferences("strictfocus_favorites", Context.MODE_PRIVATE).edit()
+            .putStringSet("favorite_packages", copy.favorites).putInt("goal_minutes", copy.goal).commit()
+        context.getSharedPreferences("strictfocus_preferences", Context.MODE_PRIVATE).edit().putBoolean("dark_theme", copy.dark).commit()
+        Reason.set(context, copy.reason)
+        ClockLook.entries.find { it.name == copy.look }?.let { FocusTimer.chooseLook(it) }
+        PaymentPause.choose(context, copy.payment)
+        FocusWidget.update(context)
+    }
+}
+
+/** The user's own words, shown when a blocked app is opened. */
+object Reason {
+    const val LENGTH = 80
+    private fun prefs(context: Context) = context.getSharedPreferences("strictfocus_preferences", Context.MODE_PRIVATE)
+    fun get(context: Context): String = prefs(context).getString("reason", null).orEmpty()
+    fun set(context: Context, text: String) = prefs(context).edit().putString("reason", text.take(LENGTH)).apply()
+}

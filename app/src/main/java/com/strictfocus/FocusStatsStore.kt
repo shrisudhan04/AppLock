@@ -39,13 +39,13 @@ object FocusStatsStore {
     fun minutesOn(context: Context, day: Long): Int =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(PREFIX + dayKey(day), 0)
 
-    fun recordPlannedSession(context: Context, minutes: Int, appCount: Int) {
+    fun recordPlannedSession(context: Context, minutes: Int, appCount: Int, isNew: Boolean = true) {
         if (minutes <= 0 || appCount <= 0) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val key = PREFIX + dayKey()
         prefs.edit()
             .putInt(key, prefs.getInt(key, 0) + minutes)
-            .putInt("total_sessions", prefs.getInt("total_sessions", 0) + 1)
+            .putInt("total_sessions", prefs.getInt("total_sessions", 0) + if (isNew) 1 else 0)
             .apply()
     }
 

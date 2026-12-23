@@ -38,9 +38,27 @@ object BlockEnforcer {
         check(context)
     }
 
-    /** Covers the app in front if it is blocked now. */
+    /** Covers the app in front if it is blocked now, or asks for a moment first. */
     fun check(context: Context) {
-        foreground?.let { coverIfBlocked(context, it) }
+        val app = foreground ?: return
+        if (StrictLockManager.blockedUntil(app) != null) coverIfBlocked(context, app)
+        else {
+            accessibility?.let { Extras.onWindow(it, app) }
+            pauseIfNeeded(context, app)
+        }
+    }
+
+    private fun pauseIfNeeded(context: Context, packageName: String) {
+        if (packageName == context.packageName || blockScreenVisible || !Pauses.isNeeded(packageName)) return
+        val wait = lastLaunch + RETRY_MS - SystemClock.uptimeMillis()
+        if (wait > 0) {
+            retry.removeCallbacksAndMessages(null)
+            retry.postDelayed({ check(context) }, wait)
+            return
+        }
+        lastLaunch = SystemClock.uptimeMillis()
+        runCatching { context.startActivity(PauseActivity.intent(context, packageName)) }
+            .onFailure { Log.w("StrictFocus", "Could not show the pause", it) }
     }
 
     fun coverIfBlocked(context: Context, packageName: String) {
