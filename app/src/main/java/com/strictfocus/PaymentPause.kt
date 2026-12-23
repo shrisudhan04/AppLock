@@ -27,6 +27,8 @@ object PaymentPause {
         "com.android.permissioncontroller", "com.google.android.permissioncontroller"
     )
 
+    private val LOCKS = listOf("Confirm", "PasswordActivity")
+
     /** The usage history gets this long to report that the payment app opened. */
     internal const val SETTLE_MS = 3_000L
     private var pausedAt = 0L
@@ -97,9 +99,12 @@ object PaymentPause {
     /** A blocked website or part could be opened there. Never in Google Pay or super.money. */
     private fun keepsOn(context: Context, pkg: String) = pkg !in DEFAULT && Extras.guards(context, pkg)
 
-    /** The phone asks for its PIN or pattern on a [screen] of its settings, also for a payment. */
+    /**
+     * The phone asks for its PIN or pattern on a [screen] of its settings, also for a payment. The app lock
+     * of vivo and iQOO phones (com.vivo.settings.secret.PasswordActivity) comes over the payment app the same way.
+     */
     internal fun hasLeft(front: String?, screen: String? = null) =
-        front !in apps && front !in ON_TOP && screen?.contains("Confirm") != true
+        front !in apps && front !in ON_TOP && (screen == null || LOCKS.none { it in screen })
 
     /**
      * Looks whether the payment app was left. Only the phone's usage history counts here: a late message
