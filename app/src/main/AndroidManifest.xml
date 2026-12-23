@@ -18,6 +18,8 @@
             android:launchMode="singleTask" android:taskAffinity="com.strictfocus.block" android:configChanges="uiMode" android:screenOrientation="portrait"/>
         <activity android:name=".PauseActivity" android:exported="false" android:excludeFromRecents="true"
             android:launchMode="singleTask" android:taskAffinity="com.strictfocus.pause" android:configChanges="uiMode" android:screenOrientation="portrait"/>
+        <activity android:name=".AgainActivity" android:exported="false" android:excludeFromRecents="true" android:noHistory="true"
+            android:taskAffinity="com.strictfocus.again" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>

@@ -6,6 +6,8 @@ import android.content.Intent
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 
 /**
@@ -27,10 +29,15 @@ object PaymentPause {
         "com.android.permissioncontroller", "com.google.android.permissioncontroller"
     )
 
-    private val LOCKS = listOf("Confirm", "PasswordActivity")
+    private val LOCKS = listOf("Confirm", "PasswordActivity", "AccessibilitySettings")
 
     /** The usage history gets this long to report that the payment app opened. */
     internal const val SETTLE_MS = 3_000L
+
+    /** Accessibility stays off this long after leaving, so that going straight back into the payment app works. */
+    internal const val STAY_OFF_MS = 5_000L
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    private var leftAt = 0L
     private var pausedAt = 0L
     private var goneLooks = 0
 
@@ -86,6 +93,7 @@ object PaymentPause {
         if (!canPause(service)) return FocusGuardService.askUsageAccess(service, pkg)
         pausedAt = SystemClock.elapsedRealtime()
         goneLooks = 0
+        leftAt = 0L
         prefs(service).edit().putBoolean(KEY, true).commit() // saved before anything can stop the app
         // Without the guard nothing would switch accessibility on again.
         if (FocusGuardService.start(service)) {
@@ -93,7 +101,25 @@ object PaymentPause {
             FocusGuardService.isBack(service) // nothing to ask any more
             AccessibilityLog.add(service, AccessibilityLog.What.Payment, pkg)
             service.disableSelf()
+            askAgain(service.applicationContext, pkg)
         } else prefs(service).edit().remove(KEY).apply()
+    }
+
+    /**
+     * A payment app looks for accessibility the moment it comes to the front, before StrictFocus can switch
+     * it off, and refuses. It looks again when it comes back to the front: [AgainActivity] makes that happen.
+     */
+    private fun askAgain(context: Context, pkg: String) {
+        val until = SystemClock.uptimeMillis() + SETTLE_MS
+        fun look() {
+            if (!isPaused(context) || SystemClock.uptimeMillis() > until) return
+            UsageFront.read(context)
+            val isOff = BlockEnforcer.accessibility == null && !isAccessibilityEnabled(context)
+            // Not over the phone's PIN screen or app lock.
+            if (isOff && inFront() == pkg) main.postDelayed({ if (isPaused(context) && inFront() == pkg) AgainActivity.show(context) }, 300)
+            else main.postDelayed(::look, 150)
+        }
+        main.postDelayed(::look, 150)
     }
 
     /** A blocked website or part could be opened there. Never in Google Pay or super.money. */
@@ -102,6 +128,7 @@ object PaymentPause {
     /**
      * The phone asks for its PIN or pattern on a [screen] of its settings, also for a payment. The app lock
      * of vivo and iQOO phones (com.vivo.settings.secret.PasswordActivity) comes over the payment app the same way.
+     * And a payment app that refuses sends the user to the accessibility page.
      */
     internal fun hasLeft(front: String?, screen: String? = null) =
         front !in apps && front !in ON_TOP && (screen == null || LOCKS.none { it in screen })
@@ -122,8 +149,20 @@ object PaymentPause {
         goneLooks = if (UsageFront.isGone) goneLooks + 1 else 0
         val front = UsageFront.app
         val left = hasLeft(front, UsageFront.screen)
-        if (!left && goneLooks < 2) return
-        if (front != null && left) BlockEnforcer.appInFront(context, front)
+        if (!left && goneLooks < 2) {
+            if (goneLooks == 0) leftAt = 0L
+            return
+        }
+        if (leftAt == 0L) {
+            leftAt = now
+            if (front != null && left) BlockEnforcer.appInFront(context, front)
+        }
+        // The guard may have been frozen since; the usage history knows for how long.
+        val away = maxOf(now - leftAt, if (left && front != null) System.currentTimeMillis() - UsageFront.since else 0L)
+        // At once where StrictFocus could be removed. The home screen only asks; the phone's installer does it.
+        val risky = left && front != null &&
+            (front == context.packageName || (UninstallGuard.mayLeadOut(front, null) && "launcher" !in front.lowercase()))
+        if (away < STAY_OFF_MS && !risky) return
         end(context)
     }
 
