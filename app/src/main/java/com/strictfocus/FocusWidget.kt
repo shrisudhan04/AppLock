@@ -60,7 +60,7 @@ class FocusWidget : AppWidgetProvider() {
                     openTimer = true
                     (if (phase.isBreak) "Break until" else "Round ${phase.round} of ${FocusRounds.settings.value.count} until") to phase.left
                 }
-                active.isNotEmpty() -> "${appCount(active.map { it.packageName }.distinct().size)} blocked until" to
+                active.isNotEmpty() -> "${appCount(active.map { it.packageName }.distinct())} blocked until" to
                         active.maxOf { it.endMillis } - now
                 timer.isRunning && !timer.isOver(clock) -> {
                     openTimer = true

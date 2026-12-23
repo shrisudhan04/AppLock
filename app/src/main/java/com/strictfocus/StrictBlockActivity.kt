@@ -55,6 +55,7 @@ class StrictBlockActivity : ComponentActivity() {
         isDark = getSharedPreferences("strictfocus_preferences", MODE_PRIVATE).getBoolean("dark_theme", true)
         val bars = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { isDark }
         enableEdgeToEdge(bars, bars)
+        paintWindow(isDark)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -99,7 +100,7 @@ class StrictBlockActivity : ComponentActivity() {
 }
 
 @Composable
-private fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> Unit, onEnded: () -> Unit) {
+internal fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> Unit, onEnded: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val appLabel = remember(packageName) {
         packageName?.let { pkg ->
@@ -113,6 +114,8 @@ private fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> Un
     var remaining by remember { mutableLongStateOf(0L) }
     var source by remember { mutableStateOf<String?>(null) }
     var progress by remember { mutableFloatStateOf(1f) }
+    var over by remember(packageName) { mutableStateOf(false) }
+    if (over) return WellDone(isDark, onEnded)
 
     LaunchedEffect(packageName) {
         StrictLockManager.awaitRules()
@@ -124,7 +127,8 @@ private fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> Un
                 .let { all -> if (packageName == null) all.filter { it.source != Plans.LIMIT && it.source != Plans.OPENS }.ifEmpty { all } else all }
                 .maxByOrNull { it.endMillis }
             if (rule == null) {
-                onEnded()
+                // Seen to the end: that deserves a moment. Otherwise there is nothing to show.
+                if (remaining in 1..5_000L) over = true else onEnded()
                 break
             }
             remaining = rule.endMillis - now
@@ -135,6 +139,7 @@ private fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> Un
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = backgroundColor(isDark)) {
+        NightBehind(isDark, 1f - progress, Modifier.fillMaxSize())
         Column(
             modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 26.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -189,12 +194,41 @@ private fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> Un
                 Spacer(Modifier.height(7.dp))
                 if (reason.isNotBlank()) LockText(reason, mainTextColor(isDark), 17, PanelWeight)
                 else LockText("Take a breath. One task at a time.", mutedColor(isDark), 13)
-                Spacer(Modifier.height(22.dp))
+                Spacer(Modifier.height(18.dp))
+                if (packageName != null) {
+                    InsteadButton(isDark)
+                    Spacer(Modifier.height(10.dp))
+                }
                 OneButton(
                     isDark, if (packageName == null) "Done" else if (Extras.isExtra(packageName)) "Go back" else "Go to home screen", ButtonKind.Primary, Modifier.fillMaxWidth(),
                     onClick = onLeave
                 )
             }
+        }
+    }
+}
+
+/** The block ended while its screen was open. */
+@Composable
+internal fun WellDone(isDark: Boolean, onDone: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val minutes = remember { FocusStatsStore.minutesOn(context, System.currentTimeMillis()) }
+    val goal = remember { context.getSharedPreferences("strictfocus_favorites", Context.MODE_PRIVATE).getInt("goal_minutes", 120) }
+    Surface(Modifier.fillMaxSize(), color = backgroundColor(isDark)) {
+        Confetti(isDark, Modifier.fillMaxSize())
+        Column(
+            Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 26.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            LockText("StrictFocus", accentTextColor(isDark), 22, HeadingWeight, font = DisplayFont)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Plant(isDark, minutes.toFloat() / goal.coerceAtLeast(1), Modifier.size(200.dp))
+                Spacer(Modifier.height(18.dp))
+                LockText("Well done.", mainTextColor(isDark), 30, HeadingWeight, font = DisplayFont)
+                Spacer(Modifier.height(4.dp))
+                LockText("You saw it through to the end.", mutedColor(isDark), 15)
+            }
+            OneButton(isDark, "Done", ButtonKind.Primary, Modifier.fillMaxWidth(), onClick = onDone)
         }
     }
 }

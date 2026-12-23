@@ -2,6 +2,8 @@
 
 package com.strictfocus
 
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -196,7 +198,7 @@ internal fun <T> Segmented(
     onChange: (T) -> Unit
 ) = Row(
     modifier.clip(RoundedCornerShape(10.dp)).background(raisedColor(isDark))
-        .then(if (fill) Modifier.fillMaxWidth() else Modifier.horizontalScroll(rememberScrollState())).padding(3.dp).selectableGroup(),
+        .then(if (fill) Modifier.fillMaxWidth() else Modifier.sideScroll()).padding(3.dp).selectableGroup(),
     horizontalArrangement = Arrangement.spacedBy(2.dp)
 ) {
     options.forEach { option ->
@@ -248,7 +250,9 @@ internal fun TickBox(isDark: Boolean, on: Boolean) {
     val shape = RoundedCornerShape(5.dp)
     val size = remember { Animatable(1f) }
     var before by remember { mutableStateOf(on) }
+    val touch = LocalHapticFeedback.current
     LaunchedEffect(on) {
+        if (on != before) touch.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         if (on && !before) {
             size.snapTo(0.7f)
             size.animateTo(1.12f, tween(156, easing = DaybookEase))
@@ -303,11 +307,16 @@ internal fun Modifier.panelPart(isDark: Boolean, first: Boolean, last: Boolean) 
 
 /** Nothing here yet. */
 @Composable
-internal fun EmptyState(isDark: Boolean, icon: ImageVector, title: String, text: String, action: @Composable () -> Unit = {}) = Column(
-    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally,
+internal fun EmptyState(
+    isDark: Boolean, icon: ImageVector, title: String, text: String, scene: (@Composable () -> Unit)? = null, action: @Composable () -> Unit = {}
+) = Column(
+    Modifier.fillMaxWidth().padding(horizontal = if (scene == null) 16.dp else 0.dp, vertical = if (scene == null) 40.dp else 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(8.dp)
 ) {
-    Box(Modifier.size(44.dp).clip(CircleShape).background(raisedColor(isDark)), contentAlignment = Alignment.Center) {
+    if (scene != null) {
+        scene()
+        Spacer(Modifier.height(4.dp))
+    } else Box(Modifier.size(44.dp).clip(CircleShape).background(raisedColor(isDark)), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = null, tint = faintColor(isDark), modifier = Modifier.size(22.dp))
     }
     Text(title, color = mainTextColor(isDark), fontSize = 15.sp, fontWeight = FontWeight(600), fontFamily = UiFont)

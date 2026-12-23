@@ -63,6 +63,8 @@ object FocusTimer {
 
     private val look = MutableStateFlow(ClockLook.Daybook)
     val clockLook: StateFlow<ClockLook> = look
+    private val own = MutableStateFlow(ClockStyle.START)
+    val ownClock: StateFlow<ClockStyle> = own
 
     private val prefs get() = app.getSharedPreferences("strictfocus_timer", Context.MODE_PRIVATE)
     private val notifications get() = app.getSystemService(NotificationManager::class.java)
@@ -79,10 +81,16 @@ object FocusTimer {
             if (end == null) emptySet() else prefs.getStringSet("blocked", emptySet()).orEmpty().toSet()
         )
         look.value = ClockLook.entries.find { it.name == prefs.getString("look", null) } ?: ClockLook.Daybook
+        own.value = ClockStyle.read(prefs.getString("own_clock", null)) ?: ClockStyle.START
     }
 
     internal fun bootCount() =
         android.provider.Settings.Global.getInt(app.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0)
+
+    fun setOwnClock(style: ClockStyle) {
+        own.value = style
+        prefs.edit().putString("own_clock", style.write()).apply()
+    }
 
     fun chooseLook(choice: ClockLook) {
         look.value = choice

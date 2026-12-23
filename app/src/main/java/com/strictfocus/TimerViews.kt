@@ -102,6 +102,7 @@ fun TimerTab(isDark: Boolean, apps: List<InstalledApp>, selected: Set<String>, o
     val context = LocalContext.current
     val timer by FocusTimer.state.collectAsState()
     val look by FocusTimer.clockLook.collectAsState()
+    val own by FocusTimer.ownClock.collectAsState()
     val clock = clockNow()
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -118,7 +119,7 @@ fun TimerTab(isDark: Boolean, apps: List<InstalledApp>, selected: Set<String>, o
                 )
                 OneIconButton(
                     isDark, Lucide.Maximize, "Show the clock on the full screen", Modifier.align(Alignment.TopEnd).padding(4.dp), 18.dp,
-                    look.digits(isDark).takeIf { look != ClockLook.Flip } ?: mutedColor(isDark)
+                    look.ink(isDark, own)
                 ) { context.startActivity(Intent(context, ClockActivity::class.java)) }
                 if (clock.isOver) Confetti(isDark, Modifier.matchParentSize())
             }
@@ -165,11 +166,21 @@ fun TimerTab(isDark: Boolean, apps: List<InstalledApp>, selected: Set<String>, o
         TimerCard(isDark, Modifier.slideIn(2)) {
             CardTitle(isDark, "Clock theme", Lucide.Palette, 4)
             Spacer(Modifier.height(12.dp))
-            ClockLook.entries.chunked(2).forEachIndexed { i, pair ->
+            var changing by remember { mutableStateOf(false) }
+            (ClockLook.entries - ClockLook.Own).chunked(2).forEachIndexed { i, pair ->
                 if (i > 0) Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     pair.forEach { choice -> LookTile(isDark, choice, choice == look, Modifier.weight(1f)) }
                 }
+            }
+            Spacer(Modifier.height(10.dp))
+            LookTile(isDark, ClockLook.Own, look == ClockLook.Own, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(6.dp))
+            OneButton(isDark, "Choose colors and font", ButtonKind.Secondary, Modifier.fillMaxWidth(), icon = Lucide.Palette) { changing = true }
+            if (changing) OwnClockDialog(isDark, own, { changing = false }) {
+                FocusTimer.setOwnClock(it)
+                FocusTimer.chooseLook(ClockLook.Own)
+                changing = false
             }
         }
     }
@@ -196,7 +207,7 @@ private fun RoundsLine(isDark: Boolean, note: String?) {
         Spacer(Modifier.height(8.dp))
         Note(isDark, note)
         if (phase != null && !phase.isOver && !phase.isBreak && rounds.packages.isNotEmpty()) {
-            Note(isDark, "${appCount(rounds.packages.size)} blocked until this round ends, even if you stop the clock.")
+            Note(isDark, "${appCount(rounds.packages)} blocked until this round ends, even if you stop the clock.")
         }
     }
 }
@@ -340,7 +351,7 @@ private fun TimerButtons(isDark: Boolean, clock: ClockNow, selected: Set<String>
                 stopTimer -> "Stop the timer"
                 clock.isRunning -> "Pause"
                 clock.isPaused -> "Continue"
-                toBlock.isNotEmpty() -> "Start and block ${appCount(toBlock.size)}"
+                toBlock.isNotEmpty() -> "Start and block ${appCount(toBlock)}"
                 else -> "Start"
             },
             ButtonKind.Primary, Modifier.weight(1.4f), enabled = !clock.isIdle || ready,
@@ -378,7 +389,7 @@ internal fun StartDialog(
     val apps = remember(packages) {
         packages.map { it to appName(context, it) }.sortedBy { it.second.lowercase() }
     }
-    val title = "Block ${appCount(apps.size)} for " +
+    val title = "Block ${appCount(packages)} for " +
             (if (rounds == null) FocusTimer.lengthText((length + 30_000L) / 60_000L * 60_000L).ifEmpty { FocusTimer.lengthText(length) } else "${rounds.count} × ${rounds.focus} min") + "?"
     Sheet(isDark, title, onDismiss) {
                 Column(
@@ -438,6 +449,7 @@ class ClockActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
         }
         val isDark = getSharedPreferences("strictfocus_preferences", MODE_PRIVATE).getBoolean("dark_theme", true)
+        paintWindow(isDark)
         setContent { StrictFocusTheme(isDark) { FullClock(isDark, onClose = ::finish) } }
     }
 }
@@ -451,6 +463,7 @@ private fun FullClock(isDark: Boolean, onClose: () -> Unit) {
             .filterTo(mutableSetOf()) { context.packageManager.getLaunchIntentForPackage(it) != null }
     }
     val look by FocusTimer.clockLook.collectAsState()
+    val own by FocusTimer.ownClock.collectAsState()
     val clock = clockNow()
     var controls by remember { mutableStateOf(true) }
     val over = clock.isOver
@@ -472,14 +485,14 @@ private fun FullClock(isDark: Boolean, onClose: () -> Unit) {
         if (over) Confetti(isDark, Modifier.fillMaxSize())
         clock.note?.let {
             Text(
-                it, color = if (look == ClockLook.Flip) mutedColor(isDark) else look.digits(isDark),
+                it, color = look.ink(isDark, own),
                 fontSize = 15.sp, fontFamily = UiFont, modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(28.dp)
             )
         }
         AnimatedVisibility(controls || over, enter = fadeIn(tween(200)), exit = fadeOut(tween(300))) { Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
             OneIconButton(
                 isDark, Lucide.Minimize, "Close the full screen", Modifier.align(Alignment.TopEnd), 20.dp,
-                look.digits(isDark).takeIf { look != ClockLook.Flip } ?: mutedColor(isDark), onClose
+                look.ink(isDark, own), onClose
             )
             Surface(
                 modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 420.dp),

@@ -14,6 +14,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,14 @@ internal fun sectionColor(isDark: Boolean, tone: Int) = when (tone) {
     3 -> if (isDark) Color(0xFFADA6F5) else Color(0xFF5650C4)
     4 -> if (isDark) Color(0xFF93A7C6) else Color(0xFF4A6080)
     else -> accentColor(isDark)
+}
+
+/** The window behind the screen, which shows until the first picture is drawn, follows the app's theme and not the phone's. */
+internal fun android.app.Activity.paintWindow(isDark: Boolean) {
+    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(backgroundColor(isDark).toArgb()))
+    // Android remembers this and uses it for the empty window it shows while the app starts.
+    if (android.os.Build.VERSION.SDK_INT >= 31) getSystemService(android.app.UiModeManager::class.java)
+        ?.setApplicationNightMode(if (isDark) android.app.UiModeManager.MODE_NIGHT_YES else android.app.UiModeManager.MODE_NIGHT_NO)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

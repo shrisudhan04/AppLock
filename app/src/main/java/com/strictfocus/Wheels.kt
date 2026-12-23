@@ -1,5 +1,7 @@
 package com.strictfocus
 
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -60,9 +62,15 @@ private fun Wheel(isDark: Boolean, label: String, value: Long, min: Long, max: L
     val middle by remember(list) { derivedStateOf { centred(list, rowPx).coerceIn(0, count - 1) } }
     val shown by rememberUpdatedState(value)
     val change by rememberUpdatedState(onChange)
+    val touch = LocalHapticFeedback.current
     // Only a scroll by the finger changes the number.
     LaunchedEffect(list, min) {
-        snapshotFlow { middle }.collect { if (list.isScrollInProgress && min + it != shown) change(min + it) }
+        snapshotFlow { middle }.collect {
+            if (list.isScrollInProgress && min + it != shown) {
+                touch.performHapticFeedback(HapticFeedbackType.TextHandleMove) // a small click for every number
+                change(min + it)
+            }
+        }
     }
     LaunchedEffect(list) {
         snapshotFlow { list.isScrollInProgress }.collect { moving -> if (!moving && min + middle != shown) change(min + middle) }

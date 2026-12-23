@@ -7,7 +7,8 @@ import org.json.JSONObject
 /** What the user set up, as one file: to keep, or to bring to another phone. Blocks are not in it. */
 data class SavedCopy(
     val at: Long, val plans: PlanData, val sessions: List<Session>, val favorites: Set<String>, val goal: Int,
-    val sites: List<String>, val dark: Boolean, val reason: String, val look: String?, val payment: Set<String>
+    val sites: List<String>, val dark: Boolean, val reason: String, val look: String?, val payment: Set<String>,
+    val own: ClockStyle? = null
 )
 
 object Backup {
@@ -25,7 +26,7 @@ object Backup {
             .put("sites", JSONArray(Extras.sites.value))
             .put("dark", context.getSharedPreferences("strictfocus_preferences", Context.MODE_PRIVATE).getBoolean("dark_theme", true))
             .put("reason", Reason.get(context))
-            .put("look", FocusTimer.clockLook.value.name)
+            .put("look", FocusTimer.clockLook.value.name).put("own_clock", FocusTimer.ownClock.value.write())
             .put("payment", JSONArray(PaymentPause.apps))
             .toString(2)
     }
@@ -45,7 +46,8 @@ object Backup {
             ),
             sessions = readSessions(all.getJSONArray("sessions").toString()).filter { it.amount in 0..1440 },
             favorites = apps("favorites"), sites = if (all.has("sites")) apps("sites").toList() else emptyList(), goal = all.getInt("goal").coerceIn(60, 240), dark = all.getBoolean("dark"),
-            reason = all.optString("reason").take(Reason.LENGTH), look = all.optString("look"), payment = apps("payment")
+            reason = all.optString("reason").take(Reason.LENGTH), look = all.optString("look"), payment = apps("payment"),
+            own = ClockStyle.read(all.optString("own_clock"))
         )
     }.getOrNull()
 
@@ -58,6 +60,7 @@ object Backup {
             .putStringSet("favorite_packages", copy.favorites).putInt("goal_minutes", copy.goal).commit()
         context.getSharedPreferences("strictfocus_preferences", Context.MODE_PRIVATE).edit().putBoolean("dark_theme", copy.dark).commit()
         Reason.set(context, copy.reason)
+        copy.own?.let { FocusTimer.setOwnClock(it) }
         ClockLook.entries.find { it.name == copy.look }?.let { FocusTimer.chooseLook(it) }
         PaymentPause.choose(context, copy.payment)
         FocusWidget.update(context)

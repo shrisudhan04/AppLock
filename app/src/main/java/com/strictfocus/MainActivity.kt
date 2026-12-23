@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
         openNew = savedInstanceState == null && intent.getBooleanExtra(OPEN_NEW, false)
 
         val themePrefs = getSharedPreferences("strictfocus_preferences", MODE_PRIVATE)
+        paintWindow(themePrefs.getBoolean("dark_theme", true))
 
         setContent {
             var isDarkTheme by remember {
@@ -99,6 +100,7 @@ class MainActivity : ComponentActivity() {
                     android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT
                 ) { isDarkTheme }
                 enableEdgeToEdge(bars, bars)
+                paintWindow(isDarkTheme)
             }
 
             StrictFocusTheme(isDark = isDarkTheme) {
@@ -160,6 +162,8 @@ private fun Dashboard(
     var goalMinutes by remember { mutableIntStateOf(favoritePrefs.getInt("goal_minutes", 120)) }
     var stats by remember { mutableStateOf(FocusStatsStore.load(context)) }
     var report by remember { mutableStateOf(Attempts.report(context)) }
+    val progress = remember(stats, report) { Badges.progress(context) }
+    var newBadge by remember { mutableStateOf<Badge?>(null) }
     val groups = Plans.data.collectAsState().value.groups
 
     var appFilter by rememberSaveable { mutableStateOf(ALL) } // ALL, FAVORITES or the id of a group
@@ -217,6 +221,7 @@ private fun Dashboard(
             access = PhoneAccess.read(context)
             stats = FocusStatsStore.load(context)
             report = Attempts.report(context)
+            Badges.takeNew(context, Badges.progress(context)).lastOrNull()?.let { newBadge = it }
             FocusGuardService.update(context)
             access = PhoneAccess.read(context) // the guard may have turned accessibility on again
             Updates.resumed()
@@ -324,7 +329,7 @@ private fun Dashboard(
             Column {
                 if (selectedTab == 0) StartBar(
                     isDark = isDark,
-                    count = toBlock.size,
+                    names = toBlock,
                     adding = activeRules.isNotEmpty(),
                     durationMinutes = durationMinutes,
                     onDuration = { durationMinutes = it },
@@ -352,7 +357,7 @@ private fun Dashboard(
         ) {
             part("header", "header") {
                 when (selectedTab) {
-                    0 -> DayHeader(isDark, activeRules, nowMillis, stats.todayMinutes) { selectedTab = 1 }
+                    0 -> DayHeader(isDark, activeRules, nowMillis, stats.todayMinutes, goalMinutes) { selectedTab = 1 }
                     1 -> PageHeader(
                         isDark, "Blocked",
                         if (blocks.isNotEmpty()) "Blocks end by themselves and can't be removed early." else "What is blocked now or later, and how your week went."
@@ -442,7 +447,8 @@ private fun Dashboard(
                         Box(Modifier.panelPart(isDark, first = false, last = true)) {
                             EmptyState(
                                 isDark, if (noFavorites) Lucide.Star else Lucide.Search, if (noFavorites) "No favorite apps yet" else "No apps found",
-                                if (noFavorites) "Tap the star beside an app to add it to Favorites." else "Try another app name."
+                                if (noFavorites) "Tap the star beside an app to add it to Favorites." else "Try another app name.",
+                                scene = if (noFavorites) null else ({ SearchScene(isDark, Modifier.size(180.dp, 84.dp)) })
                             ) {
                                 OneButton(isDark, "Show all apps", ButtonKind.Secondary, Modifier.padding(top = 8.dp)) { search = ""; appFilter = ALL }
                             }
@@ -469,8 +475,11 @@ private fun Dashboard(
                         TimerCard(isDark, Modifier.slideIn(0)) {
                             CardTitle(isDark, "Blocked apps", Lucide.Lock, 1)
                             if (blocks.isEmpty()) EmptyState(
-                                isDark, Lucide.Ban, "No active blocked apps", "Start a focus session to see the apps and remaining time here."
-                            ) else {
+                                isDark, Lucide.Ban, "Nothing is blocked", "Start a block to see the apps and the time left here.",
+                                scene = { NightScene(isDark, Modifier.fillMaxWidth().height(130.dp)) }
+                            ) {
+                                OneButton(isDark, "New block", ButtonKind.Secondary, Modifier.padding(top = 8.dp), icon = Lucide.Plus) { adding = true }
+                            } else {
                                 Spacer(Modifier.height(8.dp))
                                 // Blocked now first, then the scheduled ones.
                                 blocks.toList().sortedWith(
@@ -492,12 +501,15 @@ private fun Dashboard(
                             }
                         }
                     }
-                    part("report", "report") { Box(Modifier.slideIn(2)) { WeekReportCard(isDark, report, labels) } }
+                    part("days", "days") { Box(Modifier.slideIn(2)) { DaysCard(isDark, goalMinutes, remember(stats) { FocusStatsStore.allDays(context) }) } }
+                    part("badges", "badges") { Box(Modifier.slideIn(3)) { BadgesCard(isDark, progress) } }
+                    part("report", "report") { Box(Modifier.slideIn(4)) { WeekReportCard(isDark, report, labels) } }
                 }
             }
         } }
 
         if (update.offer) UpdateDialog(isDark, update)
+        else newBadge?.let { BadgeDialog(isDark, it, progress, isNew = true) { newBadge = null } }
 
         editing?.let { SessionDialog(isDark, it, installed, isNew = sessions.none { old -> old.id == it.id }) { editing = null } }
         starting?.let { session ->
@@ -614,7 +626,9 @@ private fun LazyListScope.part(key: String, type: String, content: @Composable (
 
 /** The day as on Onedesk's first page, and under it what is blocked. */
 @Composable
-private fun DayHeader(isDark: Boolean, activeRules: List<BlockRule>, now: LongState, todayMinutes: Int, onBlocked: () -> Unit) {
+private fun DayHeader(
+    isDark: Boolean, activeRules: List<BlockRule>, now: LongState, todayMinutes: Int, goal: Int, onBlocked: () -> Unit
+) {
     // Read once a minute at most: the seconds don't show.
     val minute by remember { derivedStateOf { now.longValue / 60_000L } }
     val today = remember(minute) { Calendar.getInstance() }
@@ -630,13 +644,14 @@ private fun DayHeader(isDark: Boolean, activeRules: List<BlockRule>, now: LongSt
                     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
                 )
             )
-            Column(Modifier.padding(bottom = 4.dp)) {
+            Column(Modifier.weight(1f).padding(bottom = 4.dp)) {
                 Text(
                     date("EEEE"), color = mainTextColor(isDark), fontSize = 22.sp, lineHeight = 1.15.em, letterSpacing = 0.em,
                     fontWeight = HeadingWeight, fontFamily = DisplayFont
                 )
                 Text(date("MMMM yyyy"), color = faintColor(isDark), fontSize = 13.sp, fontFamily = UiFont)
             }
+            TapPlant(isDark, todayMinutes, goal, 76)
         }
         Spacer(Modifier.height(16.dp))
         Text(
@@ -656,7 +671,7 @@ private fun DayHeader(isDark: Boolean, activeRules: List<BlockRule>, now: LongSt
         ) {
             BeatDot(successColor(isDark))
             Text(
-                "${appCount(activeRules.distinctBy { it.packageName }.size)} blocked, $left left.", color = mutedColor(isDark), fontSize = 15.sp,
+                "${appCount(activeRules.map { it.packageName }.distinct())} blocked, $left left.", color = mutedColor(isDark), fontSize = 15.sp,
                 fontFamily = UiFont
             )
             Icon(Lucide.ChevronRight, contentDescription = null, tint = faintColor(isDark), modifier = Modifier.size(16.dp))
@@ -684,8 +699,9 @@ private fun WarningCard(isDark: Boolean, text: String, onClick: () -> Unit) =
 /** Always at the bottom of the first page: how long, and the start. */
 @Composable
 private fun StartBar(
-    isDark: Boolean, count: Int, adding: Boolean, durationMinutes: Int, onDuration: (Int) -> Unit, onStart: () -> Unit
+    isDark: Boolean, names: List<String>, adding: Boolean, durationMinutes: Int, onDuration: (Int) -> Unit, onStart: () -> Unit
 ) {
+    val count = names.size
     var exact by rememberSaveable { mutableStateOf(false) }
     Surface(color = surfaceColor(isDark)) {
         Column(Modifier.animateContentSize(tween(220, easing = DaybookEase))) {
@@ -706,7 +722,7 @@ private fun StartBar(
                         exact || presets.none { it.first == durationMinutes }, Lucide.Sliders
                     ) { exact = !exact }
                     Row(
-                        Modifier.horizontalScroll(rememberScrollState(if (durationMinutes > 90) 10_000 else 0)), // in sight from the start
+                        Modifier.sideScroll(rememberScrollState(if (durationMinutes > 90) 10_000 else 0)), // in sight from the start
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         presets.forEach { (preset, label) ->
@@ -720,8 +736,8 @@ private fun StartBar(
                 SlideToStart(
                     isDark, when {
                         count == 0 -> "Select apps to block"
-                        adding -> "Slide to also block ${appCount(count)}"
-                        else -> "Slide to block ${appCount(count)}"
+                        adding -> "Slide to also block ${appCount(names)}"
+                        else -> "Slide to block ${appCount(names)}"
                     }, enabled = count > 0, onStart = onStart
                 )
             }
@@ -907,7 +923,7 @@ private fun ScheduleDialog(
             RowTitle(isDark, app.label)
         }
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().sideScroll(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             listOf(30 to "30 min", 60 to "1 hour", 120 to "2 hours", 240 to "4 hours").forEach { (mins, label) ->
@@ -1080,7 +1096,7 @@ private fun SessionClockDialog(
             }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FieldLabel(isDark, "Block it longer")
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(15 to "15 min", 30 to "30 min", 60 to "1 hour", 120 to "2 hours").forEach { (minutes, label) ->
                     FilterButton(isDark, label, more == minutes) { more = if (more == minutes) 0 else minutes }
                 }
@@ -1164,7 +1180,7 @@ private fun MorePages(isDark: Boolean, selectedTab: Int, needsSetup: Boolean, on
         Row(
             Modifier.graphicsLayer { alpha = shown.value }.consumeWindowInsets(WindowInsets.navigationBars).padding(start = 8.dp, end = 8.dp, top = 24.dp).fillMaxWidth()
                 .shadow(12.dp, shape).background(surfaceColor(isDark)).border(1.dp, strongLineColor(isDark), shape).padding(8.dp)
-                .horizontalScroll(rememberScrollState()).selectableGroup()
+                .sideScroll().selectableGroup()
         ) {
             val size = Modifier.size(76.dp, 60.dp)
             MenuItem(isDark, "Blocked", Lucide.Lock, selectedTab == 1, size) { onSelectTab(1) }
@@ -1232,8 +1248,11 @@ internal fun formatDuration(millis: Long): String {
     val totalMinutes = (millis / 60_000L).coerceAtLeast(1L)
     val hours = totalMinutes / 60
     val minutes = totalMinutes % 60
-    return if (hours > 0) "${hours}h ${minutes}m" else "$minutes min"
+    return if (hours > 0) (if (minutes > 0) "${hours}h ${minutes}m" else "${hours}h") else "$minutes min"
 }
+
+/** Also for nothing: "0 min". */
+internal fun hoursText(minutes: Int): String = if (minutes <= 0) "0 min" else formatDuration(minutes * 60_000L)
 
 private fun withDate(base: Long, year: Int, month: Int, day: Int): Long =
     Calendar.getInstance().apply {

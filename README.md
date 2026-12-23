@@ -63,6 +63,13 @@ Google Pay and super.money don't accept a running accessibility service. With th
 - Settings › Appearance › Black and white takes the colors away while a block runs (not for a used-up daily limit) and puts back what the phone had. It needs the permission from "Turning Accessibility back on". Code: `GrayScreen.kt`.
 - Settings › Appearance › Quick Settings button opens a new block from the phone's panel. Code: `FocusTile.kt`.
 
+## Plant, badges and ideas
+- A plant on the Focus page and in Focus insights grows with today's goal, from a seed to a flower. Tap it to hear how far it is.
+- Blocked › Last five weeks shows every day (tap one), Badges nine medals. Badges earned before 1.10.0 are counted without an announcement. Both count planned focus, not proven focus, and are not part of the backup.
+- The block screen suggests something small to do instead (tap for another idea) and says "Well done" when a block ends while it is open.
+- Timer › Clock theme › Your own: any background and number color and one of nine fonts, kept in the backup. Typewriter, Narrow and Handwritten are the phone's own fonts, so they can look different on another phone. Code: `OwnClock.kt`, `ClockFace.kt`.
+- The drawings are drawn in code in the theme's colors, no picture files. Code: `Illustrations.kt`, `Badges.kt`.
+
 ## Important limitations
 - Accessibility-based app blocking is best-effort; event delivery, activity launches, and latency are not guaranteed.
 - Device Admin is not the same as Device Owner and only makes force-stopping and uninstalling harder.

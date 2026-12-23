@@ -314,9 +314,14 @@ object Attempts {
         val prefs = prefs(context)
         val key = "${dayKey(now)}|$packageName"
         val oldest = dayKey(daysBefore(now, KEEP_DAYS))
-        prefs.edit().putInt(key, prefs.getInt(key, 0) + 1)
+        prefs.edit().putInt(key, prefs.getInt(key, 0) + 1).putInt("total", total(context) + 1)
             .apply { prefs.all.keys.filter { it.substringBefore('|') < oldest }.forEach { remove(it) } }
             .apply()
+    }
+
+    /** Ever. Before this was counted, it was what the last two weeks add up to. */
+    fun total(context: Context): Int = prefs(context).run {
+        if (contains("total")) getInt("total", 0) else all.values.sumOf { it as? Int ?: 0 }
     }
 
     fun report(context: Context, now: Long = System.currentTimeMillis()): WeekReport {

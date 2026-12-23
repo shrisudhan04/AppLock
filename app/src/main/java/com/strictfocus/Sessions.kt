@@ -115,7 +115,7 @@ internal fun readSessions(json: String): List<Session> = JSONArray(json).let { a
 /** The sessions in a row: a tap asks and starts, the pencil changes one. */
 @Composable
 fun SessionRow(isDark: Boolean, sessions: List<Session>, onStart: (Session) -> Unit, onEdit: (Session) -> Unit) = Row(
-    Modifier.horizontalScroll(rememberScrollState()).height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)
+    Modifier.sideScroll().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)
 ) {
     sessions.forEach { session ->
         TapSurface(
@@ -131,7 +131,7 @@ fun SessionRow(isDark: Boolean, sessions: List<Session>, onStart: (Session) -> U
                         fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        if (session.packages.isEmpty()) "Choose apps" else "${session.describe()} · ${appCount(session.packages.size)}",
+                        if (session.packages.isEmpty()) "Choose apps" else "${session.describe()} · ${appCount(session.packages)}",
                         color = if (session.packages.isEmpty()) accentTextColor(isDark) else mutedColor(isDark),
                         fontSize = 12.sp, fontFamily = UiFont, maxLines = 1
                     )
@@ -177,7 +177,7 @@ fun SessionDialog(isDark: Boolean, session: Session, apps: List<InstalledApp>, i
         onDelete = if (isNew) null else ({ Sessions.remove(session.id); onClose() })
     ) {
         NameField(isDark, draft.name, "Work, study…") { draft = draft.copy(name = it) }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SessionIcon.entries.forEach { icon ->
                 val on = icon == draft.icon
                 Surface(
@@ -261,7 +261,7 @@ fun NewBlockSheet(
         }
         Note(isDark, "Blocked until ${formatTime(FocusClock.now() + minutes * 60_000L)}. You can't end the block before then.")
         SlideToStart(
-            isDark, if (toBlock.isEmpty()) "Choose apps first" else "Slide to block ${appCount(toBlock.size)}", enabled = toBlock.isNotEmpty()
+            isDark, if (toBlock.isEmpty()) "Choose apps first" else "Slide to block ${appCount(toBlock)}", enabled = toBlock.isNotEmpty()
         ) { onStart(toBlock, minutes) }
         OneButton(isDark, "Cancel", ButtonKind.Ghost, Modifier.fillMaxWidth(), onClick = onDismiss)
     }

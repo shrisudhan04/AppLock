@@ -3,6 +3,7 @@ package com.strictfocus
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
@@ -23,6 +24,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -47,10 +49,11 @@ enum class ClockLook(val label: String) {
     Flip("Flip"),
     Led("LED"),
     Lcd("LCD"),
-    Dots("Dots");
+    Dots("Dots"),
+    Own("Your own");
 
     /** Only Daybook, Ring and Flip change with the light and dark theme; the others are what they are. */
-    fun background(isDark: Boolean) = when (this) {
+    fun background(isDark: Boolean, own: ClockStyle) = when (this) {
         Daybook, Ring -> surfaceColor(isDark)
         Flip -> if (isDark) Color(0xFF0D1220) else raisedColor(false)
         Midnight -> Color(0xFF0D1220)
@@ -58,9 +61,10 @@ enum class ClockLook(val label: String) {
         Led -> Color(0xFF05070D)
         Lcd -> Color(0xFFC9D6CC)
         Dots -> Color(0xFF141A2A)
+        Own -> Color(own.background)
     }
 
-    fun digits(isDark: Boolean) = when (this) {
+    fun digits(isDark: Boolean, own: ClockStyle) = when (this) {
         Daybook, Ring -> mainTextColor(isDark)
         Flip -> Color(0xFFF7F8FA)
         Midnight -> Color(0xFFA9B9FB)
@@ -68,19 +72,50 @@ enum class ClockLook(val label: String) {
         Led -> Color(0xFF5C8BFF)
         Lcd -> Color(0xFF1E2B26)
         Dots -> Color(0xFF7F97F8)
+        Own -> Color(own.digits)
+    }
+
+    /** For small texts and buttons on the clock's background. Flip's numbers are on cards instead. */
+    fun ink(isDark: Boolean, own: ClockStyle) = if (this == Flip) mutedColor(isDark) else digits(isDark, own)
+
+    fun font(own: ClockStyle) = when (this) {
+        Daybook -> ClockFont.Classic
+        Midnight -> ClockFont.Light
+        Blue, Ring -> ClockFont.Modern
+        Flip -> ClockFont.Flip
+        Led, Lcd -> ClockFont.Segments
+        Dots -> ClockFont.Dots
+        Own -> own.font
     }
 }
 
-/** Draws [text] ("25:00" or "1:05:00") as large as fits. [progress] is the part that is left. */
+/** How a clock's numbers are drawn. The last three have no letters, only shapes. */
+enum class ClockFont(val label: String, val family: FontFamily = UiFont, val weight: FontWeight = FontWeight.Normal) {
+    Classic("Classic", DisplayFont, HeadingWeight),
+    Modern("Modern", UiFont, FontWeight.SemiBold),
+    Light("Light", UiFont, FontWeight.Normal),
+    Mono("Typewriter", FontFamily.Monospace, FontWeight.Normal),
+    Narrow("Narrow", FontFamily(androidx.compose.ui.text.font.Font(androidx.compose.ui.text.font.DeviceFontFamilyName("sans-serif-condensed"), FontWeight.Bold)), FontWeight.Bold),
+    Script("Handwritten", FontFamily.Cursive, FontWeight.Bold),
+    Segments("LED"),
+    Dots("Dots"),
+    Flip("Flip")
+}
+
+/** Draws [text] ("25:00" or "1:05:00") as large as fits. [progress] is the part that is left, [own] the user's clock while it is changed. */
 @Composable
-fun ClockFace(look: ClockLook, isDark: Boolean, text: String, progress: Float, modifier: Modifier = Modifier) {
+fun ClockFace(look: ClockLook, isDark: Boolean, text: String, progress: Float, modifier: Modifier = Modifier, own: ClockStyle? = null) {
+    val saved by FocusTimer.ownClock.collectAsState()
+    val mine = own ?: saved
+    val font = look.font(mine)
+    val back = look.background(isDark, mine)
     BoxWithConstraints(
         modifier = modifier
-            .background(look.background(isDark))
+            .background(back)
             .clearAndSetSemantics { contentDescription = "$text left" },
         contentAlignment = Alignment.Center
     ) {
-        val color = look.digits(isDark)
+        val color = look.digits(isDark, mine)
         val ring = look == ClockLook.Ring
         // Moves on between two seconds instead of jumping.
         val left by animateFloatAsState(progress, tween(if (ring) 900 else 0, easing = LinearEasing), label = "left")
@@ -90,7 +125,7 @@ fun ClockFace(look: ClockLook, isDark: Boolean, text: String, progress: Float, m
         // Widths in digit heights, so every look fits whatever is shown.
         val digits = text.count { it != ':' }
         val colons = text.length - digits
-        val digitWidth = if (look == ClockLook.Flip) 0.74f else 0.64f
+        val digitWidth = if (font == ClockFont.Flip) 0.74f else 0.64f
         val colonWidth = 0.32f
         val digit = min(height, width / (digits * digitWidth + colons * colonWidth))
 
@@ -105,18 +140,12 @@ fun ClockFace(look: ClockLook, isDark: Boolean, text: String, progress: Float, m
             text.forEach { char ->
                 val cell = Modifier.size(digit * (if (char == ':') colonWidth else digitWidth), digit)
                 when {
-                    char == ':' -> Colon(look, color, cell)
-                    look == ClockLook.Led || look == ClockLook.Lcd -> Canvas(cell) { segments(char, color) }
-                    look == ClockLook.Dots -> Canvas(cell) { dots(char, color) }
-                    look == ClockLook.Flip -> FlipCard(char, digit, color, cell)
+                    char == ':' -> Colon(font, if (look == ClockLook.Flip) Color(0xFF6F88A8) else color, cell)
+                    font == ClockFont.Segments -> Canvas(cell) { segments(char, color) }
+                    font == ClockFont.Dots -> Canvas(cell) { dots(char, color) }
+                    font == ClockFont.Flip -> FlipCard(char, digit, color, if (look == ClockLook.Flip) FlipCards.Blue else FlipCards.of(back, color), cell)
                     else -> Digit(
-                        char, digit, color,
-                        if (look == ClockLook.Daybook) DisplayFont else UiFont,
-                        when (look) {
-                            ClockLook.Daybook -> HeadingWeight
-                            ClockLook.Midnight -> FontWeight.Normal
-                            else -> FontWeight.SemiBold
-                        }, cell.roll(char, digit)
+                        char, digit, color, font.family, font.weight, cell.roll(char, digit)
                     )
                 }
             }
@@ -125,13 +154,13 @@ fun ClockFace(look: ClockLook, isDark: Boolean, text: String, progress: Float, m
 }
 
 @Composable
-private fun Colon(look: ClockLook, color: Color, modifier: Modifier) = Canvas(modifier) {
+private fun Colon(font: ClockFont, color: Color, modifier: Modifier) = Canvas(modifier) {
     val dot = size.height * 0.1f
     for (y in listOf(0.34f, 0.66f)) {
         val center = Offset(size.width / 2, size.height * y)
-        if (look == ClockLook.Led || look == ClockLook.Lcd) {
+        if (font == ClockFont.Segments) {
             drawRect(color, center - Offset(dot / 2, dot / 2), Size(dot, dot))
-        } else drawCircle(if (look == ClockLook.Flip) Color(0xFF6F88A8) else color, dot * 0.58f, center)
+        } else drawCircle(color, dot * 0.58f, center)
     }
 }
 
@@ -163,19 +192,28 @@ private fun Digit(char: Char, height: Dp, color: Color, font: FontFamily, weight
     }
 }
 
+/** The two halves of a card and the gap between them. */
+private class FlipCards(val top: Color, val bottom: Color, val gap: Color) {
+    companion object {
+        val Blue = FlipCards(Color(0xFF2E3B60), Color(0xFF263150), Color(0xFF141A2A))
+        /** Cards that stand out a little from the user's background. */
+        fun of(back: Color, digits: Color) = FlipCards(lerp(back, digits, 0.2f), lerp(back, digits, 0.13f), back)
+    }
+}
+
 @Composable
-private fun FlipCard(char: Char, height: Dp, color: Color, modifier: Modifier) {
+private fun FlipCard(char: Char, height: Dp, color: Color, cards: FlipCards, modifier: Modifier) {
     val shown = remember { charArrayOf(char, char) }
     val old = remember(char) { shown[0] = shown[1]; shown[1] = char; shown[0] }
     val flip = rememberChange(char, 420)
     val turn = flip.value
     Box(modifier) {
-        if (turn >= 1f || old == char) return@Box FlipFace(char, height, color, Modifier.fillMaxSize())
+        if (turn >= 1f || old == char) return@Box FlipFace(char, height, color, cards, Modifier.fillMaxSize())
         // Behind: the new top and the old bottom. In front: the old top falls, then the new bottom lands.
-        FlipFace(char, height, color, Modifier.fillMaxSize().half(top = true))
-        FlipFace(old, height, color, Modifier.fillMaxSize().half(top = false))
+        FlipFace(char, height, color, cards, Modifier.fillMaxSize().half(top = true))
+        FlipFace(old, height, color, cards, Modifier.fillMaxSize().half(top = false))
         val falling = turn < 0.5f
-        FlipFace(if (falling) old else char, height, color, Modifier.fillMaxSize().graphicsLayer {
+        FlipFace(if (falling) old else char, height, color, cards, Modifier.fillMaxSize().graphicsLayer {
             rotationX = if (falling) -180f * turn else 180f * (1f - turn)
             cameraDistance = 16f * density
             transformOrigin = TransformOrigin.Center
@@ -190,12 +228,12 @@ private fun Modifier.half(top: Boolean) = drawWithContent {
 }
 
 @Composable
-private fun FlipFace(char: Char, height: Dp, color: Color, modifier: Modifier) {
-    Box(modifier.padding(horizontal = height * 0.025f).clip(RoundedCornerShape(height * 0.1f)).background(Color(0xFF263150))) {
-        Box(Modifier.fillMaxWidth().fillMaxHeight(0.5f).background(Color(0xFF2E3B60)))
+private fun FlipFace(char: Char, height: Dp, color: Color, cards: FlipCards, modifier: Modifier) {
+    Box(modifier.padding(horizontal = height * 0.025f).clip(RoundedCornerShape(height * 0.1f)).background(cards.bottom)) {
+        Box(Modifier.fillMaxWidth().fillMaxHeight(0.5f).background(cards.top))
         Digit(char, height * 0.82f, color, UiFont, FontWeight.SemiBold, Modifier.fillMaxSize())
         // The gap between the two halves of the card
-        Box(Modifier.align(Alignment.Center).fillMaxWidth().height((height * 0.018f).coerceAtLeast(1.dp)).background(Color(0xFF141A2A)))
+        Box(Modifier.align(Alignment.Center).fillMaxWidth().height((height * 0.018f).coerceAtLeast(1.dp)).background(cards.gap))
     }
 }
 

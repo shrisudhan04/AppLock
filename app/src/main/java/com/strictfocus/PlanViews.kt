@@ -74,7 +74,7 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
                         )
                         Text(
                             "${describeDays(item.days)}, until ${clock(item.end)} · " +
-                                    if (until != null) "blocking now" else if (item.on) appCount(item.packages.size) else "off",
+                                    if (until != null) "blocking now" else if (item.on) appCount(item.packages) else "off",
                             color = if (until != null) successColor(isDark) else mutedColor(isDark), fontSize = 12.sp, lineHeight = 1.35.em,
                             fontFamily = UiFont
                         )
@@ -183,7 +183,7 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
             data.groups.forEachIndexed { i, item ->
                 PlanRow(isDark, first = i == 0, onClick = { group = item }) {
                     Box(Modifier.weight(1f)) { RowTitle(isDark, item.name) }
-                    Note(isDark, appCount(item.packages.size))
+                    Note(isDark, appCount(item.packages))
                     Spacer(Modifier.width(8.dp))
                     Icon(Lucide.ChevronRight, contentDescription = null, tint = faintColor(isDark), modifier = Modifier.size(16.dp))
                 }
@@ -204,6 +204,15 @@ internal fun appName(context: android.content.Context, packageName: String): Str
 }.getOrDefault("Removed app")
 
 internal fun appCount(count: Int) = if (count == 1) "1 app" else "$count apps"
+
+/** "2 apps, 1 website" */
+internal fun appCount(names: Collection<String>): String {
+    val sites = names.count(Extras::isSite)
+    val apps = names.size - sites
+    return listOfNotNull(
+        if (apps > 0 || sites == 0) appCount(apps) else null, if (sites == 0) null else if (sites == 1) "1 website" else "$sites websites"
+    ).joinToString(", ")
+}
 
 internal fun clock(minutes: Int): String = formatTime(midnight(FocusClock.now()).let { day ->
     Calendar.getInstance().apply {
@@ -295,7 +304,7 @@ internal fun AppsButton(
     TapSurface({ choosing = true }, Modifier.fillMaxWidth(), color = surfaceColor(isDark), line = strongLineColor(isDark)) {
         Row(Modifier.heightIn(min = 38.dp).padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                RowTitle(isDark, if (chosen.isEmpty()) empty else appCount(chosen.size))
+                RowTitle(isDark, if (chosen.isEmpty()) empty else appCount(chosen))
                 if (chosen.isNotEmpty()) {
                     val names = apps.filter { it.packageName in chosen }.joinToString(", ") { it.label }
                     Text(
@@ -381,7 +390,7 @@ private fun AppPicker(
 internal fun GroupChips(
     isDark: Boolean, groups: List<AppGroup>, available: Set<String>, chosen: Set<String>, onChange: (Set<String>) -> Unit
 ) = Row(
-    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)
+    Modifier.fillMaxWidth().sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)
 ) {
     groups.forEach { group ->
         val members = group.packages intersect available
@@ -577,7 +586,7 @@ private fun LimitDialog(
         }
         if (opens) {
             NumberField(isDark, "Times a day", times.toLong(), 99, Modifier.fillMaxWidth(), min = 1) { times = it.toInt() }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(3, 5, 10, 20).forEach { amount -> FilterButton(isDark, "$amount times", times == amount) { times = amount } }
             }
             Note(
@@ -590,7 +599,7 @@ private fun LimitDialog(
             NumberField(isDark, "Hours a day", minutes / 60L, 23, Modifier.weight(1f)) { minutes = it.toInt() * 60 + minutes % 60 }
             NumberField(isDark, "Minutes a day", minutes % 60L, 59, Modifier.weight(1f)) { minutes = minutes / 60 * 60 + it.toInt() }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(15 to "15 min", 30 to "30 min", 60 to "1 hour", 120 to "2 hours").forEach { (amount, label) ->
                 FilterButton(isDark, label, minutes == amount) { minutes = amount }
             }
@@ -612,7 +621,7 @@ fun WeekReportCard(isDark: Boolean, report: WeekReport, labels: Map<String, Stri
     val tries = report.tries.sum()
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Figure(
-            isDark, "${report.minutes / 60}h ${report.minutes % 60}m", "planned focus",
+            isDark, hoursText(report.minutes), "planned focus",
             change(report.minutes, report.minutesBefore, "min"), Modifier.weight(1f)
         )
         Figure(
@@ -621,6 +630,7 @@ fun WeekReportCard(isDark: Boolean, report: WeekReport, labels: Map<String, Stri
         )
     }
     if (tries > 0) {
+        var chosen by remember(report) { mutableStateOf<Int?>(null) }
         Spacer(Modifier.height(14.dp))
         val most = report.tries.max()
         Row(
@@ -629,16 +639,27 @@ fun WeekReportCard(isDark: Boolean, report: WeekReport, labels: Map<String, Stri
         ) {
             report.tries.forEachIndexed { i, count ->
                 val grow = rememberGrow(i)
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clickable(onClickLabel = "Show the day") { chosen = i },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom
+                ) {
                     if (count > 0) Note(isDark, "$count")
                     Box(
                         Modifier.fillMaxWidth(0.7f).height((40f * count / most * grow.value).coerceAtLeast(3f).dp)
                             .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                            .background(if (count > 0) accentColor(isDark) else raisedColor(isDark))
+                            .background(if (count == 0) raisedColor(isDark) else if (chosen == null || chosen == i) accentColor(isDark) else accentColor(isDark).copy(alpha = 0.35f))
                     )
                     Note(isDark, java.text.SimpleDateFormat("EE", java.util.Locale.getDefault()).format(report.days[i]).take(1))
                 }
             }
+        }
+        chosen?.let { i ->
+            Spacer(Modifier.height(8.dp))
+            val times = report.tries[i]
+            Note(
+                isDark, java.text.SimpleDateFormat("EEEE", java.util.Locale.getDefault()).format(report.days[i]) + ": " +
+                        if (times == 0) "no blocked app opened" else if (times == 1) "1 time" else "$times times", mainTextColor(isDark)
+            )
         }
         Spacer(Modifier.height(10.dp))
         report.apps.take(3).forEach { (pkg, count) ->

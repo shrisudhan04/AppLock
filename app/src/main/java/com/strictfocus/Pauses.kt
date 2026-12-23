@@ -1,5 +1,9 @@
 package com.strictfocus
 
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -68,6 +72,7 @@ class PauseActivity : ComponentActivity() {
         val isDark = getSharedPreferences("strictfocus_preferences", MODE_PRIVATE).getBoolean("dark_theme", true)
         val bars = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { isDark }
         enableEdgeToEdge(bars, bars)
+        paintWindow(isDark)
         setContent {
             BackHandler { leave() }
             StrictFocusTheme(isDark) { key(app, visit) { PauseScreen(isDark, app, Plans.data.value.pauseSeconds, ::open, ::leave) } }
@@ -144,13 +149,22 @@ internal fun PauseScreen(isDark: Boolean, packageName: String, seconds: Int, onO
                 )
             }
             val part by animateFloatAsState(1f - left.toFloat() / seconds.coerceAtLeast(1), tween(900), label = "ring")
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(230.dp).breathing()) {
-                Canvas(Modifier.fillMaxSize().padding(8.dp)) {
+            val breath by rememberInfiniteTransition(label = "breath").animateFloat(
+                0f, 1f, infiniteRepeatable(tween(4_000), RepeatMode.Reverse), label = "breath"
+            )
+            // In for four seconds and out for four.
+            val out by remember { derivedStateOf { left > 0 && (seconds - left) / 4 % 2 == 1 } }
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(300.dp)) {
+                BreathRings(isDark, { breath }, Modifier.fillMaxSize())
+                Canvas(Modifier.size(214.dp)) {
                     val stroke = Stroke(width = 13.dp.toPx(), cap = StrokeCap.Round)
                     drawArc(raisedColor(isDark), -90f, 360f, useCenter = false, style = stroke)
                     if (part > 0f) drawArc(accentColor(isDark), -90f, 360f * part, useCenter = false, style = stroke)
                 }
-                if (left > 0) LockText("$left", mainTextColor(isDark), 48, HeadingWeight, font = DisplayFont)
+                if (left > 0) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    LockText("$left", mainTextColor(isDark), 48, HeadingWeight, font = DisplayFont)
+                    LockText(if (out) "Breathe out" else "Breathe in", mutedColor(isDark), 13)
+                }
                 else LockText("Still want it?", mainTextColor(isDark), 22, HeadingWeight, font = DisplayFont)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

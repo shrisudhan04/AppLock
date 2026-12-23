@@ -101,14 +101,14 @@ class FocusGuardService : Service() {
         val now = FocusClock.now()
         val active = StrictLockManager.activeRules(now)
         val end = active.maxOfOrNull { it.endMillis }
-        val apps = active.map { it.packageName }.distinct().size
+        val apps = appCount(active.map { it.packageName }.distinct())
         val paused = PaymentPause.isPaused(this)
         val protected = paused || isAccessibilityEnabled(this)
         val guarding = UninstallGuard.isGuarding(this)
         val next = StrictLockManager.nextStart(now)
         val limited = Plans.data.value.run { limits.keys + opens.keys }.size
         val title = when {
-            end != null -> if (apps == 1) "1 app blocked" else "$apps apps blocked"
+            end != null -> "$apps blocked"
             next != null && next - now <= EARLY_MS -> "A block starts soon"
             paused && limited == 0 && !guarding -> "Paused for your payment app"
             limited == 0 && guarding -> "Prevent uninstall is on"
