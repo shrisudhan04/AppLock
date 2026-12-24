@@ -194,7 +194,7 @@ object Flashcards {
     val sayItself: StateFlow<Boolean> = says
 
     /** The last answer and how everything was before it. */
-    private class Before(val card: WordCard, val state: String?, val day: String?, val today: Int, val goalDay: String?, val streak: Int)
+    private class Before(val card: WordCard, val state: String?, val day: String?, val today: Int, val goalDay: String?, val streak: Int, val grades: String)
     private var before: Before? = null
     private var waitingToSend: Job? = null
     private val canUndo = MutableStateFlow(false)
@@ -238,11 +238,6 @@ object Flashcards {
         says.value = value
         prefs.edit().putBoolean("say", value).apply()
     }
-
-    /** Whether a card was ever swiped up, the way that came last; until then it says how. */
-    var swipedUp: Boolean
-        get() = prefs.getBoolean("swiped_up", false)
-        set(value) = prefs.edit().putBoolean("swiped_up", value).apply()
 
     fun source(): Source = when {
         words.value.isNotEmpty() -> Source.Ready
@@ -292,12 +287,12 @@ object Flashcards {
         val reached = synchronized(this) {
             val day = dayKey(now)
             val goalDay = prefs.getString("goal_day", null)
-            before = Before(card, answers.getString(card.id, null), prefs.getString("day", null), prefs.getInt("today", 0), goalDay, prefs.getInt("streak", 0))
+            before = Before(card, answers.getString(card.id, null), prefs.getString("day", null), prefs.getInt("today", 0), goalDay, prefs.getInt("streak", 0), gradesOf(now))
             answers.edit().putString(card.id, WordPlan.practise(stateOf(card), grade, now).write()).apply()
             waiting(waiting().put(JSONObject().put("id", card.id).put("grade", grade.sent).put("at", now)))
             val count = today(now) + 1
             val done = count >= aim.value && goalDay != day
-            prefs.edit().putString("day", day).putInt("today", count).apply {
+            prefs.edit().putString("grades", gradesOf(now) + grade.name.first()).putString("day", day).putInt("today", count).apply {
                 if (done) putInt("streak", if (goalDay == dayBefore(now)) prefs.getInt("streak", 0) + 1 else 1).putString("goal_day", day)
             }.apply()
             canUndo.value = true
@@ -321,7 +316,7 @@ object Flashcards {
         waitingToSend?.cancel()
         waiting(waiting().apply { remove(length() - 1) })
         answers.edit().putString(was.card.id, was.state).apply()
-        prefs.edit().putString("day", was.day).putInt("today", was.today).putString("goal_day", was.goalDay).putInt("streak", was.streak).apply()
+        prefs.edit().putString("day", was.day).putInt("today", was.today).putString("grades", was.grades).putString("goal_day", was.goalDay).putInt("streak", was.streak).apply()
         was.card
     }
 
@@ -342,6 +337,12 @@ object Flashcards {
 
     /** Words answered today. */
     fun today(now: Long = System.currentTimeMillis()): Int = if (prefs.getString("day", null) == dayKey(now)) prefs.getInt("today", 0) else 0
+
+    /** One letter for every answer of today; "?" for those from before they were kept. */
+    private fun gradesOf(now: Long): String = today(now).let { count -> prefs.getString("grades", null).orEmpty().takeIf { count > 0 }.orEmpty().takeLast(count).padStart(count, '?') }
+
+    /** Today's answers in their order; null where it isn't known any more which one it was. */
+    fun todayGrades(now: Long = System.currentTimeMillis()): List<Grade?> = gradesOf(now).map { letter -> Grade.entries.find { it.name.first() == letter } }
 
     private fun waiting(): JSONArray = runCatching { JSONArray(prefs.getString("waiting", null) ?: "[]") }.getOrDefault(JSONArray())
     private fun waiting(list: JSONArray) = prefs.edit().putString("waiting", list.toString()).commit()

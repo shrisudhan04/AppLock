@@ -15,6 +15,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,6 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -163,14 +167,20 @@ internal fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> U
                     else -> null
                 }
                 if (hasCards) {
-                    // One line, so that the card gets the room. The switch stays in its place when it is tapped.
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.weight(1f)) { LockText(title, mainTextColor(isDark), if (title.length <= 20) 22 else 17, HeadingWeight, font = DisplayFont, align = TextAlign.Start) }
-                        if (showCards) LockText("${formatCountdownHms(remaining)} left", mutedColor(isDark), 15, LabelWeight)
+                    // Small, so that the card gets the room. The icons stay in their place when they are tapped.
+                    var choosing by remember { mutableStateOf(false) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(Modifier.weight(1f).padding(end = 4.dp)) {
+                            LockText(title, mainTextColor(isDark), 17, HeadingWeight, font = DisplayFont, align = TextAlign.Start)
+                            if (showCards) LockText(if (remaining > 0) "${formatRemaining(remaining)} left" else "", mutedColor(isDark), 13, align = TextAlign.Start)
+                        }
+                        TopIcon(isDark, Lucide.Cards, "Flashcards", wantsCards) { Flashcards.setOn(true) }
+                        TopIcon(isDark, Lucide.Clock, "Timer", !wantsCards) { Flashcards.setOn(false) }
+                        if (showCards) TopIcon(isDark, Lucide.Sliders, "Categories and voice", null) { choosing = true }
+                        else Spacer(Modifier.size(36.dp))
                     }
                     if (note != null) LockText(note, mutedColor(isDark), 13, modifier = Modifier.fillMaxWidth(), align = TextAlign.Start)
-                    Spacer(Modifier.height(12.dp))
-                    Segmented(isDark, listOf(Segment(true, "Flashcards"), Segment(false, "Timer")), wantsCards, fill = true) { Flashcards.setOn(it) }
+                    if (choosing) CardOptions(isDark) { choosing = false }
                 } else {
                     LockText("StrictFocus", accentTextColor(isDark), 22, HeadingWeight, font = DisplayFont)
                     Spacer(Modifier.height(10.dp))
@@ -221,11 +231,24 @@ internal fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> U
                     }
                 }
                 OneButton(
-                    isDark, if (packageName == null) "Done" else if (Extras.isExtra(packageName)) "Go back" else "Go to home screen", ButtonKind.Primary, Modifier.fillMaxWidth(),
+                    isDark, if (packageName == null) "Done" else if (Extras.isExtra(packageName)) "Go back" else "Go to home screen", if (showCards) ButtonKind.Secondary else ButtonKind.Primary, Modifier.fillMaxWidth(),
                     onClick = onLeave
                 )
             }
         }
+    }
+}
+
+/** Says with its color whether it is [chosen]; null for one that only opens something. */
+@Composable
+private fun TopIcon(isDark: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, chosen: Boolean?, onTap: () -> Unit) = TapSurface(
+    onTap, Modifier.size(36.dp).semantics {
+        contentDescription = label
+        if (chosen != null) selected = chosen
+    }, shape = RoundedCornerShape(8.dp), color = if (chosen == true) toneSoft(isDark, Tone.Blue) else Color.Transparent
+) {
+    Box(contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = if (chosen == true) toneColor(isDark, Tone.Blue) else mutedColor(isDark), modifier = Modifier.size(18.dp))
     }
 }
 

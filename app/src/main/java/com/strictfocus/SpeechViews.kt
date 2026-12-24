@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
@@ -16,23 +17,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 internal const val WORD = "word"
 
-/** Says the German on a card, and beside it the choice of the voice. */
+/** Says the German on a card. */
 @Composable
-internal fun PronounceRow(isDark: Boolean, text: String, tone: Tone) {
+internal fun SpeakButton(isDark: Boolean, text: String, tone: Tone) {
     val speaking by Speech.speaking.collectAsState()
-    var choosing by remember { mutableStateOf(false) }
     val now = speaking == WORD
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        OneButton(
-            isDark, "Pronounce", if (now) ButtonKind.Primary else ButtonKind.Secondary, Modifier.speaking(now), icon = Lucide.Volume, small = true, tone = tone
-        ) { Speech.say(text, WORD) }
-        OneIconButton(isDark, Lucide.AudioLines, "Choose voice", tint = toneColor(isDark, tone)) { choosing = true }
+    TapSurface(
+        { Speech.say(text, WORD) }, Modifier.speaking(now).size(44.dp).semantics { contentDescription = "Pronounce" }, shape = CircleShape,
+        color = if (now) toneColor(isDark, tone) else toneSoft(isDark, tone)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(Lucide.Volume, contentDescription = null, tint = if (now) onAccentColor(isDark) else toneColor(isDark, tone), modifier = Modifier.size(20.dp))
+        }
     }
-    if (choosing) VoiceDialog(isDark, text) { choosing = false }
 }
 
 /** Beats softly while the word is being said. */

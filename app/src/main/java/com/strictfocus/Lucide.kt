@@ -15,6 +15,14 @@ object Lucide {
         "M16 9a5 5 0 0 1 0 6",
         "M19.364 18.364a9 9 0 0 0 0-12.728"
     ) }
+    val Cards by lazy { icon("GalleryVerticalEnd",
+        "M7 2h10",
+        "M5 6h14",
+        "M5 10h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"
+    ) }
+    val ArrowLeft by lazy { icon("ArrowLeft", "m12 19-7-7 7-7", "M19 12H5") }
+    val ArrowUp by lazy { icon("ArrowUp", "m5 12 7-7 7 7", "M12 19V5") }
+    val ArrowRight by lazy { icon("ArrowRight", "M5 12h14", "m12 5 7 7-7 7") }
     val AudioLines by lazy { icon("AudioLines",
         "M2 10v3",
         "M6 6v11",
