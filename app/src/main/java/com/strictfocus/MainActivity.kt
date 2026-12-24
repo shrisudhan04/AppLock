@@ -17,6 +17,7 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -38,7 +39,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -173,7 +173,10 @@ private fun Dashboard(
     var editing by remember { mutableStateOf<Session?>(null) }
     var starting by remember { mutableStateOf<Session?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
-    var durationMinutes by rememberSaveable { mutableIntStateOf(120) }
+    var durationMinutes by rememberSaveable { mutableIntStateOf(favoritePrefs.getInt("last_minutes", 120)) }
+    LaunchedEffect(durationMinutes) { favoritePrefs.edit().putInt("last_minutes", durationMinutes).apply() }
+    var choosing by rememberSaveable { mutableStateOf(false) } // the list of apps, in the place of the timer
+    var exact by rememberSaveable { mutableStateOf(false) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0 = focus, 1 = blocked apps, 2 = timer, 3 = plans, 4 = settings
     LaunchedEffect(activity.openTimer) {
         if (activity.openTimer) {
@@ -330,35 +333,37 @@ private fun Dashboard(
         }
     }
 
+    if (exact) LengthDialog(isDark, durationMinutes, { durationMinutes = it }) { exact = false }
     val sheets = remember { SheetHost() }
     CompositionLocalProvider(LocalSheetHost provides sheets) { Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = backgroundColor(isDark),
         bottomBar = {
             Column {
-                if (selectedTab == 0) StartBar(
-                    isDark = isDark,
-                    names = toBlock,
-                    adding = activeRules.isNotEmpty(),
-                    durationMinutes = durationMinutes,
-                    onDuration = { durationMinutes = it },
-                    onStart = { block(toBlock, durationMinutes * 60_000L) }
-                )
+                if (selectedTab == 0) {
+                    if (choosing) ChooseBar(isDark, toBlock) { choosing = false }
+                    else StartBar(isDark, toBlock, adding = activeRules.isNotEmpty()) { block(toBlock, durationMinutes * 60_000L) }
+                }
                 BottomMenu(
                     isDark, selectedTab, needsSetup = !access.accessibility || access.missing > 0,
                     onAdd = { adding = true }
-                ) { selectedTab = it }
+                ) {
+                    selectedTab = it
+                    choosing = false // a tap on Focus leads back to the timer as well
+                }
             }
         }
     ) { padding ->
         val list = rememberLazyListState()
-        var listTab by rememberSaveable { mutableIntStateOf(selectedTab) }
-        LaunchedEffect(selectedTab) {
+        val page = if (choosing && selectedTab == 0) -1 else selectedTab
+        var listPage by rememberSaveable { mutableIntStateOf(page) }
+        LaunchedEffect(page) {
             // Another page starts at its top.
-            if (listTab != selectedTab) list.scrollToItem(0)
-            listTab = selectedTab
+            if (listPage != page) list.scrollToItem(0)
+            listPage = page
         }
-        val shownAt = remember(selectedTab) { android.os.SystemClock.uptimeMillis() }
+        BackHandler(page == -1) { choosing = false }
+        val shownAt = remember(page) { android.os.SystemClock.uptimeMillis() }
         CompositionLocalProvider(LocalPageShownAt provides shownAt) { LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
@@ -366,7 +371,8 @@ private fun Dashboard(
         ) {
             part("header", "header") {
                 when (selectedTab) {
-                    0 -> DayHeader(isDark, activeRules, nowMillis, stats.todayMinutes, goalMinutes) { selectedTab = 1 }
+                    0 -> if (choosing) PageHeader(isDark, "Apps to block", "Tap to choose. Hold an app to schedule a block.")
+                    else DayHeader(isDark, activeRules, nowMillis, stats.todayMinutes, goalMinutes) { selectedTab = 1 }
                     1 -> PageHeader(
                         isDark, "Blocked",
                         if (blocks.isNotEmpty()) "Blocks end by themselves and can't be removed early." else "What is blocked now or later, and how your week went."
@@ -378,7 +384,7 @@ private fun Dashboard(
             }
 
             // What is missing for a block that lasts
-            if (selectedTab != 4) {
+            if (selectedTab != 4 && page != -1) {
                 if (!access.accessibility) part("accessibility", "warning") {
                     WarningCard(isDark, "Accessibility service is off, so blocks won't work. Tap to turn it on.") {
                         if (turnOnAccessibility(context)) access = PhoneAccess.read(context)
@@ -400,10 +406,16 @@ private fun Dashboard(
                     SettingsTab(isDark, access, update, installed, onTheme, onRestored = { activity.recreate() }) { access = PhoneAccess.read(context) }
                 }
 
-                0 -> {
+                0 -> if (!choosing) {
                     part("sessions", "sessions") {
                         Box(Modifier.slideIn(0)) { SessionRow(isDark, sessions, onStart = { starting = it }, onEdit = { editing = it }) }
                     }
+                    part("ring", "ring") {
+                        val until by remember(durationMinutes) { derivedStateOf { formatTime(nowMillis.longValue + durationMinutes * 60_000L) } }
+                        TimeRing(isDark, durationMinutes, until, Modifier.fillMaxWidth().slideIn(1), onExact = { exact = true }) { durationMinutes = it }
+                    }
+                    part("chosen", "chosen") { Box(Modifier.slideIn(2)) { ChosenApps(isDark, toBlock, labels) { choosing = true } } }
+                } else {
 
                     // What the list shows; "Select all" then takes the whole group.
                     part("filters", "filters") {
@@ -436,7 +448,7 @@ private fun Dashboard(
                                     "Choose apps", color = mutedColor(isDark), fontSize = 13.sp, fontWeight = PanelWeight, fontFamily = UiFont
                                 )
                                 Text(
-                                    if (toBlock.isEmpty()) "Hold an app to schedule a block" else "${toBlock.size} selected",
+                                    if (toBlock.isEmpty()) "None selected" else "${toBlock.size} selected",
                                     color = faintColor(isDark), fontSize = 12.sp, fontFamily = UiFont
                                 )
                             }
@@ -688,7 +700,7 @@ private fun DayHeader(
             Icon(Lucide.ChevronRight, contentDescription = null, tint = faintColor(isDark), modifier = Modifier.size(16.dp))
         } else Text(
             if (todayMinutes > 0) "Nothing is blocked. ${formatDuration(todayMinutes * 60_000L)} planned today."
-            else "Nothing is blocked. Choose apps and slide to start.",
+            else "Nothing is blocked. Set the time, add apps and slide.",
             color = mutedColor(isDark), fontSize = 15.sp, fontFamily = UiFont
         )
     }
@@ -706,62 +718,6 @@ private fun WarningCard(isDark: Boolean, text: String, onClick: () -> Unit) =
             Icon(Lucide.ChevronRight, contentDescription = null, tint = warningColor(isDark), modifier = Modifier.size(16.dp))
         }
     }
-
-/** Always at the bottom of the first page: how long, and the start. */
-@Composable
-internal fun StartBar(
-    isDark: Boolean, names: List<String>, adding: Boolean, durationMinutes: Int, onDuration: (Int) -> Unit, onStart: () -> Unit
-) {
-    val count = names.size
-    var exact by rememberSaveable { mutableStateOf(false) }
-    Surface(color = surfaceColor(isDark)) {
-        Column(Modifier.animateContentSize(tween(220, easing = DaybookEase))) {
-            HorizontalDivider(color = lineColor(isDark))
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (exact) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    NumberField(isDark, "Hours", durationMinutes / 60L, 23, Modifier.weight(1f)) {
-                        onDuration(maxOf(1, it.toInt() * 60 + durationMinutes % 60))
-                    }
-                    NumberField(isDark, "Minutes", durationMinutes % 60L, 59, Modifier.weight(1f)) {
-                        onDuration(maxOf(1, durationMinutes / 60 * 60 + it.toInt()))
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val presets = listOf(25 to "25 min", 50 to "50 min", 90 to "90 min", 120 to "2 hours", 180 to "3 hours", 240 to "4 hours")
-                    FilterButton(
-                        isDark, if (exact || presets.none { it.first == durationMinutes }) formatDuration(durationMinutes * 60_000L) else "Set",
-                        exact || presets.none { it.first == durationMinutes }, Lucide.Sliders, Tone.Orange
-                    ) { exact = !exact }
-                    // All of them side by side, none cut off. Only very large text makes them scroll.
-                    BoxWithConstraints(Modifier.weight(1f)) {
-                        val fits = maxWidth >= 32.dp * presets.size * androidx.compose.ui.platform.LocalDensity.current.fontScale + 6.dp * (presets.size - 1)
-                        Row(
-                            if (fits) Modifier.fillMaxWidth() else Modifier.sideScroll(rememberScrollState(if (durationMinutes > 90) 10_000 else 0)),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            presets.forEach { (preset, label) ->
-                                FilterButton(
-                                    isDark, if (preset > 90) "${preset / 60}h" else "${preset}m", !exact && durationMinutes == preset, tone = Tone.Teal,
-                                    modifier = (if (fits) Modifier.weight(1f) else Modifier).semantics { contentDescription = label }, side = if (fits) 0.dp else 12.dp
-                                ) {
-                                    exact = false
-                                    onDuration(preset)
-                                }
-                            }
-                        }
-                    }
-                }
-                SlideToStart(
-                    isDark, when {
-                        count == 0 -> "Select apps to block"
-                        adding -> "Slide to also block ${appCount(names)}"
-                        else -> "Slide to block ${appCount(names)}"
-                    }, enabled = count > 0, onStart = onStart
-                )
-            }
-        }
-    }
-}
 
 @Composable
 internal fun IconTile(isDark: Boolean, label: String, packageName: String) {

@@ -151,30 +151,31 @@ internal fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> U
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                LockText("StrictFocus", accentTextColor(isDark), 22, HeadingWeight, font = DisplayFont)
-                Spacer(Modifier.height(10.dp))
-                LockText(
-                    if (appLabel != null) "$appLabel is blocked" else "Stay in your zone.",
-                    mainTextColor(isDark), 30, HeadingWeight, font = DisplayFont
-                )
+                val title = if (appLabel != null) "$appLabel is blocked" else "Stay in your zone."
                 val reason = remember { Reason.get(context) }
-                LockText(
-                    if (showCards && reason.isNotBlank() && source != Plans.LIMIT && source != Plans.OPENS) reason else when (source) {
-                        Plans.LIMIT -> "You've used today's time for this app."
-                        Plans.OPENS -> "You've opened it often enough today."
-                        FocusTimer.SOURCE -> "It opens again when your timer ends."
-                        // No break comes after the last round, nor after stopping them.
-                        FocusRounds.SOURCE -> if ((FocusRounds.phase()?.round ?: Int.MAX_VALUE) < FocusRounds.settings.value.count) "It opens again in the break."
-                        else "It opens again when this round ends."
-                        else -> "The distractions can wait."
-                    }, mutedColor(isDark), 13)
+                val note = if (showCards && reason.isNotBlank() && source != Plans.LIMIT && source != Plans.OPENS) reason else when (source) {
+                    Plans.LIMIT -> "You've used today's time for this app."
+                    Plans.OPENS -> "You've opened it often enough today."
+                    FocusTimer.SOURCE -> "It opens again when your timer ends."
+                    // No break comes after the last round, nor after stopping them.
+                    FocusRounds.SOURCE -> if ((FocusRounds.phase()?.round ?: Int.MAX_VALUE) < FocusRounds.settings.value.count) "It opens again in the break."
+                    else "It opens again when this round ends."
+                    else -> null
+                }
                 if (hasCards) {
+                    // One line, so that the card gets the room. The switch stays in its place when it is tapped.
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.weight(1f)) { LockText(title, mainTextColor(isDark), if (title.length <= 20) 22 else 17, HeadingWeight, font = DisplayFont, align = TextAlign.Start) }
+                        if (showCards) LockText("${formatCountdownHms(remaining)} left", mutedColor(isDark), 15, LabelWeight)
+                    }
+                    if (note != null) LockText(note, mutedColor(isDark), 13, modifier = Modifier.fillMaxWidth(), align = TextAlign.Start)
                     Spacer(Modifier.height(12.dp))
                     Segmented(isDark, listOf(Segment(true, "Flashcards"), Segment(false, "Timer")), wantsCards, fill = true) { Flashcards.setOn(it) }
-                }
-                if (showCards) {
+                } else {
+                    LockText("StrictFocus", accentTextColor(isDark), 22, HeadingWeight, font = DisplayFont)
                     Spacer(Modifier.height(10.dp))
-                    LockText("${formatCountdownHms(remaining)} left", mainTextColor(isDark), 15, LabelWeight)
+                    LockText(title, mainTextColor(isDark), 30, HeadingWeight, font = DisplayFont)
+                    LockText(note ?: "The distractions can wait.", mutedColor(isDark), 13)
                 }
             }
 
@@ -256,10 +257,10 @@ internal fun WellDone(isDark: Boolean, onDone: () -> Unit) {
 @Composable
 internal fun LockText(
     text: String, color: Color, size: Int, weight: FontWeight = FontWeight.Normal,
-    font: FontFamily = UiFont
+    font: FontFamily = UiFont, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Center
 ) = Text(
-    text, color = color, style = LocalTextStyle.current.copy(fontFeatureSettings = "lnum, tnum"), fontSize = size.sp, lineHeight = 1.35.em,
+    text, modifier, color = color, style = LocalTextStyle.current.copy(fontFeatureSettings = "lnum, tnum"), fontSize = size.sp, lineHeight = 1.35.em,
     letterSpacing = if (size >= 22) (-0.01).em else 0.em, fontWeight = weight,
-    fontFamily = font, textAlign = TextAlign.Center,
+    fontFamily = font, textAlign = align,
     maxLines = 2, overflow = TextOverflow.Ellipsis
 )

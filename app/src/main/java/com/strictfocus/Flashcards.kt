@@ -239,10 +239,10 @@ object Flashcards {
         prefs.edit().putBoolean("say", value).apply()
     }
 
-    /** Whether a card was ever swiped; until then it says how. */
-    var swiped: Boolean
-        get() = prefs.getBoolean("swiped", false)
-        set(value) = prefs.edit().putBoolean("swiped", value).apply()
+    /** Whether a card was ever swiped up, the way that came last; until then it says how. */
+    var swipedUp: Boolean
+        get() = prefs.getBoolean("swiped_up", false)
+        set(value) = prefs.edit().putBoolean("swiped_up", value).apply()
 
     fun source(): Source = when {
         words.value.isNotEmpty() -> Source.Ready

@@ -33,16 +33,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -200,7 +207,7 @@ private fun GoalReached(isDark: Boolean, roomy: Boolean, done: Int, onOn: () -> 
     }
 }
 
-/** Where a swiped card goes: left is hard, right is easy. */
+/** How far a card is swiped before it counts: left is hard, up is medium, right is easy. */
 private val SWIPE = 96.dp
 
 @Composable
@@ -227,13 +234,14 @@ private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, mod
     var given by remember { mutableStateOf<Grade?>(null) }
     val x = remember { Animatable(0f) }
     val y = remember { Animatable(0f) }
-    var pulled by remember { mutableFloatStateOf(0f) }
+    var pull by remember { mutableStateOf(Offset.Zero) } // while the finger is on the card
+    var felt by remember { mutableStateOf(false) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     // It counts at once; the card only leaves in its own time. Two quick taps are one answer.
     val give = { grade: Grade ->
         if (given == null) {
             given = grade
-            touch.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            if (!felt) touch.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onAnswer(grade)
             scope.launch {
                 val away = tween<Float>(240, easing = DaybookEase)
@@ -248,14 +256,69 @@ private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, mod
     }
     val far = with(density) { SWIPE.toPx() }
     val flick = with(density) { 900.dp.toPx() } // a second
+    // What the card is on its way to, and how sure that is.
+    val way = { val at = Offset(x.value, y.value) + pull; if (-at.y > abs(at.x)) Grade.Medium else if (at.x > 0f) Grade.Easy else if (at.x < 0f) Grade.Hard else null }
+    val sure = { val at = Offset(x.value, y.value) + pull; (maxOf(abs(at.x), -at.y) / far).coerceIn(0f, 1f) }
+    // The finger feels the moment it counts.
+    LaunchedEffect(Unit) {
+        snapshotFlow { pull != Offset.Zero && sure() >= 1f }.collect { counts ->
+            if (counts) touch.performHapticFeedback(HapticFeedbackType.LongPress)
+            if (given == null) felt = counts
+        }
+    }
+    val letGo: suspend (Orientation, Float) -> Unit = { along, speed ->
+        val to = Offset(x.value, y.value) + pull
+        x.snapTo(to.x)
+        y.snapTo(to.y)
+        pull = Offset.Zero
+        val at = if (along == Orientation.Vertical) to.y else to.x
+        val grade = if (along == Orientation.Vertical) Grade.Medium else if (at > 0) Grade.Easy else Grade.Hard
+        if (at != 0f && (abs(at) >= far || (abs(at) >= far / 3 && abs(speed) >= flick && speed > 0 == at > 0))) {
+            if (grade == Grade.Medium) Flashcards.swipedUp = true
+            give(grade)
+        } else {
+            scope.launch { x.animateTo(0f, tween(260, easing = DaybookEase)) }
+            y.animateTo(0f, tween(260, easing = DaybookEase))
+        }
+    }
+    // Down goes nowhere.
+    val lift = { by: Float -> pull = pull.copy(y = (pull.y + by).coerceAtMost(-y.value.coerceAtMost(0f))) }
+    // A long text scrolls first. Once it is at its end, the next swipe up takes the card along.
+    val lifts = remember {
+        object : NestedScrollConnection {
+            private var scrolled = false
+
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || pull.y >= 0f || available.y <= 0f) return Offset.Zero
+                val down = minOf(available.y, -pull.y)
+                lift(down)
+                return Offset(0f, down)
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || !turned || given != null) return Offset.Zero
+                if (consumed.y != 0f) scrolled = true
+                if (scrolled || available.y >= 0f) return Offset.Zero
+                lift(available.y)
+                return Offset(0f, available.y)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                scrolled = false
+                if (pull.y >= 0f) return Velocity.Zero
+                scope.launch { letGo(Orientation.Vertical, available.y) }
+                return available
+            }
+        }
+    }
     Box(
-        Modifier.fillMaxWidth().weight(1f, fill = false).height(330.dp).cardsBelow(isDark).padding(bottom = 10.dp).onSizeChanged { size = it }
+        Modifier.fillMaxWidth().weight(1f, fill = false).height(480.dp).cardsBelow(isDark).padding(bottom = 10.dp).onSizeChanged { size = it }
     ) {
         Box(
             Modifier.fillMaxSize().graphicsLayer {
-                val at = x.value + pulled
+                val at = x.value + pull.x
                 translationX = at
-                translationY = y.value + (1f - come.value) * 10.dp.toPx()
+                translationY = y.value + pull.y + (1f - come.value) * 10.dp.toPx()
                 rotationZ = at / size.width.coerceAtLeast(1) * 9f
                 val grown = 0.94f + 0.06f * come.value
                 scaleX = grown
@@ -263,30 +326,23 @@ private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, mod
                 alpha = come.value * (1f - abs(y.value) / (size.height * 1.3f).coerceAtLeast(1f)).coerceIn(0f, 1f)
             }
             // The phone's own "back" swipe starts near the same edge.
-            .then(if (turned) Modifier.systemGestureExclusion() else Modifier).draggable(
-                rememberDraggableState { pulled += it }, Orientation.Horizontal, enabled = turned && given == null,
-                onDragStopped = { speed ->
-                    val at = x.value + pulled
-                    x.snapTo(at)
-                    pulled = 0f
-                    val goes = abs(at) >= far || (abs(at) >= far / 3 && abs(speed) >= flick && speed > 0 == at > 0)
-                    if (goes) {
-                        Flashcards.swiped = true
-                        give(if (at > 0) Grade.Easy else Grade.Hard)
-                    } else x.animateTo(0f, tween(260, easing = DaybookEase))
-                }
-            )
+            .then(if (turned) Modifier.systemGestureExclusion() else Modifier)
+            .draggable(
+                rememberDraggableState { pull = pull.copy(x = pull.x + it) }, Orientation.Horizontal, enabled = turned && given == null,
+                onDragStopped = { letGo(Orientation.Horizontal, it) }
+            ).draggable(
+                rememberDraggableState { lift(it) }, Orientation.Vertical, enabled = turned && given == null,
+                onDragStopped = { letGo(Orientation.Vertical, it) }
+            ).nestedScroll(lifts)
         ) {
-            WordFace(isDark, card, faces, tone, turn.value, german, problem) { if (given == null) turned = !turned }
-            val at = x.value + pulled
-            if (at != 0f) {
-                val grade = if (at > 0) Grade.Easy else Grade.Hard
-                val color = gradeTone(grade)
+            WordFace(isDark, card, faces, tone, turn.value, german, problem, { way()?.let { toneColor(isDark, gradeTone(it)) to sure() } }) { if (given == null) turned = !turned }
+            val grade by remember { derivedStateOf { way() } }
+            grade?.let {
                 Box(
-                    Modifier.align(if (at > 0) Alignment.TopStart else Alignment.TopEnd).padding(14.dp)
-                        .graphicsLayer { alpha = (abs(at) / far).coerceIn(0f, 1f); rotationZ = if (at > 0) -8f else 8f }
-                        .clip(RoundedCornerShape(6.dp)).background(toneColor(isDark, color)).padding(horizontal = 12.dp, vertical = 5.dp)
-                ) { CardText(grade.label, onAccentColor(isDark), 15, LabelWeight) }
+                    Modifier.align(if (it == Grade.Easy) Alignment.TopStart else if (it == Grade.Hard) Alignment.TopEnd else Alignment.TopCenter).padding(14.dp)
+                        .graphicsLayer { alpha = sure(); rotationZ = if (it == Grade.Easy) -8f else if (it == Grade.Hard) 8f else 0f }
+                        .clip(RoundedCornerShape(6.dp)).background(toneColor(isDark, gradeTone(it))).padding(horizontal = 12.dp, vertical = 5.dp)
+                ) { CardText(it.label, onAccentColor(isDark), 15, LabelWeight) }
             }
         }
     }
@@ -334,9 +390,22 @@ private fun gradeTone(grade: Grade) = when (grade) {
     Grade.Easy -> Tone.Green
 }
 
-/** The card itself, turned by [angle] degrees. */
+private val ARTICLE = Regex("\\b(der|die|das)\\b")
+private val FIRST_ARTICLES = Regex("^(der|die|das)(\\s*[/,]\\s*(der|die|das))*\\b")
+
+/** Der is blue, die red and das green, as in Deutschly: in front of a German noun, and wherever a pattern names them. */
+internal fun inArticleColors(isDark: Boolean, category: String, text: String, isGerman: Boolean): AnnotatedString = buildAnnotatedString {
+    append(text)
+    val part = if (category == "Patterns") text else if (category == "Nouns" && isGerman) FIRST_ARTICLES.find(text)?.value.orEmpty() else ""
+    ARTICLE.findAll(part).forEach {
+        val tone = when (it.value) { "der" -> Tone.Blue; "die" -> Tone.Red; else -> Tone.Green }
+        addStyle(SpanStyle(color = toneColor(isDark, tone)), it.range.first, it.range.last + 1)
+    }
+}
+
+/** The card itself, turned by [angle] degrees. [wash] is the color it takes on while it is swiped, and how much of it. */
 @Composable
-private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, angle: Float, german: String?, problem: String?, onTurn: () -> Unit) {
+private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, angle: Float, german: String?, problem: String?, wash: () -> Pair<Color, Float>?, onTurn: () -> Unit) {
     val back = angle > 90f
     Surface(
         Modifier.fillMaxSize().graphicsLayer {
@@ -347,10 +416,16 @@ private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, 
             scaleY = small
         }.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Turn the card", onClick = onTurn),
         shape = RoundedCornerShape(16.dp), color = surfaceColor(isDark), border = androidx.compose.foundation.BorderStroke(1.dp, toneLine(isDark, tone))
-    ) { BoxWithConstraints {
+    ) { BoxWithConstraints(Modifier.drawBehind {
+        wash()?.let { (color, much) ->
+            drawRect(color, alpha = 0.2f * much)
+            drawRoundRect(color, cornerRadius = CornerRadius(16.dp.toPx()), style = Stroke(5.dp.toPx()), alpha = much)
+        }
+    }) {
         // On a small phone the word matters more than what stands around it.
         val short = maxHeight < 230.dp
         val roomy = maxHeight >= 290.dp
+        val drawing = if (maxHeight >= 400.dp) 124.dp else 84.dp
         Column(
             Modifier.fillMaxSize().graphicsLayer { rotationY = if (back) 180f else 0f }.padding(if (short) 12.dp else 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -358,20 +433,21 @@ private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, 
             if (!short) Box(Modifier.clip(CircleShape).background(toneSoft(isDark, tone)).padding(horizontal = 10.dp, vertical = 3.dp)) {
                 CardText(card.category, toneColor(isDark, tone), 12, LabelWeight)
             }
+            val scroll = rememberScrollState()
             Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll, enabled = scroll.maxValue > 0),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
             ) {
                 if (roomy && !back) {
-                    WordScene(isDark, card, Modifier.fillMaxWidth().height(84.dp))
-                    Spacer(Modifier.height(14.dp))
+                    WordScene(isDark, card, Modifier.fillMaxWidth().height(drawing))
+                    Spacer(Modifier.height(18.dp))
                 }
                 val text = if (back) faces.back else faces.front
-                CardText(text, mainTextColor(isDark), if (text.length <= (if (short) 12 else 22)) 30 else if (text.length <= 60) 22 else 17, HeadingWeight, DisplayFont)
+                CardText(inArticleColors(isDark, card.category, text, back != faces.germanFirst), mainTextColor(isDark), if (text.length <= (if (short) 12 else 22)) 30 else if (text.length <= 60) 22 else 17, HeadingWeight, DisplayFont)
                 if (back) {
                     if (card.category != "Patterns" && card.category != "Prepositions") {
                         Spacer(Modifier.height(8.dp))
-                        CardText(faces.front, mutedColor(isDark), 15)
+                        CardText(inArticleColors(isDark, card.category, faces.front, faces.germanFirst), mutedColor(isDark), 15)
                     }
                     if (card.detail.isNotBlank()) {
                         Spacer(Modifier.height(12.dp))
@@ -388,7 +464,7 @@ private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, 
                 PronounceRow(isDark, german, tone)
                 if (!short) Spacer(Modifier.height(8.dp))
             }
-            val hint = remember { if (Flashcards.swiped) "How well did you know it?" else "Swipe left for hard, right for easy" }
+            val hint = remember { if (Flashcards.swipedUp) "How well did you know it?" else "Swipe left for hard, up for medium, right for easy" }
             if (!short || problem != null) CardText(
                 problem ?: if (back) hint else "Tap to see the answer", if (problem != null) warningColor(isDark) else faintColor(isDark), 12
             )
@@ -396,9 +472,13 @@ private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, 
     } }
 }
 
+@Composable
+private fun CardText(text: String, color: Color, size: Int, weight: FontWeight = FontWeight.Normal, font: FontFamily = UiFont) =
+    CardText(AnnotatedString(text), color, size, weight, font)
+
 /** Like LockText, but never cut off. */
 @Composable
-private fun CardText(text: String, color: Color, size: Int, weight: FontWeight = FontWeight.Normal, font: FontFamily = UiFont) = Text(
+private fun CardText(text: AnnotatedString, color: Color, size: Int, weight: FontWeight = FontWeight.Normal, font: FontFamily = UiFont) = Text(
     text, color = color, fontSize = size.sp, lineHeight = 1.35.em, letterSpacing = if (size >= 22) (-0.01).em else 0.em, fontWeight = weight,
     fontFamily = font, textAlign = TextAlign.Center
 )

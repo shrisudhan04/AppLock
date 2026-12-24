@@ -72,15 +72,20 @@ Google Pay and super.money don't accept a running accessibility service. With us
 - Timer › Clock theme › Your own: any background and number color and one of nine fonts, kept in the backup. Typewriter, Narrow and Handwritten are the phone's own fonts, so they can look different on another phone. Code: `OwnClock.kt`, `ClockFace.kt`.
 - The drawings are drawn in code in the theme's colors, no picture files. Code: `Illustrations.kt`, `Badges.kt`.
 
+## Round timer
+- The Focus page sets the time with a ring: once around is an hour, every further turn adds one, in steps of 5 minutes. A tap on the number opens the usual lengths and the exact time. The last length is remembered.
+- The chosen apps are small icons below it. They, or the plus, open the list with search, favorites, groups and scheduling. Code: `TimeRing.kt`.
+
 ## German flashcards
 - Opening a blocked app shows a German word from Deutschly instead of the timer. Turn the card, then say how well you knew it: Hard brings the word back after 30 minutes, Medium after a day, Easy after 4 days, and each time you know it, it rests longer. The time left stays above the card.
 - Flashcards / Timer on the block screen switches between the two and is remembered. Categories, there or under Settings › Flashcards, picks the kinds of words. Both are in the backup.
 - Needs Deutschly on the same phone, in a version with `FocusCardsProvider`, opened once, and signed with the same key as StrictFocus: only then does it hand over its words. Answers count as reviews in Deutschly. A copy of the words stays in StrictFocus, so cards also work while Deutschly can't start. Without words the timer shows. Code: `Flashcards.kt`, `FlashcardViews.kt`.
 - Pronounce says the German word with the phone's own speech (Google's, for example). The button beside it, or Settings › Flashcards › Voice, chooses the voice; which ones there are depends on the phone, and some need internet. Code: `Speech.kt`, `SpeechViews.kt`.
-- Swipe a turned card left for Hard or right for Easy. Undo stays for 6 seconds; only then does the answer go to Deutschly.
+- Swipe a turned card left for Hard, up for Medium or right for Easy; it takes on the color, and the phone vibrates once the swipe counts. A long text scrolls first. Undo stays for 6 seconds; only then does the answer go to Deutschly.
 - Settings › Flashcards: words a day (days in a row count when the goal is reached), English, German or mixed first, and Pronounce by itself. All of it is in the backup.
 - When every word rests, Practise more goes on with the hard ones and those due soonest. Knowing a word early doesn't move its day.
 - Each kind of word has its own moving drawing. Code: `WordScenes.kt`.
+- der is blue, die red and das green, the same as in Deutschly.
 
 ## Important limitations
 - Accessibility-based app blocking is best-effort; event delivery, activity launches, and latency are not guaranteed.
