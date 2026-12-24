@@ -6,7 +6,9 @@ import android.os.Bundle
 import android.util.AtomicFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -48,10 +50,29 @@ data class WordState(val at: Long = 0, val until: Long = 0, val days: Int = 0, v
 /** [name] is Deutschly's word for it. */
 enum class Grade(val label: String, val sent: String) { Hard("Hard", "hard"), Medium("Medium", "good"), Easy("Easy", "easy") }
 
+/** Which side of a card comes first. */
+enum class FirstSide(val label: String) { English("English"), German("German"), Mixed("Mixed") }
+
+/** What is asked and what is answered. */
+data class Faces(val front: String, val back: String, val germanFirst: Boolean)
+
+private val bothWays = setOf("Nouns", "Verbs", "Adverbs", "Adjectives")
+
+/** The sides of [card] the way round it is asked now. Mixed changes it from one answer to the next, but never while it is in sight. */
+internal fun facesOf(card: WordCard, side: FirstSide, state: WordState): Faces {
+    val german = card.category in bothWays && when (side) {
+        FirstSide.English -> false
+        FirstSide.German -> true
+        FirstSide.Mixed -> (card.id.hashCode().toLong() xor state.at) and 1L == 1L
+    }
+    return if (german) Faces(card.back, card.front, true) else Faces(card.front, card.back, false)
+}
+
 /** When which word is shown. The same steps as Deutschly's review dates (src/review/srs.js). */
 object WordPlan {
     const val HARD_MINUTES = 30
     private const val KEEP_AWAY = 5
+    private const val DAY = 86_400_000L
 
     private fun days(state: WordState, grade: Grade): Int {
         if (state.streak == 0) return if (grade == Grade.Easy) 4 else 1
@@ -71,10 +92,17 @@ object WordPlan {
         return WordState(now, until, days, if (grade == Grade.Easy) state.ease + 0.15 else state.ease, state.streak + 1)
     }
 
+    /** Not before tomorrow, so an answer now is extra practice. */
+    private fun isEarly(state: WordState, now: Long) = !state.hard && state.until >= nextMidnight(now)
+
+    /** As [answer], but knowing a word before its day doesn't push it further away. Deutschly counts it the same way. */
+    fun practise(state: WordState, grade: Grade, now: Long): WordState =
+        if (grade != Grade.Hard && isEarly(state, now)) state.copy(at = now, hard = false) else answer(state, grade, now)
+
     /** For the buttons: "30 min", "1 day", "3 weeks". */
-    fun returns(state: WordState, grade: Grade): String {
+    fun returns(state: WordState, grade: Grade, now: Long = Long.MAX_VALUE / 2): String {
         if (grade == Grade.Hard) return "$HARD_MINUTES min"
-        val days = days(state, grade)
+        val days = if (state.until > now && isEarly(state, now)) ((state.until - now + DAY - 1) / DAY).toInt() else days(state, grade)
         return when {
             days == 1 -> "1 day"
             days < 14 -> "$days days"
@@ -107,6 +135,14 @@ object WordPlan {
         return (old.filter { it.value.hard }.ifEmpty { old }).minByOrNull { it.value.until }?.key ?: new.random(random).key
     }
 
+    /** For more practice while every word rests: hard ones first, then those that come back soonest. */
+    fun more(cards: List<WordCard>, answered: Map<String, WordState>, shown: List<String>): WordCard? {
+        val late = shown.takeLast(KEEP_AWAY)
+        val ready = cards.filter { it.id !in late }
+        if (ready.isEmpty()) return cards.minByOrNull { late.lastIndexOf(it.id) }
+        return ready.map { it to stateOf(it, answered) }.minWith(compareBy({ !it.second.hard }, { isDone(it.first, it.second) }, { it.second.until })).first
+    }
+
     /** When the first resting word comes back. */
     fun nextAt(cards: List<WordCard>, answered: Map<String, WordState>, now: Long): Long? =
         cards.map { stateOf(it, answered).until }.filter { it > now }.minOrNull()
@@ -127,6 +163,8 @@ object Flashcards {
     private const val APP = "com.deutschly.app"
     private val ADDRESS: Uri = Uri.parse("content://$APP.flashcards")
     private const val SHOWN = 20
+    internal const val UNDO_MILLIS = 6_000L
+    val GOALS = listOf(5, 10, 20, 30)
 
     /** Why there may be no words. */
     enum class Source { Ready, NoApp, OldApp, NoWords }
@@ -146,11 +184,29 @@ object Flashcards {
     private val off = MutableStateFlow<Set<String>>(emptySet())
     /** Categories the user doesn't want here. A new one in Deutschly is shown until it is turned off. */
     val hidden: StateFlow<Set<String>> = off
+    private val aim = MutableStateFlow(10)
+    /** Words to answer in a day. */
+    val goal: StateFlow<Int> = aim
+    private val side = MutableStateFlow(FirstSide.English)
+    val first: StateFlow<FirstSide> = side
+    private val says = MutableStateFlow(false)
+    /** The German is said as soon as it is in sight. */
+    val sayItself: StateFlow<Boolean> = says
+
+    /** The last answer and how everything was before it. */
+    private class Before(val card: WordCard, val state: String?, val day: String?, val today: Int, val goalDay: String?, val streak: Int)
+    private var before: Before? = null
+    private var waitingToSend: Job? = null
+    private val canUndo = MutableStateFlow(false)
+    val undoable: StateFlow<Boolean> = canUndo
 
     fun init(context: Context) {
         app = context.applicationContext
         isOn.value = prefs.getBoolean("on", true)
         off.value = prefs.getStringSet("hidden", emptySet()).orEmpty().toSet()
+        aim.value = prefs.getInt("goal", 10)
+        side.value = FirstSide.entries.find { it.name == prefs.getString("first", null) } ?: FirstSide.English
+        says.value = prefs.getBoolean("say", false)
         // The copy comes first: the phone may not let Deutschly start in the background.
         scope.launch {
             busy.withLock { if (words.value.isEmpty()) runCatching { words.value = readCards(copy.readFully().decodeToString()) } }
@@ -167,6 +223,26 @@ object Flashcards {
         off.value = categories
         prefs.edit().putStringSet("hidden", categories).apply()
     }
+
+    fun setGoal(words: Int) {
+        aim.value = words
+        prefs.edit().putInt("goal", words).apply()
+    }
+
+    fun setFirst(value: FirstSide) {
+        side.value = value
+        prefs.edit().putString("first", value.name).apply()
+    }
+
+    fun setSayItself(value: Boolean) {
+        says.value = value
+        prefs.edit().putBoolean("say", value).apply()
+    }
+
+    /** Whether a card was ever swiped; until then it says how. */
+    var swiped: Boolean
+        get() = prefs.getBoolean("swiped", false)
+        set(value) = prefs.edit().putBoolean("swiped", value).apply()
 
     fun source(): Source = when {
         words.value.isNotEmpty() -> Source.Ready
@@ -201,22 +277,68 @@ object Flashcards {
 
     private fun shown() = prefs.getString("shown", null).orEmpty().split('\n').filter { it.isNotEmpty() }
 
+    private fun show(card: WordCard) = prefs.edit().putString("shown", (shown() - card.id + card.id).takeLast(SHOWN).joinToString("\n")).apply()
+
     /** The word to show now, or null while all of them rest. */
-    fun next(now: Long = System.currentTimeMillis()): WordCard? = WordPlan.next(chosen(), answered(), shown(), now)?.also { card ->
-        prefs.edit().putString("shown", (shown() - card.id + card.id).takeLast(SHOWN).joinToString("\n")).apply()
-    }
+    fun next(now: Long = System.currentTimeMillis()): WordCard? = WordPlan.next(chosen(), answered(), shown(), now)?.also(::show)
+
+    /** A word that still rests, for who wants to go on. */
+    fun more(): WordCard? = WordPlan.more(chosen(), answered(), shown())?.also(::show)
 
     fun nextAt(now: Long = System.currentTimeMillis()): Long? = WordPlan.nextAt(chosen(), answered(), now)
 
-    fun answer(card: WordCard, grade: Grade, now: Long = System.currentTimeMillis()) {
-        answers.edit().putString(card.id, WordPlan.answer(stateOf(card), grade, now).write()).apply()
-        synchronized(this) {
-            waiting(waiting().put(JSONObject().put("id", card.id).put("grade", grade.sent).put("at", now)))
+    /** True when this answer reaches the day's goal. It can be taken back until it is sent. */
+    fun answer(card: WordCard, grade: Grade, now: Long = System.currentTimeMillis()): Boolean {
+        val reached = synchronized(this) {
             val day = dayKey(now)
-            prefs.edit().putString("day", day).putInt("today", today(now) + 1).apply()
+            val goalDay = prefs.getString("goal_day", null)
+            before = Before(card, answers.getString(card.id, null), prefs.getString("day", null), prefs.getInt("today", 0), goalDay, prefs.getInt("streak", 0))
+            answers.edit().putString(card.id, WordPlan.practise(stateOf(card), grade, now).write()).apply()
+            waiting(waiting().put(JSONObject().put("id", card.id).put("grade", grade.sent).put("at", now)))
+            val count = today(now) + 1
+            val done = count >= aim.value && goalDay != day
+            prefs.edit().putString("day", day).putInt("today", count).apply {
+                if (done) putInt("streak", if (goalDay == dayBefore(now)) prefs.getInt("streak", 0) + 1 else 1).putString("goal_day", day)
+            }.apply()
+            canUndo.value = true
+            waitingToSend?.cancel()
+            waitingToSend = scope.launch {
+                delay(UNDO_MILLIS)
+                settle()
+            }
+            done
+        }
+        // Answers before this one can't be taken back any more.
+        scope.launch { busy.withLock { send() } }
+        return reached
+    }
+
+    /** Takes the last answer back and gives its word again; null when it is too late. */
+    fun undo(): WordCard? = synchronized(this) {
+        val was = before ?: return null
+        before = null
+        canUndo.value = false
+        waitingToSend?.cancel()
+        waiting(waiting().apply { remove(length() - 1) })
+        answers.edit().putString(was.card.id, was.state).apply()
+        prefs.edit().putString("day", was.day).putInt("today", was.today).putString("goal_day", was.goalDay).putInt("streak", was.streak).apply()
+        was.card
+    }
+
+    /** The last answer counts now, and goes to Deutschly. */
+    fun settle() {
+        synchronized(this) {
+            before ?: return
+            before = null
+            canUndo.value = false
         }
         scope.launch { busy.withLock { send() } }
     }
+
+    private fun dayBefore(now: Long) = dayKey(Calendar.getInstance().apply { timeInMillis = now; add(Calendar.DAY_OF_YEAR, -1) }.timeInMillis)
+
+    /** Days in a row with the goal reached; today may still be open. */
+    fun streak(now: Long = System.currentTimeMillis()): Int = if (prefs.getString("goal_day", null) in listOf(dayKey(now), dayBefore(now))) prefs.getInt("streak", 0) else 0
 
     /** Words answered today. */
     fun today(now: Long = System.currentTimeMillis()): Int = if (prefs.getString("day", null) == dayKey(now)) prefs.getInt("today", 0) else 0
@@ -227,7 +349,10 @@ object Flashcards {
     /** Hands the answers over one by one, oldest first, and stops at the first that isn't taken. */
     private fun send() {
         while (true) {
-            val first = synchronized(this) { waiting().optJSONObject(0) } ?: return
+            val first = synchronized(this) {
+                val all = waiting()
+                if (before != null && all.length() == 1) null else all.optJSONObject(0)
+            } ?: return
             val sent = runCatching {
                 app.contentResolver.call(ADDRESS, "answer", first.getString("id"), Bundle().apply {
                     putString("grade", first.getString("grade"))

@@ -4,11 +4,16 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** How the flashcards are practised. */
+data class WordOptions(val goal: Int, val first: FirstSide, val say: Boolean)
+
 /** What the user set up, as one file: to keep, or to bring to another phone. Blocks are not in it. */
 data class SavedCopy(
     val at: Long, val plans: PlanData, val sessions: List<Session>, val favorites: Set<String>, val goal: Int,
     val sites: List<String>, val dark: Boolean, val reason: String, val look: String?, val payment: Set<String>,
-    val own: ClockStyle? = null, val cards: Boolean? = null, val hiddenCards: Set<String> = emptySet()
+    val own: ClockStyle? = null, val cards: Boolean? = null, val hiddenCards: Set<String> = emptySet(),
+    /** Null in a copy from before there was a choice, empty for the phone's usual voice. */
+    val voice: String? = null, val words: WordOptions? = null
 )
 
 object Backup {
@@ -29,6 +34,8 @@ object Backup {
             .put("look", FocusTimer.clockLook.value.name).put("own_clock", FocusTimer.ownClock.value.write())
             .put("payment", JSONArray(PaymentPause.apps))
             .put("flashcards", Flashcards.on.value).put("hidden_flashcards", JSONArray(Flashcards.hidden.value))
+            .put("voice", Speech.chosen.value.orEmpty())
+            .put("words", JSONObject().put("goal", Flashcards.goal.value).put("first", Flashcards.first.value.name).put("say", Flashcards.sayItself.value))
             .toString(2)
     }
 
@@ -50,7 +57,11 @@ object Backup {
             reason = all.optString("reason").take(Reason.LENGTH), look = all.optString("look"), payment = apps("payment"),
             own = ClockStyle.read(all.optString("own_clock")),
             cards = if (all.has("flashcards")) all.getBoolean("flashcards") else null,
-            hiddenCards = if (all.has("hidden_flashcards")) apps("hidden_flashcards") else emptySet()
+            hiddenCards = if (all.has("hidden_flashcards")) apps("hidden_flashcards") else emptySet(),
+            voice = if (all.has("voice")) all.getString("voice") else null,
+            words = all.optJSONObject("words")?.let { words ->
+                WordOptions(words.getInt("goal").coerceIn(Flashcards.GOALS.first(), Flashcards.GOALS.last()), FirstSide.valueOf(words.getString("first")), words.getBoolean("say"))
+            }
         )
     }.getOrNull()
 
@@ -68,6 +79,12 @@ object Backup {
             Flashcards.setOn(it)
             Flashcards.hide(copy.hiddenCards)
         }
+        copy.words?.let {
+            Flashcards.setGoal(it.goal)
+            Flashcards.setFirst(it.first)
+            Flashcards.setSayItself(it.say)
+        }
+        copy.voice?.let { Speech.choose(it.ifEmpty { null }) }
         ClockLook.entries.find { it.name == copy.look }?.let { FocusTimer.chooseLook(it) }
         PaymentPause.choose(context, copy.payment)
         FocusWidget.update(context)

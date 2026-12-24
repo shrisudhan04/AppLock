@@ -10,6 +10,19 @@ import androidx.compose.ui.unit.dp
 
 /** The icons Onedesk uses: Lucide 1.90.0 (lucide.dev, ISC License, Copyright (c) Lucide Icons and Contributors). */
 object Lucide {
+    val Volume by lazy { icon("Volume2",
+        "M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z",
+        "M16 9a5 5 0 0 1 0 6",
+        "M19.364 18.364a9 9 0 0 0 0-12.728"
+    ) }
+    val AudioLines by lazy { icon("AudioLines",
+        "M2 10v3",
+        "M6 6v11",
+        "M10 3v18",
+        "M14 8v7",
+        "M18 5v13",
+        "M22 10v3"
+    ) }
     val Trophy by lazy { icon("Trophy",
         "M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2",
         "M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2",

@@ -1,0 +1,109 @@
+package com.strictfocus
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+
+internal const val WORD = "word"
+
+/** Says the German on a card, and beside it the choice of the voice. */
+@Composable
+internal fun PronounceRow(isDark: Boolean, text: String, tone: Tone) {
+    val speaking by Speech.speaking.collectAsState()
+    var choosing by remember { mutableStateOf(false) }
+    val now = speaking == WORD
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        OneButton(
+            isDark, "Pronounce", if (now) ButtonKind.Primary else ButtonKind.Secondary, Modifier.speaking(now), icon = Lucide.Volume, small = true, tone = tone
+        ) { Speech.say(text, WORD) }
+        OneIconButton(isDark, Lucide.AudioLines, "Choose voice", tint = toneColor(isDark, tone)) { choosing = true }
+    }
+    if (choosing) VoiceDialog(isDark, text) { choosing = false }
+}
+
+/** Beats softly while the word is being said. */
+@Composable
+private fun Modifier.speaking(now: Boolean): Modifier {
+    if (!now) return this
+    val beat by rememberInfiniteTransition(label = "speaking").animateFloat(1f, 1.05f, infiniteRepeatable(tween(320, easing = DaybookEase), RepeatMode.Reverse), label = "beat")
+    return graphicsLayer { scaleX = beat; scaleY = beat }
+}
+
+/** The German voices of the phone. A tap chooses one and lets it say [sample]. */
+@Composable
+internal fun VoiceDialog(isDark: Boolean, sample: String, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val state by Speech.state.collectAsState()
+    val voices by Speech.voices.collectAsState()
+    val chosen by Speech.chosen.collectAsState()
+    val speaking by Speech.speaking.collectAsState()
+    val problem by Speech.problem.collectAsState()
+    DisposableEffect(Unit) {
+        Speech.open()
+        onDispose {
+            Speech.stop()
+            Speech.close()
+        }
+    }
+    OneDialog(isDark, "Voice", onClose, error = problem.takeIf { state != Speech.State.NoGerman }, footer = { OneButton(isDark, "Done", ButtonKind.Primary, onClick = onClose) }) {
+        when (state) {
+            Speech.State.NoGerman -> {
+                Note(isDark, "This phone has no German voice yet. Get one, then come back here.", warningColor(isDark))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OneButton(isDark, "Get a German voice", ButtonKind.Primary, icon = Lucide.Download, tone = Tone.Green) { Speech.getVoices(context) }
+                    OneButton(isDark, "Look again", ButtonKind.Secondary) { Speech.say(sample, "") }
+                }
+            }
+            Speech.State.Ready -> {
+                Note(isDark, "Tap a voice to hear it.")
+                Column(Modifier.selectableGroup()) {
+                    (listOf<GermanVoice?>(null) + voices).forEachIndexed { i, voice ->
+                        if (i > 0) HorizontalDivider(color = lineColor(isDark))
+                        // A voice that is gone from the phone counts as Automatic.
+                        val on = voice?.id == voices.find { it.id == chosen }?.id
+                        val tag = "voice ${voice?.id}"
+                        VoiceRow(
+                            isDark, if (voice == null) "Automatic" else "Voice $i",
+                            if (voice == null) "The phone's usual German voice" else listOfNotNull(voice.country.ifEmpty { null }, "needs internet".takeIf { voice.online }).joinToString(" · "),
+                            on, speaking == tag
+                        ) {
+                            Speech.choose(voice?.id)
+                            Speech.say(sample, tag)
+                        }
+                    }
+                }
+            }
+            else -> Note(isDark, "Looking for German voices…")
+        }
+    }
+}
+
+@Composable
+private fun VoiceRow(isDark: Boolean, title: String, note: String, on: Boolean, speaking: Boolean, onTap: () -> Unit) = Row(
+    Modifier.fillMaxWidth().selectable(on, role = Role.RadioButton, onClick = onTap).heightIn(min = 56.dp).padding(vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+) {
+    Icon(
+        Lucide.Volume, contentDescription = null, tint = if (speaking || on) toneColor(isDark, LocalTone.current) else faintColor(isDark),
+        modifier = Modifier.size(18.dp).speaking(speaking)
+    )
+    Column(Modifier.weight(1f)) {
+        RowTitle(isDark, title)
+        if (note.isNotEmpty()) Note(isDark, note)
+    }
+    if (on) Icon(Lucide.Check, contentDescription = null, tint = toneColor(isDark, LocalTone.current), modifier = Modifier.size(18.dp))
+}

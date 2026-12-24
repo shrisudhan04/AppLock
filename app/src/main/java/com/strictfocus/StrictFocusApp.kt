@@ -14,5 +14,6 @@ class StrictFocusApp : Application() {
         FocusTimer.init(this)
         FocusRounds.init(this)
         Flashcards.init(this)
+        Speech.init(this)
     }
 }
