@@ -298,7 +298,7 @@ internal fun WellDone(isDark: Boolean, onDone: () -> Unit) {
                 }
                 Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(start = 22.dp, end = 22.dp, top = 14.dp, bottom = 18.dp)) {
                     if (words.isNotEmpty()) {
-                        NumberRow(isDark, "Words learned", "${Flashcards.today()}")
+                        NumberRow(isDark, "Words learned", "${Flashcards.learned()}")
                         HorizontalDivider(color = lineColor(isDark))
                     }
                     NumberRow(isDark, "Times you held back", "$heldBack")

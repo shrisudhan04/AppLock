@@ -47,8 +47,8 @@ data class WordState(val at: Long = 0, val until: Long = 0, val days: Int = 0, v
     }
 }
 
-/** [name] is Deutschly's word for it. */
-enum class Grade(val label: String, val sent: String) { Hard("Hard", "hard"), Medium("Medium", "good"), Easy("Easy", "easy") }
+/** [sent] is Deutschly's word for it. Its own "hard" means known with some trouble; here Hard means forgotten. */
+enum class Grade(val label: String, val sent: String) { Hard("Hard", "again"), Medium("Medium", "good"), Easy("Easy", "easy") }
 
 /** Which side of a card comes first. */
 enum class FirstSide(val label: String) { English("English"), German("German"), Mixed("Mixed") }
@@ -71,25 +71,30 @@ internal fun facesOf(card: WordCard, side: FirstSide, state: WordState): Faces {
 /** When which word is shown. The same steps as Deutschly's review dates (src/review/srs.js). */
 object WordPlan {
     const val HARD_MINUTES = 30
+    /** So many words may be started in a day, as in Deutschly. */
+    const val NEW_PER_DAY = 10
+    private const val LEAST_EASE = 1.3
     private const val KEEP_AWAY = 5
     private const val DAY = 86_400_000L
 
     private fun days(state: WordState, grade: Grade): Int {
-        if (state.streak == 0) return if (grade == Grade.Easy) 4 else 1
+        if (state.streak == 0 || state.hard) return if (grade == Grade.Easy) 4 else 1 // new, or forgotten: from the start
         val good = if (state.streak == 1) max(3, state.days + 1) else max(state.days + 1, (state.days * state.ease).roundToInt())
         return min(365, if (grade == Grade.Easy) max(good + 1, (good * 1.3).roundToInt()) else good)
     }
 
-    /** A hard word comes back the same day; the others rest longer every time. */
+    private fun easier(ease: Double, by: Double) = (max(LEAST_EASE, ease + by) * 100).roundToInt() / 100.0
+
+    /** A hard word comes back the same day and starts again with short breaks; the others rest longer every time. */
     fun answer(state: WordState, grade: Grade, now: Long): WordState {
-        if (grade == Grade.Hard) return state.copy(at = now, until = now + HARD_MINUTES * 60_000L, hard = true)
+        if (grade == Grade.Hard) return WordState(now, now + HARD_MINUTES * 60_000L, 0, easier(state.ease, -0.2), 0, hard = true)
         val days = days(state, grade)
         val until = Calendar.getInstance().apply {
             timeInMillis = now
             for (field in listOf(Calendar.HOUR_OF_DAY, Calendar.MINUTE, Calendar.SECOND, Calendar.MILLISECOND)) set(field, 0)
             add(Calendar.DAY_OF_YEAR, days)
         }.timeInMillis
-        return WordState(now, until, days, if (grade == Grade.Easy) state.ease + 0.15 else state.ease, state.streak + 1)
+        return WordState(now, until, days, if (grade == Grade.Easy) easier(state.ease, 0.15) else state.ease, if (state.hard) 1 else state.streak + 1)
     }
 
     /** Not before tomorrow, so an answer now is extra practice. */
@@ -121,14 +126,17 @@ object WordPlan {
     /** A word that was marked as mastered and never has to be reviewed. */
     private fun isDone(card: WordCard, state: WordState) = card.mastered && state.until == 0L
 
+    /** Never answered anywhere, and not marked as mastered. */
+    fun isNew(card: WordCard, state: WordState) = state.at == 0L && state.until == 0L && !card.mastered
+
     /**
-     * The next word: hard ones first, then the one that has waited longest, then a new one. Null while every
-     * word rests. [shown] are the words shown before, the latest last.
+     * The next word: hard ones first, then the one that has waited longest, then a new one if [newLeft] more may
+     * be started today. Null while every word rests. [shown] are the words shown before, the latest last.
      */
-    fun next(cards: List<WordCard>, answered: Map<String, WordState>, shown: List<String>, now: Long, random: Random = Random): WordCard? {
+    fun next(cards: List<WordCard>, answered: Map<String, WordState>, shown: List<String>, now: Long, random: Random = Random, newLeft: Int = Int.MAX_VALUE): WordCard? {
         val states = cards.associateWith { stateOf(it, answered) }
         val open = states.filterNot { (card, state) -> isDone(card, state) }.ifEmpty { states }
-        val awake = open.filterValues { it.until <= now }
+        val awake = open.filter { (card, state) -> state.until <= now && (newLeft > 0 || !isNew(card, state)) }
         if (awake.isEmpty()) return null
         val late = shown.takeLast(KEEP_AWAY)
         val ready = awake.filterKeys { it.id !in late }
@@ -138,17 +146,21 @@ object WordPlan {
         return (old.filter { it.value.hard }.ifEmpty { old }).minByOrNull { it.value.until }?.key ?: new.random(random).key
     }
 
-    /** For more practice while every word rests: hard ones first, then those that come back soonest. */
-    fun more(cards: List<WordCard>, answered: Map<String, WordState>, shown: List<String>): WordCard? {
+    /** For more practice while every word rests: hard ones first, then those that come back soonest. New ones still wait for tomorrow. */
+    fun more(all: List<WordCard>, answered: Map<String, WordState>, shown: List<String>, newLeft: Int = Int.MAX_VALUE): WordCard? {
+        val cards = all.filter { newLeft > 0 || !isNew(it, stateOf(it, answered)) }.ifEmpty { all }
         val late = shown.takeLast(KEEP_AWAY)
         val ready = cards.filter { it.id !in late }
         if (ready.isEmpty()) return cards.minByOrNull { late.lastIndexOf(it.id) }
         return ready.map { it to stateOf(it, answered) }.minWith(compareBy({ !it.second.hard }, { isDone(it.first, it.second) }, { it.second.until })).first
     }
 
-    /** When the first resting word comes back. */
-    fun nextAt(cards: List<WordCard>, answered: Map<String, WordState>, now: Long): Long? =
-        cards.map { stateOf(it, answered).until }.filter { it > now }.minOrNull()
+    /** When the first resting word comes back, or the next new one may be started. */
+    fun nextAt(cards: List<WordCard>, answered: Map<String, WordState>, now: Long, newLeft: Int = Int.MAX_VALUE): Long? {
+        val states = cards.associateWith { stateOf(it, answered) }
+        val tomorrow = if (newLeft <= 0 && states.any { (card, state) -> isNew(card, state) }) nextMidnight(now) else null
+        return (states.values.map { it.until }.filter { it > now } + listOfNotNull(tomorrow)).minOrNull()
+    }
 }
 
 internal fun readCards(text: String): List<WordCard> {
@@ -197,7 +209,7 @@ object Flashcards {
     val sayItself: StateFlow<Boolean> = says
 
     /** The last answer and how everything was before it. */
-    private class Before(val card: WordCard, val state: String?, val day: String?, val today: Int, val goalDay: String?, val streak: Int)
+    private class Before(val card: WordCard, val state: String?, val day: String?, val today: Int, val goalDay: String?, val streak: Int, val wasNew: Boolean, val known: Set<String>)
     private var before: Before? = null
     private var waitingToSend: Job? = null
     private val canUndo = MutableStateFlow(false)
@@ -257,6 +269,11 @@ object Flashcards {
                 val text = app.contentResolver.openInputStream(ADDRESS)!!.use { it.readBytes() }.decodeToString()
                 val fresh = readCards(text)
                 if (fresh != words.value) {
+                    // Words that were started in Deutschly today count as well.
+                    val now = System.currentTimeMillis()
+                    val untouched = words.value.filter { WordPlan.isNew(it, it.known) }.map { it.id }.toSet()
+                    val started = fresh.filter { it.id in untouched && it.known.at > 0 && dayKey(it.known.at) == dayKey(now) }.map { it.id }
+                    if (started.isNotEmpty()) synchronized(this@Flashcards) { putIds("started", idsOf("started", now) + started, now) }
                     words.value = fresh
                     val file = copy
                     val out = file.startWrite()
@@ -278,19 +295,21 @@ object Flashcards {
     private fun show(card: WordCard) = prefs.edit().putString("shown", (shown() - card.id + card.id).takeLast(SHOWN).joinToString("\n")).apply()
 
     /** The word to show now, or null while all of them rest. */
-    fun next(now: Long = System.currentTimeMillis()): WordCard? = WordPlan.next(chosen(), answered(), shown(), now)?.also(::show)
+    fun next(now: Long = System.currentTimeMillis()): WordCard? = WordPlan.next(chosen(), answered(), shown(), now, newLeft = newLeft(now))?.also(::show)
 
     /** A word that still rests, for who wants to go on. */
-    fun more(): WordCard? = WordPlan.more(chosen(), answered(), shown())?.also(::show)
+    fun more(): WordCard? = WordPlan.more(chosen(), answered(), shown(), newLeft(System.currentTimeMillis()))?.also(::show)
 
-    fun nextAt(now: Long = System.currentTimeMillis()): Long? = WordPlan.nextAt(chosen(), answered(), now)
+    fun nextAt(now: Long = System.currentTimeMillis()): Long? = WordPlan.nextAt(chosen(), answered(), now, newLeft(now))
 
     /** True when this answer reaches the day's goal. It can be taken back until it is sent. */
     fun answer(card: WordCard, grade: Grade, now: Long = System.currentTimeMillis()): Boolean {
         val reached = synchronized(this) {
             val day = dayKey(now)
             val goalDay = prefs.getString("goal_day", null)
-            before = Before(card, answers.getString(card.id, null), prefs.getString("day", null), prefs.getInt("today", 0), goalDay, prefs.getInt("streak", 0))
+            before = Before(card, answers.getString(card.id, null), prefs.getString("day", null), prefs.getInt("today", 0), goalDay, prefs.getInt("streak", 0), WordPlan.isNew(card, stateOf(card)), idsOf("known", now))
+            if (before!!.wasNew) putIds("started", idsOf("started", now) + card.id, now)
+            putIds("known", if (grade == Grade.Hard) idsOf("known", now) - card.id else idsOf("known", now) + card.id, now)
             answers.edit().putString(card.id, WordPlan.practise(stateOf(card), grade, now).write()).apply()
             waiting(waiting().put(JSONObject().put("id", card.id).put("grade", grade.sent).put("at", now)))
             val count = today(now) + 1
@@ -320,6 +339,9 @@ object Flashcards {
         waiting(waiting().apply { remove(length() - 1) })
         answers.edit().putString(was.card.id, was.state).apply()
         prefs.edit().putString("day", was.day).putInt("today", was.today).putString("goal_day", was.goalDay).putInt("streak", was.streak).apply()
+        val now = System.currentTimeMillis()
+        if (was.wasNew) putIds("started", idsOf("started", now) - was.card.id, now)
+        putIds("known", was.known, now)
         was.card
     }
 
@@ -338,7 +360,19 @@ object Flashcards {
     /** Days in a row with the goal reached; today may still be open. */
     fun streak(now: Long = System.currentTimeMillis()): Int = if (prefs.getString("goal_day", null) in listOf(dayKey(now), dayBefore(now))) prefs.getInt("streak", 0) else 0
 
-    /** Words answered today. */
+    /** The words kept under [name] on the day of [now]; empty on another day. */
+    private fun idsOf(name: String, now: Long): Set<String> =
+        if (prefs.getString("${name}_day", null) == dayKey(now)) prefs.getString(name, null).orEmpty().split('\n').filter { it.isNotEmpty() }.toSet() else emptySet()
+
+    private fun putIds(name: String, ids: Set<String>, now: Long) = prefs.edit().putString("${name}_day", dayKey(now)).putString(name, ids.joinToString("\n")).apply()
+
+    /** How many new words may still be started today. */
+    fun newLeft(now: Long = System.currentTimeMillis()): Int = (WordPlan.NEW_PER_DAY - idsOf("started", now).size).coerceAtLeast(0)
+
+    /** Words known today, each once. One that was forgotten after that doesn't count. */
+    fun learned(now: Long = System.currentTimeMillis()): Int = idsOf("known", now).size
+
+    /** Cards answered today. */
     fun today(now: Long = System.currentTimeMillis()): Int = if (prefs.getString("day", null) == dayKey(now)) prefs.getInt("today", 0) else 0
 
     private fun waiting(): JSONArray = runCatching { JSONArray(prefs.getString("waiting", null) ?: "[]") }.getOrDefault(JSONArray())

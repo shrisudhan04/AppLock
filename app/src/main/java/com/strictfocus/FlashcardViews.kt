@@ -178,7 +178,7 @@ private fun GoalReached(isDark: Boolean, roomy: Boolean, done: Int, onOn: () -> 
         CardText("Goal reached", mainTextColor(isDark), 22, HeadingWeight)
         Spacer(Modifier.height(4.dp))
         val streak = remember { Flashcards.streak() }
-        CardText("$done words today" + if (streak > 1) ", and $streak days in a row." else ".", mutedColor(isDark), 15)
+        CardText("$done cards today" + if (streak > 1) ", and $streak days in a row." else ".", mutedColor(isDark), 15)
         Spacer(Modifier.height(16.dp))
         OneButton(isDark, "Keep going", ButtonKind.Primary, tone = Tone.Green, onClick = onOn)
     }
@@ -566,7 +566,7 @@ internal fun FlashcardSettings(isDark: Boolean) {
         val first by Flashcards.first.collectAsState()
         val says by Flashcards.sayItself.collectAsState()
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            FieldLabel(isDark, "Words a day")
+            FieldLabel(isDark, "Cards a day")
             Segmented(isDark, Flashcards.GOALS.map { Segment(it, "$it") }, goal, fill = true) { Flashcards.setGoal(it) }
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -580,6 +580,6 @@ internal fun FlashcardSettings(isDark: Boolean) {
         HorizontalDivider(color = lineColor(isDark))
         FieldLabel(isDark, "Categories")
         Categories(isDark)
-        Note(isDark, "Hard words come back after ${WordPlan.HARD_MINUTES} minutes, medium ones after a day and easy ones after 4 days. Each time you know a word, it rests longer. Words you have known twice in a row are asked by their sound.")
+        Note(isDark, "Hard words come back after ${WordPlan.HARD_MINUTES} minutes, medium ones after a day and easy ones after 4 days. Each time you know a word, it rests longer; one you forgot starts again. At most ${WordPlan.NEW_PER_DAY} new words come each day. Words you have known twice in a row are asked by their sound.")
     }
 }

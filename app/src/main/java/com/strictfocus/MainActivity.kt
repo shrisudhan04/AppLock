@@ -522,7 +522,7 @@ private fun Dashboard(
                     }
                     part("numbers", "numbers") {
                         val words by Flashcards.cards.collectAsState()
-                        DayNumbers(isDark, if (words.isEmpty()) null else Flashcards.today(), report.tries.last(), stats.streakDays)
+                        DayNumbers(isDark, if (words.isEmpty()) null else Flashcards.learned(), report.tries.last(), stats.streakDays)
                     }
                     part("days", "days") { Box(Modifier.slideIn(2)) { DaysCard(isDark, goalMinutes, remember(stats) { FocusStatsStore.allDays(context) }) } }
                     part("badges", "badges") { Box(Modifier.slideIn(3)) { BadgesCard(isDark, progress) } }
