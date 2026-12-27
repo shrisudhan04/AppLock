@@ -522,7 +522,7 @@ private fun Dashboard(
                         val hidden by Flashcards.hidden.collectAsState()
                         val (ready, next) = remember(minute, seen, words, hidden) { Flashcards.ready() to Flashcards.nextAt() }
                         Box(Modifier.slideIn(1)) {
-                            WordsCard(isDark, remember(minute, seen) { Flashcards.today() }, goal, ready, next) { context.startActivity(Intent(context, WordsActivity::class.java)) }
+                            WordsCard(isDark, remember(minute, seen) { Flashcards.today() }, goal, ready, next, remember(seen, words, hidden) { Flashcards.difficult().size }, onDifficult = { context.startActivity(WordsActivity.intent(context, difficult = true)) }) { context.startActivity(WordsActivity.intent(context)) }
                         }
                     }
                     part("stats", "stats") {

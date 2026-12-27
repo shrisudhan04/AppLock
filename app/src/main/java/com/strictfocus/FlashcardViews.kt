@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,17 +68,41 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 
+/** Each of the words [ids] once. */
+internal class WordRound(val ids: List<String>, left: List<String> = ids) {
+    var left by mutableStateOf(left)
+        private set
+
+    /** The next word that is still there. */
+    fun take(): WordCard? {
+        while (left.isNotEmpty()) {
+            val id = left.first()
+            left = left.drop(1)
+            Flashcards.take(id)?.let { return it }
+        }
+        return null
+    }
+
+    fun again() {
+        left = ids
+    }
+
+    companion object {
+        val Saver = listSaver<WordRound, List<String>>({ listOf(ArrayList(it.ids), ArrayList(it.left)) }, { WordRound(it[0], it[1]) })
+    }
+}
+
 /**
- * The words of the chosen categories, one after another. Every answer decides when that word returns.
+ * The words of the chosen categories, one after another, or [just] those of a round. Every answer decides when that word returns.
  * [onArticle] gets to know the article in sight, [onCount] how many cards were answered today, and [onCard] where the card begins and [onGround] where the plain ground does, both from the top of the screen.
  */
 @Composable
-internal fun WordDeck(isDark: Boolean, modifier: Modifier, onCard: (Float) -> Unit = {}, onGround: (Float) -> Unit = {}, onArticle: (String?) -> Unit = {}, onCount: (Int) -> Unit = {}) {
+internal fun WordDeck(isDark: Boolean, modifier: Modifier, onCard: (Float) -> Unit = {}, onGround: (Float) -> Unit = {}, onArticle: (String?) -> Unit = {}, onCount: (Int) -> Unit = {}, just: WordRound? = null) {
     val hidden by Flashcards.hidden.collectAsState()
     var round by rememberSaveable { mutableIntStateOf(0) }
     var kept by rememberSaveable { mutableStateOf<String?>(null) }
     // Chosen before the first picture, so that no empty card is seen.
-    var card by remember { mutableStateOf(Flashcards.chosen().find { it.id == kept } ?: Flashcards.next()) }
+    var card by remember { mutableStateOf(Flashcards.chosen().find { it.id == kept } ?: if (just != null) just.take() else Flashcards.next()) }
     kept = card?.id // the same word after the phone was turned
     var wait by remember { mutableStateOf(Flashcards.nextAt()) }
     var done by remember { mutableIntStateOf(Flashcards.today()) }
@@ -89,7 +114,7 @@ internal fun WordDeck(isDark: Boolean, modifier: Modifier, onCard: (Float) -> Un
     LaunchedEffect(done) { onCount(done) }
 
     fun take() {
-        card = Flashcards.next() ?: if (goesOn) Flashcards.more() else null
+        card = if (just != null) just.take() else Flashcards.next() ?: if (goesOn) Flashcards.more() else null
         wait = Flashcards.nextAt()
     }
 
@@ -114,7 +139,18 @@ internal fun WordDeck(isDark: Boolean, modifier: Modifier, onCard: (Float) -> Un
         val panel = party || shown == null
         Box(Modifier.weight(1f).onGloballyPositioned { onCard(it.positionInRoot().y); if (panel) onGround(it.positionInRoot().y + it.size.height) }) {
             if (party) DeckPanel(isDark, Modifier) { roomy -> GoalReached(isDark, roomy, done) { party = false } }
-            else if (shown == null) DeckPanel(isDark, Modifier) { roomy ->
+            else if (shown == null && just != null) DeckPanel(isDark, Modifier) { roomy ->
+                val known = just.ids.count { id -> Flashcards.cards.value.find { it.id == id }?.let { !Flashcards.stateOf(it).hard } == true }
+                EmptyState(
+                    isDark, Lucide.CircleCheck, "That's all of them", "You knew $known of ${just.ids.size}.",
+                    scene = if (roomy) ({ CardsDone(isDark, Modifier.fillMaxWidth().height(130.dp)) }) else null
+                ) {
+                    OneButton(isDark, "Once more", ButtonKind.Primary, Modifier.padding(top = 8.dp), icon = Lucide.Repeat) {
+                        just.again()
+                        take()
+                    }
+                }
+            } else if (shown == null) DeckPanel(isDark, Modifier) { roomy ->
                 EmptyState(
                     isDark, Lucide.CircleCheck, "All caught up",
                     wait?.let { "The next word comes back ${comesBack(it)}." } ?: "These categories have no words left. Choose others, or add words in Deutschly.",

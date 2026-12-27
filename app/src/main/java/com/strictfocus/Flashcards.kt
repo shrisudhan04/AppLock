@@ -35,14 +35,16 @@ data class WordCard(
     val mastered: Boolean, val known: WordState
 )
 
-/** How well a word is known: it was last answered at [at], and rests until [until]. */
-data class WordState(val at: Long = 0, val until: Long = 0, val days: Int = 0, val ease: Double = 2.5, val streak: Int = 0, val hard: Boolean = false) {
-    fun write() = "$at|$until|$days|$ease|$streak|$hard"
+/** How well a word is known: it was last answered at [at], rests until [until], and was forgotten [forgot] times. */
+data class WordState(val at: Long = 0, val until: Long = 0, val days: Int = 0, val ease: Double = 2.5, val streak: Int = 0, val hard: Boolean = false, val forgot: Int = 0) {
+    fun write() = "$at|$until|$days|$ease|$streak|$hard|$forgot"
 
     companion object {
         fun read(text: String?): WordState? = runCatching {
             val p = text!!.split('|')
-            WordState(p[0].toLong(), p[1].toLong(), p[2].toInt(), p[3].toDouble(), p[4].toInt(), p[5].toBooleanStrict())
+            val hard = p[5].toBooleanStrict()
+            // Before 2.4.0 it was not counted.
+            WordState(p[0].toLong(), p[1].toLong(), p[2].toInt(), p[3].toDouble(), p[4].toInt(), hard, p.getOrNull(6)?.toInt() ?: if (hard) 1 else 0)
         }.getOrNull()
     }
 }
@@ -73,6 +75,9 @@ object WordPlan {
     const val HARD_MINUTES = 30
     /** So many words may be started in a day, as in Deutschly. */
     const val NEW_PER_DAY = 10
+    /** A word that was forgotten so often is a difficult one, until it is known so often in a row. */
+    const val DIFFICULT = 3
+    private const val ONE_TIME = 10 * 60_000L // forgotten again within this time counts once
     private const val LEAST_EASE = 1.3
     private const val KEEP_AWAY = 5
     private const val DAY = 86_400_000L
@@ -87,14 +92,14 @@ object WordPlan {
 
     /** A hard word comes back the same day and starts again with short breaks; the others rest longer every time. */
     fun answer(state: WordState, grade: Grade, now: Long): WordState {
-        if (grade == Grade.Hard) return WordState(now, now + HARD_MINUTES * 60_000L, 0, easier(state.ease, -0.2), 0, hard = true)
+        if (grade == Grade.Hard) return WordState(now, now + HARD_MINUTES * 60_000L, 0, easier(state.ease, -0.2), 0, hard = true, forgot = if (state.hard && now - state.at < ONE_TIME) state.forgot else state.forgot + 1)
         val days = days(state, grade)
         val until = Calendar.getInstance().apply {
             timeInMillis = now
             for (field in listOf(Calendar.HOUR_OF_DAY, Calendar.MINUTE, Calendar.SECOND, Calendar.MILLISECOND)) set(field, 0)
             add(Calendar.DAY_OF_YEAR, days)
         }.timeInMillis
-        return WordState(now, until, days, if (grade == Grade.Easy) easier(state.ease, 0.15) else state.ease, if (state.hard) 1 else state.streak + 1)
+        return WordState(now, until, days, if (grade == Grade.Easy) easier(state.ease, 0.15) else state.ease, if (state.hard) 1 else state.streak + 1, forgot = state.forgot)
     }
 
     /** Not before tomorrow, so an answer now is extra practice. */
@@ -121,7 +126,12 @@ object WordPlan {
 
     /** What was answered here counts until the word is practised in Deutschly after that. */
     fun stateOf(card: WordCard, answered: Map<String, WordState>): WordState =
-        answered[card.id]?.takeIf { it.at >= card.known.at } ?: card.known
+        (answered[card.id]?.takeIf { it.at >= card.known.at } ?: card.known).copy(forgot = max(answered[card.id]?.forgot ?: 0, card.known.forgot))
+
+    /** Forgotten again and again, and not known well since. The worst come first. */
+    fun difficult(cards: List<WordCard>, answered: Map<String, WordState>): List<Pair<WordCard, WordState>> =
+        cards.map { it to stateOf(it, answered) }.filter { (card, state) -> state.forgot >= DIFFICULT && state.streak < DIFFICULT && !isDone(card, state) }
+            .sortedWith(compareBy({ -it.second.forgot }, { it.second.until }))
 
     /** A word that was marked as mastered and never has to be reviewed. */
     private fun isDone(card: WordCard, state: WordState) = card.mastered && state.until == 0L
@@ -176,7 +186,7 @@ internal fun readCards(text: String): List<WordCard> {
         WordCard(
             it.getString("id"), it.getString("category"), it.getString("front"), it.getString("back"), it.optString("detail"), it.optString("example"),
             it.optBoolean("mastered"),
-            WordState(it.optLong("last"), it.optLong("next"), it.optInt("days"), it.optDouble("ease", 2.5), it.optInt("streak"))
+            WordState(it.optLong("last"), it.optLong("next"), it.optInt("days"), it.optDouble("ease", 2.5), it.optInt("streak"), forgot = it.optInt("forgot"))
         )
     }
 }
@@ -319,6 +329,11 @@ object Flashcards {
     fun nextAt(now: Long = System.currentTimeMillis()): Long? = WordPlan.nextAt(chosen(), answered(), now, newLeft(now))
 
     fun ready(now: Long = System.currentTimeMillis()): Int = WordPlan.ready(chosen(), answered(), now, newLeft(now))
+
+    fun difficult(): List<Pair<WordCard, WordState>> = WordPlan.difficult(chosen(), answered())
+
+    /** The word with this [id], to show it now; null when it is gone or its category is hidden. */
+    fun take(id: String): WordCard? = chosen().find { it.id == id }?.also(::show)
 
     /** True when this answer reaches the day's goal. It can be taken back until it is sent. */
     fun answer(card: WordCard, grade: Grade, now: Long = System.currentTimeMillis()): Boolean {

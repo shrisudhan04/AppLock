@@ -26,11 +26,11 @@ internal const val WORD = "word"
 
 /** Says the German on a card. */
 @Composable
-internal fun SpeakButton(isDark: Boolean, text: String, tone: Tone) {
+internal fun SpeakButton(isDark: Boolean, text: String, tone: Tone, tag: String = WORD) {
     val speaking by Speech.speaking.collectAsState()
-    val now = speaking == WORD
+    val now = speaking == tag
     TapSurface(
-        { Speech.say(text, WORD) }, Modifier.speaking(now).size(44.dp).semantics { contentDescription = "Pronounce" }, shape = CircleShape,
+        { Speech.say(text, tag) }, Modifier.speaking(now).size(44.dp).semantics { contentDescription = "Pronounce" }, shape = CircleShape,
         color = if (now) toneFill(isDark, tone) else toneSoft(isDark, tone)
     ) {
         Box(contentAlignment = Alignment.Center) {

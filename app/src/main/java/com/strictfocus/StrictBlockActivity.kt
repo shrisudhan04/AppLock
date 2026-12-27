@@ -237,7 +237,7 @@ internal fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> U
 /** The cards under the [sky]: the sun stands behind them, [sun] degrees on its way, and the hills behind that. */
 @Composable
 internal fun CardStage(
-    isDark: Boolean, sky: Sky, sun: Float, onArticle: (String?) -> Unit, onCount: (Int) -> Unit = {}, top: @Composable ColumnScope.() -> Unit, bottom: @Composable () -> Unit
+    isDark: Boolean, sky: Sky, sun: Float, onArticle: (String?) -> Unit, onCount: (Int) -> Unit = {}, just: WordRound? = null, top: @Composable ColumnScope.() -> Unit, bottom: @Composable () -> Unit
 ) {
     var card by remember { mutableFloatStateOf(0f) }
     var ground by remember { mutableFloatStateOf(0f) }
@@ -254,7 +254,7 @@ internal fun CardStage(
         }
         Column(Modifier.fillMaxSize().padding(top = statusHeight() + 14.dp).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 22.dp, end = 22.dp, bottom = 18.dp)) {
             top()
-            WordDeck(isDark, Modifier.weight(1f).padding(top = if (airy) 50.dp else 12.dp, bottom = 8.dp), onCard = { card = it }, onGround = { ground = it }, onArticle = onArticle, onCount = onCount)
+            WordDeck(isDark, Modifier.weight(1f).padding(top = if (airy) 50.dp else 12.dp, bottom = 8.dp), onCard = { card = it }, onGround = { ground = it }, onArticle = onArticle, onCount = onCount, just = just)
             bottom()
         }
     }
