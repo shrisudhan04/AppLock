@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -18,6 +19,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -42,7 +45,7 @@ internal fun DialogSky(isDark: Boolean, hour: Hour, high: Float, title: String, 
         val one = step.toPx()
         drawRect(sky.air)
         val at = Offset(size.width - 58 * one, size.height - (30 + 32 * stands) * one)
-        if (hour == Hour.Night) moon(sky, at, 14 * one, listOf(at + Offset(-34 * one, -12 * one), at + Offset(-24 * one, 14 * one), at + Offset(28 * one, 10 * one)), 0.5f)
+        if (hour == Hour.Night) moon(sky, at, 14 * one, listOf(at + Offset(-17 * one, -19 * one), at + Offset(-18 * one, 17 * one), at + Offset(28 * one, 10 * one)), 0.5f)
         else drawCircle(sky.sun, 15 * one, at)
         land(sky, ground, size.height, one)
     }) {
@@ -268,4 +271,106 @@ internal fun SiteDialog(isDark: Boolean, sites: List<String>, onClose: () -> Uni
         }
         IconNote(isDark, Lucide.Globe, "Then choose it in any list of apps to block it, in Chrome and most other browsers. It needs Accessibility service to be on.")
     }
+}
+
+/** Every picture has its own time of day. */
+private fun skyOf(icon: SessionIcon): Hour = when (icon) {
+    SessionIcon.Work -> Hour.Morning
+    SessionIcon.Study -> Hour.Noon
+    SessionIcon.Sleep -> Hour.Night
+    SessionIcon.Sport -> Hour.Dusk
+    SessionIcon.Calm -> Hour.Calm
+    SessionIcon.Home -> Hour.Evening
+}
+
+/** A ready-made block for the first page. */
+@Composable
+fun SessionDialog(isDark: Boolean, session: Session, apps: List<InstalledApp>, isNew: Boolean, onClose: () -> Unit) {
+    var draft by remember { mutableStateOf(session) }
+    var picking by remember { mutableStateOf(false) }
+    val title = if (isNew) "New session" else "Edit session"
+    EditDialog(
+        isDark, title, draft, onClose,
+        onSave = {
+            when {
+                draft.name.isBlank() -> "Give the session a name."
+                draft.kind != SessionKind.Until && draft.amount < 1 ->
+                    if (draft.kind == SessionKind.Rounds) "Set at least 1 round." else "Set at least 1 minute."
+                draft.packages.isEmpty() -> "Choose at least one app."
+                else -> {
+                    Sessions.save(draft.copy(name = draft.name.trim()))
+                    onClose()
+                    null
+                }
+            }
+        },
+        onDelete = if (isNew) null else ({ Sessions.remove(session.id); onClose() }),
+        header = {
+            // The longer it takes, the higher the sun.
+            val hour = skyOf(draft.icon)
+            val minutes = if (draft.kind == SessionKind.Rounds) draft.amount * 30f else draft.length(FocusClock.now()) / 60_000f
+            val name = draft.name.trim().ifEmpty { "No name yet" }
+            DialogSky(
+                isDark, hour, if (hour == Hour.Night) 1f else (minutes / 240f).coerceIn(0.15f, 1f), title,
+                when (draft.kind) {
+                    SessionKind.Length -> hoursText(draft.amount)
+                    SessionKind.Until -> "Until ${clock(draft.amount)}"
+                    SessionKind.Rounds -> if (draft.amount == 1) "1 round" else "${draft.amount} rounds"
+                },
+                if (draft.kind == SessionKind.Rounds) "$name · 25 min each" else name, onClose
+            )
+        }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OneField(isDark, draft.name, "Name of the session", "Name") { draft = draft.copy(name = it.take(40)) }
+            Choices {
+                SessionIcon.entries.forEach { icon ->
+                    val on = icon == draft.icon
+                    val tone = toneOf(icon.ordinal + 1)
+                    Box(
+                        Modifier.clip(ButtonShape).selectable(on, role = Role.RadioButton) {
+                            // A new session is called like its picture until it has a name of its own.
+                            val own = !isNew || (draft.name.isNotBlank() && SessionIcon.entries.none { it.label == draft.name })
+                            draft = draft.copy(icon = icon, name = if (own) draft.name else icon.label)
+                        }.background(if (on) toneFill(isDark, tone) else fieldColor(isDark)).semantics { contentDescription = "${icon.label} picture" }.padding(12.dp)
+                    ) {
+                        Icon(icon.image, contentDescription = null, tint = if (on) toneOn(isDark, tone) else toneColor(isDark, tone), modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+        Segmented(isDark, SessionKind.entries.map { Segment(it, it.label) }, draft.kind, fill = true) { kind ->
+            if (kind != draft.kind) draft = draft.copy(
+                kind = kind,
+                amount = if (kind == session.kind) session.amount else when (kind) {
+                    SessionKind.Length -> 50
+                    SessionKind.Until -> 7 * 60
+                    SessionKind.Rounds -> 4
+                }
+            )
+        }
+        when (draft.kind) {
+            SessionKind.Length -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NumberField(isDark, "Hours", draft.amount / 60L, 23, Modifier.weight(1f)) { draft = draft.copy(amount = it.toInt() * 60 + draft.amount % 60) }
+                    NumberField(isDark, "Minutes", draft.amount % 60L, 59, Modifier.weight(1f)) { draft = draft.copy(amount = draft.amount / 60 * 60 + it.toInt()) }
+                }
+                Choices {
+                    listOf(25 to "25 min", 50 to "50 min", 60 to "1 hour", 120 to "2 hours").forEach { (amount, label) ->
+                        FilterButton(isDark, label, draft.amount == amount) { draft = draft.copy(amount = amount) }
+                    }
+                }
+            }
+            SessionKind.Until -> TimeTile(isDark, "Ends at", draft.amount, Modifier.fillMaxWidth()) { picking = true }
+            SessionKind.Rounds -> NumberField(isDark, "Rounds of 25 min, with breaks of 5 min", draft.amount.toLong(), 12, Modifier.fillMaxWidth(), min = 1) {
+                draft = draft.copy(amount = it.toInt())
+            }
+        }
+        AppsButton(isDark, apps, draft.packages, icons = true) { draft = draft.copy(packages = it) }
+        IconNote(isDark, Lucide.Play, "Nothing is blocked until you start the session." + if (isNew) " To change it later, hold it on the first page." else "")
+    }
+    if (picking) ClockPicker(
+        withTime(FocusClock.now(), draft.amount / 60, draft.amount % 60),
+        onPick = { hour, minute -> draft = draft.copy(amount = hour * 60 + minute) }, onDismiss = { picking = false }
+    )
 }

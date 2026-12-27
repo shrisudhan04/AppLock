@@ -110,7 +110,7 @@ private fun ScheduleSky(isDark: Boolean, title: String, plan: WeeklyPlan, onClos
 }
 
 @Composable
-private fun TimeTile(isDark: Boolean, label: String, minutes: Int, modifier: Modifier, onClick: () -> Unit) =
+internal fun TimeTile(isDark: Boolean, label: String, minutes: Int, modifier: Modifier, onClick: () -> Unit) =
     TapSurface(onClick, modifier, shape = TileShape, color = fieldColor(isDark)) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 11.dp)) {
             Note(isDark, label)

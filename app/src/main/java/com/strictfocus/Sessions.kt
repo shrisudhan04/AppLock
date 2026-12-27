@@ -6,9 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.platform.LocalContext
 import android.content.Context
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,8 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -27,7 +23,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
 
-enum class SessionKind(val label: String) { Length("For a time"), Until("Until"), Rounds("Rounds") }
+enum class SessionKind(val label: String) { Length("Time"), Until("Until"), Rounds("Rounds") }
 
 enum class SessionIcon(val label: String, val image: ImageVector) {
     Work("Work", Lucide.Briefcase), Study("Study", Lucide.BookOpen), Sleep("Sleep", Lucide.Moon),
@@ -133,78 +129,6 @@ fun SessionRow(isDark: Boolean, sessions: List<Session>, onStart: (Session) -> U
     OneIconButton(isDark, Lucide.Plus, "New session", Modifier.size(42.dp).background(fieldColor(isDark), ButtonShape), 17.dp, mainTextColor(isDark)) {
         onEdit(Session(Plans.newId(), "", SessionIcon.Calm, SessionKind.Length, 25))
     }
-}
-
-@Composable
-fun SessionDialog(isDark: Boolean, session: Session, apps: List<InstalledApp>, isNew: Boolean, onClose: () -> Unit) {
-    var draft by remember { mutableStateOf(session) }
-    var picking by remember { mutableStateOf(false) }
-    EditDialog(
-        isDark, if (isNew) "New session" else "Change session", draft, onClose,
-        onSave = {
-            when {
-                draft.name.isBlank() -> "Give the session a name."
-                draft.kind != SessionKind.Until && draft.amount < 1 ->
-                    if (draft.kind == SessionKind.Rounds) "Set at least 1 round." else "Set at least 1 minute."
-                draft.packages.isEmpty() -> "Choose at least one app."
-                else -> {
-                    Sessions.save(draft.copy(name = draft.name.trim()))
-                    onClose()
-                    null
-                }
-            }
-        },
-        onDelete = if (isNew) null else ({ Sessions.remove(session.id); onClose() })
-    ) {
-        NameField(isDark, draft.name, "Work, study…") { draft = draft.copy(name = it) }
-        Row(Modifier.sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SessionIcon.entries.forEach { icon ->
-                val on = icon == draft.icon
-                val tone = toneOf(icon.ordinal + 1)
-                Surface(
-                    shape = ButtonShape, color = if (on) toneFill(isDark, tone) else fieldColor(isDark),
-                    modifier = Modifier.clip(ButtonShape)
-                        .selectable(on, role = Role.RadioButton) { draft = draft.copy(icon = icon) }
-                        .semantics { contentDescription = "${icon.label} picture" }
-                ) {
-                    Icon(
-                        icon.image, contentDescription = null, tint = if (on) toneOn(isDark, tone) else toneColor(isDark, tone),
-                        modifier = Modifier.padding(12.dp).size(18.dp)
-                    )
-                }
-            }
-        }
-        Segmented(isDark, SessionKind.entries.map { Segment(it, it.label) }, draft.kind, fill = true) { kind ->
-            if (kind != draft.kind) draft = draft.copy(
-                kind = kind,
-                amount = if (kind == session.kind) session.amount else when (kind) {
-                    SessionKind.Length -> 50
-                    SessionKind.Until -> 7 * 60
-                    SessionKind.Rounds -> 4
-                }
-            )
-        }
-        when (draft.kind) {
-            SessionKind.Length -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                NumberField(isDark, "Hours", draft.amount / 60L, 23, Modifier.weight(1f)) {
-                    draft = draft.copy(amount = it.toInt() * 60 + draft.amount % 60)
-                }
-                NumberField(isDark, "Minutes", draft.amount % 60L, 59, Modifier.weight(1f)) {
-                    draft = draft.copy(amount = draft.amount / 60 * 60 + it.toInt())
-                }
-            }
-            SessionKind.Until -> TimeButton(isDark, "Ends at", draft.amount, Modifier.fillMaxWidth()) { picking = true }
-            SessionKind.Rounds -> NumberField(isDark, "Rounds of 25 min, with breaks of 5 min", draft.amount.toLong(), 12, Modifier.fillMaxWidth(), min = 1) {
-                draft = draft.copy(amount = it.toInt())
-            }
-        }
-        AppsButton(isDark, apps, draft.packages) { draft = draft.copy(packages = it) }
-        Note(isDark, "Nothing is blocked until you start the session.")
-    }
-    if (picking) ClockPicker(
-        withTime(FocusClock.now(), draft.amount / 60, draft.amount % 60),
-        onPick = { hour, minute -> draft = draft.copy(amount = hour * 60 + minute) }, onDismiss = { picking = false }
-    )
 }
 
 /** The round + of the menu: chosen apps for a time, started with a slide. */

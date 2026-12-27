@@ -295,13 +295,6 @@ internal fun EditDialog(
 internal fun FieldLabel(isDark: Boolean, text: String) =
     Text(text, color = mutedColor(isDark), fontSize = 13.sp, fontWeight = LabelWeight, fontFamily = UiFont)
 
-@Composable
-internal fun NameField(isDark: Boolean, name: String, hint: String, onChange: (String) -> Unit) = Column {
-    FieldLabel(isDark, "Name")
-    Spacer(Modifier.height(6.dp))
-    OneField(isDark, name, hint, "Name") { onChange(it.take(40)) }
-}
-
 /** Shows how many apps are chosen, and opens the list. */
 @Composable
 internal fun AppsButton(
@@ -415,20 +408,6 @@ internal fun GroupChips(
         val members = group.packages intersect available
         val all = members.isNotEmpty() && chosen.containsAll(members)
         FilterButton(isDark, "${group.name}  ${members.size}", all) { onChange(if (all) chosen - members else chosen + members) }
-    }
-}
-
-@Composable
-internal fun TimeButton(isDark: Boolean, label: String, minutes: Int, modifier: Modifier, onClick: () -> Unit) = TapSurface(
-    onClick, modifier, shape = TileShape, color = fieldColor(isDark)
-) {
-    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Lucide.Clock, null, tint = faintColor(isDark), modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(8.dp))
-        Column {
-            Note(isDark, label)
-            RowTitle(isDark, clock(minutes))
-        }
     }
 }
 

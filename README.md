@@ -62,7 +62,7 @@ Google Pay and super.money don't accept a running accessibility service. With us
 - Plans › Websites: an added website shows up in every list of apps and is blocked like one, with all its pages. "YouTube Shorts" and "Instagram Reels" are in those lists when their app is installed; the rest of the app stays usable. All of this is read from the screen by the accessibility service, so it rests while that is off, and a changed app or browser can need an update of `Extras.kt`. A blocked website is replaced by Google's start page in the browser.
 - New block › All but these blocks every app except the chosen ones. Calls, alarms, the keyboard, the home screen and Settings always stay open. An app installed during the block isn't included.
 - Plans › Daily limits can also count how often an app is opened. Coming back within a minute doesn't count again.
-- The pop-ups for schedules, limits, pauses, websites and groups begin with the same sky (`DialogSky` in `PlanDialogs.kt`); in the one for a limit the sun sinks with what is already used today.
+- The pop-ups for schedules, limits, pauses, websites, groups and sessions begin with the same sky (`DialogSky` in `PlanDialogs.kt`); in the one for a limit the sun sinks with what is already used today.
 - Settings › Appearance › Black and white takes the colors away while a block runs (not for a used-up daily limit) and puts back what the phone had. It needs the permission from "Turning Accessibility back on". Code: `GrayScreen.kt`.
 - Settings › Appearance › Quick Settings button opens a new block from the phone's panel. Code: `FocusTile.kt`.
 
