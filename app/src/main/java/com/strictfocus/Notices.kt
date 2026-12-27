@@ -110,6 +110,7 @@ internal object Notices {
     /** What is shown now follows the theme, or comes back. The guard looks by itself. */
     fun showAgain(context: Context) {
         FocusWidget.update(context)
+        ScreenWidget.update(context, force = true)
         FocusTimer.showAgain()
         FocusRounds.showAgain()
     }

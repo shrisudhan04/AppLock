@@ -32,7 +32,7 @@ class FocusWidget : AppWidgetProvider() {
         }
 
         /** A widget can't use the app's fonts, so every word is a picture: it shows when something ends, as a running time would be in the phone's font. */
-        private fun words(context: Context, text: String, font: Int, weight: Int, size: Float, color: Int): Bitmap {
+        internal fun words(context: Context, text: String, font: Int, weight: Int, size: Float, color: Int): Bitmap {
             val scale = context.resources.displayMetrics
             val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 typeface = context.resources.getFont(font)

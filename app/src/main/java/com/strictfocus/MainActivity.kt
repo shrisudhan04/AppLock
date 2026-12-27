@@ -515,6 +515,17 @@ private fun Dashboard(
                             }
                         }
                     }
+                    part("screen", "screen") {
+                        val today by ScreenTime.today.collectAsState()
+                        val days by ScreenTime.days.collectAsState()
+                        val rules by ScreenTime.rules.collectAsState()
+                        KeepScreenTime()
+                        Box(Modifier.slideIn(1)) {
+                            ScreenTimeCard(isDark, access.usage, today, remember(days, today) { ScreenTime.yesterday() }, rules.goal, labels, remember(today) { System.currentTimeMillis() }) {
+                                context.startActivity(ScreenTimeActivity.intent(context, it))
+                            }
+                        }
+                    }
                     if (hasWords) part("words", "words") {
                         val minute by remember { derivedStateOf { nowMillis.longValue / 60_000 } }
                         val goal by Flashcards.goal.collectAsState()
@@ -539,7 +550,7 @@ private fun Dashboard(
                     }
                     part("days", "days") { Box(Modifier.slideIn(2)) { DaysCard(isDark, goalMinutes, remember(stats) { FocusStatsStore.allDays(context) }) } }
                     part("badges", "badges") { Box(Modifier.slideIn(3)) { BadgesCard(isDark, progress) } }
-                    part("report", "report") { Box(Modifier.slideIn(4)) { WeekReportCard(isDark, report, labels) } }
+                    part("report", "report") { Box(Modifier.slideIn(4)) { WeekReportCard(isDark, report, labels, ScreenTime.days.collectAsState().value.let { days -> remember(days, report) { ScreenWeek.of(days) } }) } }
                 }
             }
         } }

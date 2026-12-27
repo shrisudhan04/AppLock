@@ -41,7 +41,7 @@ data class WeeklyPlan(
     fun runningUntil(now: Long): Long? = times(now).filter { it.first <= now }.maxOfOrNull { it.second }
 }
 
-private fun Calendar.at(minutes: Int): Long = (clone() as Calendar).apply {
+internal fun Calendar.at(minutes: Int): Long = (clone() as Calendar).apply {
     set(Calendar.HOUR_OF_DAY, minutes / 60)
     set(Calendar.MINUTE, minutes % 60)
     set(Calendar.SECOND, 0)
@@ -214,9 +214,17 @@ internal fun readPlans(json: String): PlanData {
     )
 }
 
+/** How one app was used on one day: how long, how often, the longest time in one go, and the seconds of each hour. */
+data class AppUse(val time: Long, val opens: Int = 1, val longest: Long = time, val hours: List<Int> = List(24) { 0 })
+
 /** Adds up how long each app was in front, from the phone's own record of apps opening and closing. */
 internal class UsageCounter(private val dayStart: Long) {
-    private val used = HashMap<String, Long>()
+    /** [stretch] goes on after a short look elsewhere. */
+    private class Tally(var time: Long = 0, var stretch: Long = 0, var longest: Long = 0, val hours: LongArray = LongArray(24)) {
+        fun copy() = Tally(time, stretch, longest, hours.clone())
+    }
+
+    private val used = HashMap<String, Tally>()
     private var open: String? = null
     private var openSince = 0L
     private val leftAt = HashMap<String, Long>()
@@ -240,7 +248,7 @@ internal class UsageCounter(private val dayStart: Long) {
     /** Another app came to the front, or the screen went off. */
     fun close(at: Long) {
         open?.let {
-            add(it, at - openSince)
+            used[it] = tally(it, at)
             leftAt[it] = at
         }
         open = null
@@ -248,15 +256,37 @@ internal class UsageCounter(private val dayStart: Long) {
 
     companion object {
         const val SHORT_BREAK_MS = 60_000L
+        private const val HOUR_MS = 3_600_000L
     }
 
-    private fun add(packageName: String, time: Long) {
-        if (time > 0) used[packageName] = (used[packageName] ?: 0L) + time
+    /** What the open app has when it is left at [at]. */
+    private fun tally(packageName: String, at: Long): Tally {
+        val next = used[packageName]?.copy() ?: Tally()
+        if (at <= openSince) return next
+        next.time += at - openSince
+        val left = leftAt[packageName]
+        next.stretch = (if (left != null && openSince - left <= SHORT_BREAK_MS) next.stretch else 0L) + at - openSince
+        next.longest = maxOf(next.longest, next.stretch)
+        var from = openSince
+        while (from < at) {
+            val hour = ((from - dayStart) / HOUR_MS).toInt().coerceIn(0, 23)
+            val to = if (hour == 23) at else minOf(at, dayStart + (hour + 1) * HOUR_MS)
+            next.hours[hour] += to - from
+            from = to
+        }
+        return next
     }
 
-    fun total(now: Long): Map<String, Long> = HashMap(used).also { all ->
-        open?.let { all[it] = (all[it] ?: 0L) + (now - openSince).coerceAtLeast(0L) }
+    private fun tallies(now: Long): Map<String, Tally> = HashMap(used).also { all -> open?.let { all[it] = tally(it, now) } }
+
+    fun total(now: Long): Map<String, Long> = tallies(now).mapValues { it.value.time }
+
+    fun uses(now: Long): Map<String, AppUse> = tallies(now).mapValues { (name, tally) ->
+        AppUse(tally.time, opens[name] ?: 0, tally.longest, tally.hours.map { (it / 1000).toInt() })
     }
+
+    /** The app that is open, and for how long without a break. */
+    fun inFront(now: Long): Pair<String, Long>? = open?.let { it to tally(it, now).stretch }
 }
 
 object UsageMeter {
@@ -269,13 +299,57 @@ object UsageMeter {
     fun today(context: Context): Map<String, Long> {
         if (!hasUsageAccess(context)) return emptyMap()
         val now = System.currentTimeMillis()
+        read(context, now)
+        return counter.total(now)
+    }
+
+    /** The same in full. */
+    @Synchronized
+    fun uses(context: Context): Map<String, AppUse> {
+        if (!hasUsageAccess(context)) return emptyMap()
+        val now = System.currentTimeMillis()
+        read(context, now)
+        return counter.uses(now)
+    }
+
+    /** The app that is open and for how long without a break, as of now. */
+    @Synchronized
+    fun inFront(context: Context): Pair<String, Long>? {
+        if (!hasUsageAccess(context)) return null
+        val now = System.currentTimeMillis()
+        read(context, now)
+        return counter.inFront(now)
+    }
+
+    /** The first thing the phone still remembers since [from]. */
+    fun oldest(context: Context, from: Long): Long? {
+        val events = context.getSystemService(UsageStatsManager::class.java).queryEvents(from, System.currentTimeMillis()) ?: return null
+        val event = UsageEvents.Event()
+        return if (events.getNextEvent(event)) event.timeStamp else null
+    }
+
+    /** A day that is over. */
+    fun past(context: Context, start: Long): Map<String, AppUse> {
+        val end = nextMidnight(start)
+        val counter = UsageCounter(start)
+        read(context, counter, start - LOOK_BACK, end - 1)
+        return counter.uses(end)
+    }
+
+    private fun read(context: Context, now: Long) {
         val start = midnight(now)
         if (start != day || last > now) {
             day = start
             last = start - LOOK_BACK // finds what was still open at midnight
             counter = UsageCounter(start)
         }
-        val events = context.getSystemService(UsageStatsManager::class.java).queryEvents(last + 1, now)
+        last = maxOf(last, read(context, counter, last + 1, now))
+    }
+
+    /** Returns when the last thing happened. */
+    private fun read(context: Context, counter: UsageCounter, from: Long, to: Long): Long {
+        var last = 0L
+        val events = context.getSystemService(UsageStatsManager::class.java).queryEvents(from, to)
         val event = UsageEvents.Event()
         while (events != null && events.getNextEvent(event)) {
             @Suppress("DEPRECATION") // the same values as ACTIVITY_RESUMED and ACTIVITY_PAUSED
@@ -286,7 +360,7 @@ object UsageMeter {
             }
             last = maxOf(last, event.timeStamp)
         }
-        return counter.total(now)
+        return last
     }
 
     /** As of the last time [today] was read. */

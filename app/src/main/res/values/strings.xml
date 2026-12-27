@@ -2,5 +2,7 @@
     <string name="app_name">Fokus</string>
     <string name="accessibility_description">Fokus detects selected apps to help enforce a user-started focus session. With Prevent uninstall on, it also reads the settings screens, to close the ones that would remove Fokus.</string>
     <string name="widget_description">The time left of your block, rounds or timer</string>
+    <string name="screen_widget_description">Your screen time today and the app you used most</string>
+    <string name="screen_widget_name">Fokus screen time</string>
     <string name="widget_idle">Ready to focus?</string>
 </resources>

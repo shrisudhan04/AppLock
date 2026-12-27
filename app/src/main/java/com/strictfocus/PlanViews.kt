@@ -563,12 +563,12 @@ private fun PauseDialog(isDark: Boolean, data: PlanData, apps: List<InstalledApp
 }
 
 @Composable
-private fun LimitDialog(
-    isDark: Boolean, packages: Set<String>, apps: List<InstalledApp>, data: PlanData, byOpens: Boolean, onClose: () -> Unit
+internal fun LimitDialog(
+    isDark: Boolean, packages: Set<String>, apps: List<InstalledApp>, data: PlanData, byOpens: Boolean, first: Int = 30, used: Long = 0L, onClose: () -> Unit
 ) {
     val edited = packages.singleOrNull()
     var chosen by remember { mutableStateOf(packages) }
-    var minutes by remember { mutableIntStateOf(data.limits[edited] ?: 30) }
+    var minutes by remember { mutableIntStateOf(data.limits[edited] ?: first) }
     var opens by remember { mutableStateOf(byOpens) }
     var times by remember { mutableIntStateOf(data.opens[edited] ?: 5) }
     EditDialog(
@@ -584,7 +584,7 @@ private fun LimitDialog(
                 }
             }
         },
-        onDelete = edited?.let { { if (opens) Plans.removeOpens(it) else Plans.removeLimit(it); onClose() } }
+        onDelete = edited?.takeIf { it in if (byOpens) data.opens else data.limits }?.let { { if (opens) Plans.removeOpens(it) else Plans.removeLimit(it); onClose() } }
     ) {
         if (edited != null) RowTitle(isDark, apps.find { it.packageName == edited }?.label ?: appName(LocalContext.current, edited))
         else {
@@ -615,12 +615,13 @@ private fun LimitDialog(
             isDark, (if (edited == null && chosen.size > 1) "Each app gets this much time. " else "") +
                     "When it's used up, the app is blocked until midnight. Today's use so far counts too."
         )
+        if (minutes in 1..(used / 60_000L).toInt()) Note(isDark, "You already used ${useText(used)} today, so it's blocked until midnight as soon as you save.", warningColor(isDark))
     }
 }
 
 /** How the last seven days went, next to the seven before. */
 @Composable
-fun WeekReportCard(isDark: Boolean, report: WeekReport, labels: Map<String, String>) = TimerCard(isDark) {
+fun WeekReportCard(isDark: Boolean, report: WeekReport, labels: Map<String, String>, screen: ScreenWeek? = null) = TimerCard(isDark) {
     CardTitle(isDark, "This week", Lucide.ChartColumn)
     Spacer(Modifier.height(8.dp))
     Note(isDark, "The last 7 days, compared with the 7 before")
@@ -678,6 +679,7 @@ fun WeekReportCard(isDark: Boolean, report: WeekReport, labels: Map<String, Stri
             }
         }
     }
+    if (screen != null) ScreenReport(isDark, screen, labels)
 }
 
 private fun change(now: Int, before: Int, unit: String): String = when {

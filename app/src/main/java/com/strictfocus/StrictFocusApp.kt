@@ -10,6 +10,7 @@ class StrictFocusApp : Application() {
         Extras.init(this)
         Plans.init(this)
         Sessions.init(this)
+        ScreenTime.init(this)
         StrictLockManager.init(this)
         FocusTimer.init(this)
         FocusRounds.init(this)

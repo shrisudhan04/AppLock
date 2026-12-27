@@ -26,12 +26,17 @@
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
         <activity android:name=".WordsActivity" android:exported="false" android:configChanges="uiMode" android:screenOrientation="portrait"/>
+        <activity android:name=".ScreenTimeActivity" android:exported="false" android:configChanges="uiMode" android:screenOrientation="portrait"/>
         <activity android:name=".ClockActivity" android:exported="false" android:screenOrientation="fullSensor"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode"/>
         <receiver android:name=".TimerReceiver" android:exported="false"/>
         <receiver android:name=".FocusWidget" android:exported="true">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/focus_widget"/>
+        </receiver>
+        <receiver android:name=".ScreenWidget" android:exported="true" android:label="@string/screen_widget_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/screen_widget"/>
         </receiver>
         <service android:name=".StrictFocusAccessibilityService"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"

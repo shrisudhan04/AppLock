@@ -15,7 +15,9 @@ data class SavedCopy(
     /** Null in a copy from before there was a choice, empty for the phone's usual voice. */
     val voice: String? = null, val words: WordOptions? = null,
     /** Null in a copy from before the theme could follow the time of day. */
-    val theme: Look? = null
+    val theme: Look? = null,
+    /** Null in a copy from before there was screen time. */
+    val screen: ScreenRules? = null
 )
 
 object Backup {
@@ -39,6 +41,7 @@ object Backup {
             .put("flashcards", Flashcards.on.value).put("hidden_flashcards", JSONArray(Flashcards.hidden.value))
             .put("voice", Speech.chosen.value.orEmpty())
             .put("words", JSONObject().put("goal", Flashcards.goal.value).put("first", Flashcards.first.value.name).put("say", Flashcards.sayItself.value).put("articles", Flashcards.askArticle.value))
+            .put("screen", ScreenTime.rules.value.let { JSONObject().put("goal", it.goal).put("remind", it.remind).put("quiet", JSONArray(it.quiet)) })
             .toString(2)
     }
 
@@ -63,6 +66,13 @@ object Backup {
             hiddenCards = if (all.has("hidden_flashcards")) apps("hidden_flashcards") else emptySet(),
             theme = Look.entries.find { it.name == all.optString("theme") },
             voice = if (all.has("voice")) all.getString("voice") else null,
+            screen = all.optJSONObject("screen")?.let { screen ->
+                val quiet = screen.getJSONArray("quiet")
+                ScreenRules(
+                    screen.getInt("goal").takeIf { it in ScreenTime.GOALS } ?: 0, screen.getInt("remind").takeIf { it in ScreenTime.REMINDERS } ?: 0,
+                    (0 until quiet.length()).map { quiet.getString(it) }.toSet()
+                )
+            },
             words = all.optJSONObject("words")?.let { words ->
                 WordOptions(words.getInt("goal").coerceIn(Flashcards.GOALS.first(), Flashcards.GOALS.last()), FirstSide.valueOf(words.getString("first")), words.getBoolean("say"), words.optBoolean("articles", true))
             }
@@ -89,6 +99,7 @@ object Backup {
             Flashcards.setSayItself(it.say)
             Flashcards.setAskArticle(it.articles)
         }
+        copy.screen?.let { ScreenTime.setRules(it) }
         copy.voice?.let { Speech.choose(it.ifEmpty { null }) }
         ClockLook.entries.find { it.name == copy.look }?.let { FocusTimer.chooseLook(it) }
         PaymentPause.choose(context, copy.payment)

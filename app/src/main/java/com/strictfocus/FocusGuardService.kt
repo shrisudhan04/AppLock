@@ -69,6 +69,12 @@ class FocusGuardService : Service() {
             if (ticks % 3 == 0) AccessibilityKeeper.bringBack(this)
             show()
             if (ticks % 10 == 0 && PaymentPause.isPaused(this)) scheduleWakeUp(this)
+            if (ticks % 10 == 5 && power.isInteractive) runCatching { ScreenReminder.check(this) }.onFailure { Log.w(TAG, "Could not remind", it) }
+            // Every day has to be kept before the phone forgets it.
+            if (ticks % 60 == 30 && (ticks % 1800 == 30 || power.isInteractive && ScreenWidget.isUsed(this))) {
+                runCatching { ScreenTime.refresh(this) }.onFailure { Log.w(TAG, "Could not read the screen time", it) }
+                ScreenWidget.update(this)
+            }
             if (ticks++ % 60 == 0) {
                 StrictLockManager.syncClock()
                 FocusClock.save()
@@ -184,7 +190,7 @@ class FocusGuardService : Service() {
 
         /** Running an hour early makes sure a scheduled block starts on time. */
         private fun isNeeded(context: Context, now: Long = FocusClock.now()): Boolean {
-            if (Plans.watchesLimits(context) || Plans.watchesPauses(context) || UninstallGuard.isGuarding(context) || PaymentPause.isPaused(context)) return true
+            if (Plans.watchesLimits(context) || Plans.watchesPauses(context) || ScreenTime.isWatching(context) || UninstallGuard.isGuarding(context) || PaymentPause.isPaused(context)) return true
             if (AccessibilityKeeper.isMissing(context)) return true
             val next = StrictLockManager.nextStart(now)
             return StrictLockManager.activeRules(now).isNotEmpty() || (next != null && next - now <= EARLY_MS)
