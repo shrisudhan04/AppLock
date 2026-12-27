@@ -223,10 +223,13 @@ private fun Dashboard(
         }
     }
 
+    val hasWords = Flashcards.cards.collectAsState().value.isNotEmpty()
+    var seen by remember { mutableIntStateOf(0) } // so often this page came to the front; words may have been answered in between
     val update by Updates.state.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            seen++
             StrictLockManager.syncClock()
             PaymentPause.end(context, inApp = true) // Fokus is open, so the payment app isn't
             access = PhoneAccess.read(context)
@@ -512,6 +515,16 @@ private fun Dashboard(
                             }
                         }
                     }
+                    if (hasWords) part("words", "words") {
+                        val minute by remember { derivedStateOf { nowMillis.longValue / 60_000 } }
+                        val goal by Flashcards.goal.collectAsState()
+                        val words by Flashcards.cards.collectAsState()
+                        val hidden by Flashcards.hidden.collectAsState()
+                        val (ready, next) = remember(minute, seen, words, hidden) { Flashcards.ready() to Flashcards.nextAt() }
+                        Box(Modifier.slideIn(1)) {
+                            WordsCard(isDark, remember(minute, seen) { Flashcards.today() }, goal, ready, next) { context.startActivity(Intent(context, WordsActivity::class.java)) }
+                        }
+                    }
                     part("stats", "stats") {
                         Box(Modifier.slideIn(1)) {
                             FocusAnalyticsCard(stats, goalMinutes, isDark) {
@@ -522,7 +535,7 @@ private fun Dashboard(
                     }
                     part("numbers", "numbers") {
                         val words by Flashcards.cards.collectAsState()
-                        DayNumbers(isDark, if (words.isEmpty()) null else Flashcards.learned(), report.tries.last(), stats.streakDays)
+                        DayNumbers(isDark, if (words.isEmpty()) null else remember(seen, words) { Flashcards.learned() }, report.tries.last(), stats.streakDays)
                     }
                     part("days", "days") { Box(Modifier.slideIn(2)) { DaysCard(isDark, goalMinutes, remember(stats) { FocusStatsStore.allDays(context) }) } }
                     part("badges", "badges") { Box(Modifier.slideIn(3)) { BadgesCard(isDark, progress) } }

@@ -188,33 +188,17 @@ internal fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> U
     if (choosing) CardOptions(isDark) { choosing = false }
     Surface(Modifier.fillMaxSize(), color = backgroundColor(isDark)) {
         if (showCards) {
-            // The sun goes down behind the card, and the hills behind that.
-            var card by remember { mutableFloatStateOf(0f) }
-            var ground by remember { mutableFloatStateOf(0f) }
-            val white = backgroundColor(isDark)
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val step = landStep(maxWidth)
-                val airy = maxHeight >= 640.dp
-                Canvas(Modifier.fillMaxSize()) {
-                    val one = step.toPx()
-                    drawRect(sky.air)
-                    if (airy && card > 0f) drawCircle(sky.sun, 17 * one, Offset(size.width * (0.5f - 0.32f * cos(sun / 180f * PI.toFloat()) * -1f), card + (1f - rise.value) * 20 * one))
-                    if (ground > 0f) land(sky, white, ground, one)
-                }
-                Column(Modifier.fillMaxSize().padding(top = statusHeight() + 14.dp).then(bottom)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            LockText(title, mainTextColor(isDark), 17, LabelWeight, align = TextAlign.Start)
-                            LockText(if (remaining > 0) "${timeLeft(remaining)} left" else "", mutedColor(isDark), 13, align = TextAlign.Start)
-                        }
-                        icons()
+            CardStage(isDark, sky, sun, onArticle = { article = it }, top = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        LockText(title, mainTextColor(isDark), 17, LabelWeight, align = TextAlign.Start)
+                        LockText(if (remaining > 0) "${timeLeft(remaining)} left" else "", mutedColor(isDark), 13, align = TextAlign.Start)
                     }
-                    val words = note ?: reason
-                    if (words.isNotBlank()) LockText(words, mutedColor(isDark), 13, modifier = Modifier.fillMaxWidth(), align = TextAlign.Start)
-                    WordDeck(isDark, Modifier.weight(1f).padding(top = if (airy) 50.dp else 12.dp, bottom = 8.dp), onCard = { card = it }, onGround = { ground = it }, onArticle = { article = it })
-                    leave(ButtonKind.Secondary)
+                    icons()
                 }
-            }
+                val words = note ?: reason
+                if (words.isNotBlank()) LockText(words, mutedColor(isDark), 13, modifier = Modifier.fillMaxWidth(), align = TextAlign.Start)
+            }) { leave(ButtonKind.Secondary) }
         } else BoxWithConstraints(Modifier.fillMaxSize()) {
             val large = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
             val head = statusHeight() + 104.dp * large
@@ -250,12 +234,38 @@ internal fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> U
     }
 }
 
+/** The cards under the [sky]: the sun stands behind them, [sun] degrees on its way, and the hills behind that. */
+@Composable
+internal fun CardStage(
+    isDark: Boolean, sky: Sky, sun: Float, onArticle: (String?) -> Unit, onCount: (Int) -> Unit = {}, top: @Composable ColumnScope.() -> Unit, bottom: @Composable () -> Unit
+) {
+    var card by remember { mutableFloatStateOf(0f) }
+    var ground by remember { mutableFloatStateOf(0f) }
+    val rise = rememberGrow()
+    val white = backgroundColor(isDark)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val step = landStep(maxWidth)
+        val airy = maxHeight >= 640.dp
+        Canvas(Modifier.fillMaxSize()) {
+            val one = step.toPx()
+            drawRect(sky.air)
+            if (airy && card > 0f) drawCircle(sky.sun, 17 * one, Offset(size.width * (0.5f + 0.32f * cos(sun / 180f * PI.toFloat())), card + (1f - rise.value) * 20 * one))
+            if (ground > 0f) land(sky, white, ground, one)
+        }
+        Column(Modifier.fillMaxSize().padding(top = statusHeight() + 14.dp).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 22.dp, end = 22.dp, bottom = 18.dp)) {
+            top()
+            WordDeck(isDark, Modifier.weight(1f).padding(top = if (airy) 50.dp else 12.dp, bottom = 8.dp), onCard = { card = it }, onGround = { ground = it }, onArticle = onArticle, onCount = onCount)
+            bottom()
+        }
+    }
+}
+
 /** The minutes that are left; in the last one the seconds. */
 internal fun timeLeft(millis: Long): String = if (millis in 1..59_999L) "${(millis + 999) / 1000} s" else formatRemaining(millis.coerceAtLeast(0L))
 
 /** Says with its color whether it is [chosen]; null for one that only opens something. */
 @Composable
-private fun TopIcon(isDark: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, chosen: Boolean?, onTap: () -> Unit) = TapSurface(
+internal fun TopIcon(isDark: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, chosen: Boolean?, onTap: () -> Unit) = TapSurface(
     onTap, Modifier.size(38.dp).semantics {
         contentDescription = label
         if (chosen != null) selected = chosen

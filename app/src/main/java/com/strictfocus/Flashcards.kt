@@ -155,6 +155,13 @@ object WordPlan {
         return ready.map { it to stateOf(it, answered) }.minWith(compareBy({ !it.second.hard }, { isDone(it.first, it.second) }, { it.second.until })).first
     }
 
+    /** How many words wait for an answer today: those that are due, and as many new ones as may still be started. */
+    fun ready(cards: List<WordCard>, answered: Map<String, WordState>, now: Long, newLeft: Int): Int {
+        val open = cards.associateWith { stateOf(it, answered) }.filterNot { (card, state) -> isDone(card, state) }
+        val (new, old) = open.entries.partition { isNew(it.key, it.value) }
+        return old.count { it.value.until <= now } + min(new.size, newLeft)
+    }
+
     /** When the first resting word comes back, or the next new one may be started. */
     fun nextAt(cards: List<WordCard>, answered: Map<String, WordState>, now: Long, newLeft: Int = Int.MAX_VALUE): Long? {
         val states = cards.associateWith { stateOf(it, answered) }
@@ -207,6 +214,9 @@ object Flashcards {
     private val says = MutableStateFlow(false)
     /** The German is said as soon as it is in sight. */
     val sayItself: StateFlow<Boolean> = says
+    private val asks = MutableStateFlow(true)
+    /** Der, die or das is chosen before the card turns. */
+    val askArticle: StateFlow<Boolean> = asks
 
     /** The last answer and how everything was before it. */
     private class Before(val card: WordCard, val state: String?, val day: String?, val today: Int, val goalDay: String?, val streak: Int, val wasNew: Boolean, val known: Set<String>)
@@ -222,6 +232,7 @@ object Flashcards {
         aim.value = prefs.getInt("goal", 10)
         side.value = FirstSide.entries.find { it.name == prefs.getString("first", null) } ?: FirstSide.English
         says.value = prefs.getBoolean("say", false)
+        asks.value = prefs.getBoolean("articles", true)
         // The copy comes first: the phone may not let Deutschly start in the background.
         scope.launch {
             busy.withLock { if (words.value.isEmpty()) runCatching { words.value = readCards(copy.readFully().decodeToString()) } }
@@ -252,6 +263,11 @@ object Flashcards {
     fun setSayItself(value: Boolean) {
         says.value = value
         prefs.edit().putBoolean("say", value).apply()
+    }
+
+    fun setAskArticle(value: Boolean) {
+        asks.value = value
+        prefs.edit().putBoolean("articles", value).apply()
     }
 
     fun source(): Source = when {
@@ -301,6 +317,8 @@ object Flashcards {
     fun more(): WordCard? = WordPlan.more(chosen(), answered(), shown(), newLeft(System.currentTimeMillis()))?.also(::show)
 
     fun nextAt(now: Long = System.currentTimeMillis()): Long? = WordPlan.nextAt(chosen(), answered(), now, newLeft(now))
+
+    fun ready(now: Long = System.currentTimeMillis()): Int = WordPlan.ready(chosen(), answered(), now, newLeft(now))
 
     /** True when this answer reaches the day's goal. It can be taken back until it is sent. */
     fun answer(card: WordCard, grade: Grade, now: Long = System.currentTimeMillis()): Boolean {

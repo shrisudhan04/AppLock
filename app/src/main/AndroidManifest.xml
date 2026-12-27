@@ -25,6 +25,7 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
+        <activity android:name=".WordsActivity" android:exported="false" android:configChanges="uiMode" android:screenOrientation="portrait"/>
         <activity android:name=".ClockActivity" android:exported="false" android:screenOrientation="fullSensor"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode"/>
         <receiver android:name=".TimerReceiver" android:exported="false"/>

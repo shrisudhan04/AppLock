@@ -1,5 +1,7 @@
 package com.strictfocus
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.stateDescription
@@ -67,10 +69,10 @@ import kotlin.math.sin
 
 /**
  * The words of the chosen categories, one after another. Every answer decides when that word returns.
- * [onArticle] gets to know the article in sight, and [onCard] where the card begins and [onGround] where the plain ground does, both from the top of the screen.
+ * [onArticle] gets to know the article in sight, [onCount] how many cards were answered today, and [onCard] where the card begins and [onGround] where the plain ground does, both from the top of the screen.
  */
 @Composable
-internal fun WordDeck(isDark: Boolean, modifier: Modifier, onCard: (Float) -> Unit = {}, onGround: (Float) -> Unit = {}, onArticle: (String?) -> Unit = {}) {
+internal fun WordDeck(isDark: Boolean, modifier: Modifier, onCard: (Float) -> Unit = {}, onGround: (Float) -> Unit = {}, onArticle: (String?) -> Unit = {}, onCount: (Int) -> Unit = {}) {
     val hidden by Flashcards.hidden.collectAsState()
     var round by rememberSaveable { mutableIntStateOf(0) }
     var kept by rememberSaveable { mutableStateOf<String?>(null) }
@@ -84,6 +86,7 @@ internal fun WordDeck(isDark: Boolean, modifier: Modifier, onCard: (Float) -> Un
     var party by remember { mutableStateOf(false) }
     var isBack by remember { mutableStateOf(false) } // came again after Undo
     val undoable by Flashcards.undoable.collectAsState()
+    LaunchedEffect(done) { onCount(done) }
 
     fun take() {
         card = Flashcards.next() ?: if (goesOn) Flashcards.more() else null
@@ -184,6 +187,9 @@ private fun GoalReached(isDark: Boolean, roomy: Boolean, done: Int, onOn: () -> 
     }
 }
 
+/** Der, die or das: which one is [right], and which was [chosen]; empty for "I don't know". */
+private class ArticleQuestion(val right: String, val chosen: String?, val onChoose: (String) -> Unit)
+
 /** How far a card is swiped before it counts: left is hard, up is medium, right is easy. */
 private val SWIPE = 96.dp
 
@@ -197,6 +203,13 @@ private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, mod
     val listens = remember { WordPlan.isStrong(card, state) } && voice != Speech.State.NoGerman
     val faces = remember(side, listens) { if (listens) Faces(card.front, card.back, false) else facesOf(card, side, state) }
     var turned by rememberSaveable { mutableStateOf(startsTurned) }
+    // The article is asked before the card turns, but not where the German stands or sounds first, nor again after Undo.
+    val wanted = rememberSaveable { Flashcards.askArticle.value && !startsTurned }
+    val right = articleOf(card).takeIf { wanted && !listens && !faces.germanFirst }
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    val open = right != null && chosen == null
+    // A wrong article is a forgotten word: that was counted at once, and only the way on is left.
+    val wrong by rememberUpdatedState(right != null && chosen != null && chosen != right)
     val come = remember { Animatable(0f) }
     LaunchedEffect(Unit) { come.animateTo(1f, tween(320, easing = DaybookEase)) }
     val turn = remember { Animatable(if (turned) 180f else 0f) }
@@ -225,7 +238,7 @@ private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, mod
         if (given == null) {
             given = grade
             if (!felt) touch.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onAnswer(grade)
+            if (!wrong) onAnswer(grade)
             scope.launch {
                 val away = tween<Float>(240, easing = DaybookEase)
                 when (grade) {
@@ -235,6 +248,14 @@ private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, mod
                 }
                 onGone()
             }
+        }
+    }
+    val choose = { article: String ->
+        if (chosen == null) {
+            touch.performHapticFeedback(if (article == right) HapticFeedbackType.TextHandleMove else HapticFeedbackType.LongPress)
+            chosen = article
+            if (article != right) onAnswer(Grade.Hard)
+            turned = true
         }
     }
     val far = with(density) { SWIPE.toPx() }
@@ -278,7 +299,7 @@ private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, mod
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput || !turned || given != null) return Offset.Zero
+                if (source != NestedScrollSource.UserInput || !turned || wrong || given != null) return Offset.Zero
                 if (consumed.y != 0f) scrolled = true
                 if (scrolled || available.y >= 0f) return Offset.Zero
                 lift(available.y)
@@ -311,14 +332,14 @@ private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, mod
             // The phone's own "back" swipe starts near the same edge.
             .then(if (turned) Modifier.systemGestureExclusion() else Modifier)
             .draggable(
-                rememberDraggableState { pull = pull.copy(x = pull.x + it) }, Orientation.Horizontal, enabled = turned && given == null,
+                rememberDraggableState { pull = pull.copy(x = (pull.x + it).let { to -> if (wrong) to.coerceAtMost(-x.value) else to }) }, Orientation.Horizontal, enabled = turned && given == null,
                 onDragStopped = { letGo(Orientation.Horizontal, it) }
             ).draggable(
-                rememberDraggableState { lift(it) }, Orientation.Vertical, enabled = turned && given == null,
+                rememberDraggableState { if (!wrong) lift(it) }, Orientation.Vertical, enabled = turned && given == null, // or the swipe would count as a tap
                 onDragStopped = { letGo(Orientation.Vertical, it) }
             ).nestedScroll(lifts)
         ) {
-            WordFace(isDark, card, faces, tone, turn.value, german, article, problem, listens, { way()?.let { toneFill(isDark, gradeTone(it)) to sure() } }) { if (given == null) turned = !turned }
+            WordFace(isDark, card, faces, tone, turn.value, german, article, problem, listens, right?.let { ArticleQuestion(it, chosen, choose) }, { way()?.let { toneFill(isDark, gradeTone(it)) to sure() } }) { if (given == null) turned = !turned }
             val grade by remember { derivedStateOf { way() } }
             grade?.let {
                 Box(
@@ -334,7 +355,14 @@ private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, mod
     Spacer(Modifier.height(if (size.height > with(density) { 260.dp.toPx() }) 34.dp else 8.dp))
     val today = remember { System.currentTimeMillis() }
     Row(Modifier.fillMaxWidth().onGloballyPositioned { onGround(it.positionInRoot().y) }.heightIn(min = 54.dp).height(IntrinsicSize.Min)) {
-        if (!turned && !listens) TapSurface({ turned = true }, Modifier.weight(1f).fillMaxHeight(), shape = CircleShape) {
+        if (open) TapSurface({ choose("") }, Modifier.weight(1f).fillMaxHeight(), shape = CircleShape) {
+            Box(contentAlignment = Alignment.Center) { CardText("I don't know", mainTextColor(isDark), 15, LabelWeight) }
+        } else if (turned && wrong) TapSurface({ give(Grade.Hard) }, Modifier.weight(1f).fillMaxHeight(), shape = CircleShape) {
+            Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                CardText("Next word", mainTextColor(isDark), 15, LabelWeight)
+                CardText("This one comes back in ${WordPlan.returns(state, Grade.Hard, today)}", mutedColor(isDark), 12)
+            }
+        } else if (!turned && !listens) TapSurface({ turned = true }, Modifier.weight(1f).fillMaxHeight(), shape = CircleShape) {
             Box(contentAlignment = Alignment.Center) { CardText("Show the answer", mainTextColor(isDark), 15, LabelWeight) }
         } else if (turned) Grade.entries.forEach { grade ->
             TapSurface(
@@ -396,7 +424,7 @@ internal fun inArticleColors(isDark: Boolean, category: String, text: String, is
 
 /** The card itself, turned by [angle] degrees. [wash] is the color it takes on while it is swiped, and how much of it. */
 @Composable
-private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, angle: Float, german: String?, article: String?, problem: String?, listens: Boolean, wash: () -> Pair<Color, Float>?, onTurn: () -> Unit) {
+private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, angle: Float, german: String?, article: String?, problem: String?, listens: Boolean, question: ArticleQuestion?, wash: () -> Pair<Color, Float>?, onTurn: () -> Unit) {
     val back = angle > 90f
     Surface(
         Modifier.fillMaxSize().graphicsLayer {
@@ -405,7 +433,7 @@ private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, 
             val small = 1f - 0.05f * sin(angle / 180f * PI.toFloat())
             scaleX = small
             scaleY = small
-        }.clip(RoundedCornerShape(28.dp)).clickable(onClickLabel = "Turn the card", onClick = onTurn),
+        }.clip(RoundedCornerShape(28.dp)).clickable(enabled = question == null || question.chosen != null, onClickLabel = "Turn the card", onClick = onTurn),
         shape = RoundedCornerShape(28.dp), color = surfaceColor(isDark)
     ) { BoxWithConstraints(Modifier.drawBehind {
         wash()?.let { (color, much) ->
@@ -429,15 +457,24 @@ private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, 
                 if (listens && !back) ListenFace(isDark, german.orEmpty(), if (tight) 72.dp else 108.dp, if (tight) 12.dp else 32.dp, onTurn)
                 else key(back) {
                     if (article != null) Box(Modifier.clearAndSetSemantics { }) { ArticleSun(isDark, article, round) } // the word is read with it
-                    else if (roomy && !back) WordSun(isDark, round)
-                    if (article != null || (roomy && !back)) Spacer(Modifier.height(if (tight) 12.dp else 22.dp))
+                    else if (roomy && !back && question == null) WordSun(isDark, round)
+                    if (back && !question?.chosen.isNullOrEmpty()) Verdict(isDark, question!!.chosen!!, question.right)
+                    if (article != null || (roomy && !back && question == null)) Spacer(Modifier.height(if (tight) 12.dp else 22.dp))
                     val text = if (back) faces.back else faces.front
                     // The article stands in the circle; what is left is the word, or for a pattern the ending it is about.
-                    val rest = if (article != null && back != faces.germanFirst) text.trim().removePrefix(article).trim().ifEmpty { faces.front.substringBefore(':').trim() } else text
+                    val rest = if (article != null && back != faces.germanFirst) text.trim().removePrefix(article).trim().ifEmpty { faces.front.substringBefore(':').trim() }
+                    else if (question != null && card.category == "Patterns") text.substringBefore(':').trim() // the suns ask the rest
+                    else text
                     CardText(
                         inArticleColors(isDark, card.category, rest, back != faces.germanFirst), mainTextColor(isDark), if (rest.length <= (if (short) 12 else 22)) 30 else if (rest.length <= 60) 22 else 17, HeadingWeight,
                         modifier = Modifier.comesUp(if (back) 60 else 0).then(if (rest == text) Modifier else Modifier.clearAndSetSemantics { this.text = AnnotatedString(text) })
                     )
+                }
+                if (question != null && !back) {
+                    Spacer(Modifier.height(if (short) 10.dp else if (tight) 18.dp else 36.dp))
+                    val gap = if (short) 10.dp else 14.dp
+                    ArticleChoice(isDark, minOf(if (short) 52.dp else if (tight) 64.dp else 84.dp, (this@BoxWithConstraints.maxWidth - 40.dp - gap * 2) / 3), gap, question.chosen, question.onChoose)
+                    Spacer(Modifier.height(8.dp)) // room for the one that grows
                 }
                 if (back) Column(Modifier.comesUp(180), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (card.category != "Patterns" && card.category != "Prepositions") {
@@ -464,6 +501,17 @@ private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, 
             }
         }
     } }
+}
+
+/** Whether the article was right, under its sun. */
+@Composable
+private fun Verdict(isDark: Boolean, chosen: String, right: String) = Row(
+    Modifier.padding(top = 10.dp).comesUp(60).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)
+) {
+    val color = toneColor(isDark, if (chosen == right) Tone.Green else Tone.Red)
+    Icon(if (chosen == right) Lucide.Check else Lucide.X, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+    CardText(if (chosen == right) "Right" else "You chose $chosen", color, 13, LabelWeight)
 }
 
 /** Asks a word by its sound: only the sun to tap, and the way to the answer. */
@@ -565,6 +613,7 @@ internal fun FlashcardSettings(isDark: Boolean) {
         val goal by Flashcards.goal.collectAsState()
         val first by Flashcards.first.collectAsState()
         val says by Flashcards.sayItself.collectAsState()
+        val asks by Flashcards.askArticle.collectAsState()
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             FieldLabel(isDark, "Cards a day")
             Segmented(isDark, Flashcards.GOALS.map { Segment(it, "$it") }, goal, fill = true) { Flashcards.setGoal(it) }
@@ -576,6 +625,10 @@ internal fun FlashcardSettings(isDark: Boolean) {
         HorizontalDivider(color = lineColor(isDark))
         SettingLine(isDark, "Pronounce by itself", "Says the German as soon as you see it.") {
             OneSwitch(isDark, says, "Pronounce by itself") { Flashcards.setSayItself(it) }
+        }
+        HorizontalDivider(color = lineColor(isDark))
+        SettingLine(isDark, "Ask for the article", "You choose der, die or das before the card turns. Not when German is shown first.") {
+            OneSwitch(isDark, asks, "Ask for the article") { Flashcards.setAskArticle(it) }
         }
         HorizontalDivider(color = lineColor(isDark))
         FieldLabel(isDark, "Categories")

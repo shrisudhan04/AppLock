@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** How the flashcards are practised. */
-data class WordOptions(val goal: Int, val first: FirstSide, val say: Boolean)
+data class WordOptions(val goal: Int, val first: FirstSide, val say: Boolean, val articles: Boolean)
 
 /** What the user set up, as one file: to keep, or to bring to another phone. Blocks are not in it. */
 data class SavedCopy(
@@ -38,7 +38,7 @@ object Backup {
             .put("payment", JSONArray(PaymentPause.apps))
             .put("flashcards", Flashcards.on.value).put("hidden_flashcards", JSONArray(Flashcards.hidden.value))
             .put("voice", Speech.chosen.value.orEmpty())
-            .put("words", JSONObject().put("goal", Flashcards.goal.value).put("first", Flashcards.first.value.name).put("say", Flashcards.sayItself.value))
+            .put("words", JSONObject().put("goal", Flashcards.goal.value).put("first", Flashcards.first.value.name).put("say", Flashcards.sayItself.value).put("articles", Flashcards.askArticle.value))
             .toString(2)
     }
 
@@ -64,7 +64,7 @@ object Backup {
             theme = Look.entries.find { it.name == all.optString("theme") },
             voice = if (all.has("voice")) all.getString("voice") else null,
             words = all.optJSONObject("words")?.let { words ->
-                WordOptions(words.getInt("goal").coerceIn(Flashcards.GOALS.first(), Flashcards.GOALS.last()), FirstSide.valueOf(words.getString("first")), words.getBoolean("say"))
+                WordOptions(words.getInt("goal").coerceIn(Flashcards.GOALS.first(), Flashcards.GOALS.last()), FirstSide.valueOf(words.getString("first")), words.getBoolean("say"), words.optBoolean("articles", true))
             }
         )
     }.getOrNull()
@@ -87,6 +87,7 @@ object Backup {
             Flashcards.setGoal(it.goal)
             Flashcards.setFirst(it.first)
             Flashcards.setSayItself(it.say)
+            Flashcards.setAskArticle(it.articles)
         }
         copy.voice?.let { Speech.choose(it.ifEmpty { null }) }
         ClockLook.entries.find { it.name == copy.look }?.let { FocusTimer.chooseLook(it) }

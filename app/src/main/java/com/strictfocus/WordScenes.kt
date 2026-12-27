@@ -4,13 +4,17 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -30,9 +34,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 /*
  * The circle over a word. It is a sun while the word is asked; with the answer it carries the article and
@@ -83,11 +89,38 @@ internal fun ArticleSun(isDark: Boolean, article: String, size: Dp) {
     Box(
         Modifier.size(size).speaking(speaking == WORD).graphicsLayer { scaleX = grow.value; scaleY = grow.value }.clip(CircleShape).background(color.value),
         contentAlignment = Alignment.Center
-    ) {
-        // Grows with the phone's text size, but never out of its circle.
-        val text = with(LocalDensity.current) { minOf((size.value * 0.29f).sp.toPx(), size.toPx() * 0.4f).toSp() }
-        androidx.compose.material3.Text(article, color = toneOn(isDark, tone), fontSize = text, fontFamily = UiFont, fontWeight = LabelWeight, maxLines = 1)
+    ) { ArticleText(article, toneOn(isDark, tone), size) }
+}
+
+/** Three suns to choose from. The one that was [chosen] grows and the others fade. */
+@Composable
+internal fun ArticleChoice(isDark: Boolean, size: Dp, gap: Dp, chosen: String?, onChoose: (String) -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+    listOf("der", "die", "das").forEachIndexed { i, article ->
+        val come = remember { Animatable(0f) }
+        LaunchedEffect(Unit) {
+            delay(120L + i * 90)
+            come.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 260f))
+        }
+        val seen by animateFloatAsState(if (chosen == null || chosen == article) 1f else 0.25f, tween(220), label = "seen")
+        val large by animateFloatAsState(if (chosen == article) 1.12f else 1f, spring(dampingRatio = 0.5f, stiffness = 400f), label = "large")
+        val tone = articleTone(article)
+        Box(
+            Modifier.size(size).graphicsLayer {
+                scaleX = (0.6f + 0.4f * come.value) * large
+                scaleY = scaleX
+                translationY = (1f - come.value) * 18.dp.toPx()
+                alpha = (come.value * seen).coerceIn(0f, 1f)
+            }.clip(CircleShape).background(toneFill(isDark, tone)).clickable(enabled = chosen == null, role = Role.Button) { onChoose(article) },
+            contentAlignment = Alignment.Center
+        ) { ArticleText(article, toneOn(isDark, tone), size) }
     }
+}
+
+/** Grows with the phone's text size, but never out of its circle. */
+@Composable
+private fun ArticleText(article: String, color: Color, circle: Dp) {
+    val text = with(LocalDensity.current) { minOf((circle.value * 0.29f).sp.toPx(), circle.toPx() * 0.4f).toSp() }
+    androidx.compose.material3.Text(article, color = color, fontSize = text, fontFamily = UiFont, fontWeight = LabelWeight, maxLines = 1)
 }
 
 /** Comes up softly, [after] so many milliseconds. */
