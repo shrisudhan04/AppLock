@@ -5,7 +5,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.animateFloat
@@ -193,7 +192,7 @@ internal fun PauseScreen(isDark: Boolean, packageName: String, seconds: Int, onO
                     Row(Modifier.heightIn(min = 44.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (left <= 0) listOf(5, 15, 30).forEach { minutes ->
                             TapSurface(
-                                { onOpen(minutes) }, Modifier.weight(1f).heightIn(min = 44.dp).semantics { contentDescription = "Open $minutes min" }, shape = CircleShape,
+                                { onOpen(minutes) }, Modifier.weight(1f).heightIn(min = 44.dp).semantics { contentDescription = "Open $minutes min" }, shape = ButtonShape,
                                 color = fieldColor(isDark)
                             ) { Box(contentAlignment = Alignment.Center) { LockText(if (large > 1.15f) "$minutes min" else "Open $minutes min", mainTextColor(isDark), 13, LabelWeight) } }
                         }

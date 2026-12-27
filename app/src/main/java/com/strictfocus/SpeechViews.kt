@@ -30,7 +30,7 @@ internal fun SpeakButton(isDark: Boolean, text: String, tone: Tone, tag: String 
     val speaking by Speech.speaking.collectAsState()
     val now = speaking == tag
     TapSurface(
-        { Speech.say(text, tag) }, Modifier.speaking(now).size(44.dp).semantics { contentDescription = "Pronounce" }, shape = CircleShape,
+        { Speech.say(text, tag) }, Modifier.speaking(now).size(44.dp).semantics { contentDescription = "Pronounce" }, shape = ButtonShape,
         color = if (now) toneFill(isDark, tone) else toneSoft(isDark, tone)
     ) {
         Box(contentAlignment = Alignment.Center) {

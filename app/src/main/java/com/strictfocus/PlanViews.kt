@@ -239,7 +239,7 @@ private fun CardHead(isDark: Boolean, title: String, text: String, icon: ImageVe
     Row(verticalAlignment = Alignment.CenterVertically) {
         CardTitle(isDark, title, icon, Modifier.weight(1f))
         Spacer(Modifier.width(10.dp))
-        OneIconButton(isDark, Lucide.Plus, "Add to $title", Modifier.background(fieldColor(isDark), CircleShape), 18.dp, mainTextColor(isDark), onAdd)
+        OneIconButton(isDark, Lucide.Plus, "Add to $title", Modifier.background(fieldColor(isDark), ButtonShape), 18.dp, mainTextColor(isDark), onAdd)
     }
     Spacer(Modifier.height(4.dp))
     Note(isDark, text)
@@ -309,7 +309,7 @@ internal fun AppsButton(
     blocked: Map<String, Long> = emptyMap(), icons: Boolean = false, onChange: (Set<String>) -> Unit
 ) {
     var choosing by remember { mutableStateOf(false) }
-    TapSurface({ choosing = true }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = fieldColor(isDark)) { Column {
+    TapSurface({ choosing = true }, Modifier.fillMaxWidth(), shape = TileShape, color = fieldColor(isDark)) { Column {
         Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 RowTitle(isDark, if (chosen.isEmpty()) empty else appCount(chosen))
@@ -420,7 +420,7 @@ internal fun GroupChips(
 
 @Composable
 internal fun TimeButton(isDark: Boolean, label: String, minutes: Int, modifier: Modifier, onClick: () -> Unit) = TapSurface(
-    onClick, modifier, shape = RoundedCornerShape(18.dp), color = fieldColor(isDark)
+    onClick, modifier, shape = TileShape, color = fieldColor(isDark)
 ) {
     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Lucide.Clock, null, tint = faintColor(isDark), modifier = Modifier.size(16.dp))
@@ -429,30 +429,6 @@ internal fun TimeButton(isDark: Boolean, label: String, minutes: Int, modifier: 
             Note(isDark, label)
             RowTitle(isDark, clock(minutes))
         }
-    }
-}
-
-@Composable
-private fun GroupDialog(isDark: Boolean, group: AppGroup, apps: List<InstalledApp>, isNew: Boolean, onClose: () -> Unit) {
-    var draft by remember { mutableStateOf(group) }
-    EditDialog(
-        isDark, if (isNew) "New group" else "Edit group", draft, onClose,
-        onSave = {
-            when {
-                draft.name.isBlank() -> "Give the group a name."
-                draft.packages.isEmpty() -> "Choose at least one app."
-                else -> {
-                    Plans.saveGroup(draft.copy(name = draft.name.trim()))
-                    onClose()
-                    null
-                }
-            }
-        },
-        onDelete = if (isNew) null else ({ Plans.removeGroup(group.id); onClose() })
-    ) {
-        NameField(isDark, draft.name, "Social, games…") { draft = draft.copy(name = it) }
-        AppsButton(isDark, apps, draft.packages) { draft = draft.copy(packages = it) }
-        if (!isNew) Note(isDark, "Schedules keep the apps they were saved with.")
     }
 }
 
@@ -501,63 +477,6 @@ private fun PauseDialog(isDark: Boolean, data: PlanData, apps: List<InstalledApp
             Segmented(isDark, listOf(5, 10, 20, 30).map { Segment(it, "$it s") }, seconds, fill = true) { seconds = it }
         }
         Note(isDark, "Then you choose: open it for 5, 15 or 30 minutes, or leave it closed. When the time is over, it asks again.")
-    }
-}
-
-@Composable
-internal fun LimitDialog(
-    isDark: Boolean, packages: Set<String>, apps: List<InstalledApp>, data: PlanData, byOpens: Boolean, first: Int = 30, used: Long = 0L, onClose: () -> Unit
-) {
-    val edited = packages.singleOrNull()
-    var chosen by remember { mutableStateOf(packages) }
-    var minutes by remember { mutableIntStateOf(data.limits[edited] ?: first) }
-    var opens by remember { mutableStateOf(byOpens) }
-    var times by remember { mutableIntStateOf(data.opens[edited] ?: 5) }
-    EditDialog(
-        isDark, if (edited != null) "Daily limit" else "New daily limit", listOf(chosen, minutes, opens, times), onClose,
-        onSave = {
-            when {
-                chosen.isEmpty() -> "Choose at least one app."
-                !opens && minutes < 1 -> "Set at least 1 minute."
-                else -> {
-                    if (opens) Plans.setOpens(chosen, times) else Plans.setLimits(chosen, minutes)
-                    onClose()
-                    null
-                }
-            }
-        },
-        onDelete = edited?.takeIf { it in if (byOpens) data.opens else data.limits }?.let { { if (opens) Plans.removeOpens(it) else Plans.removeLimit(it); onClose() } }
-    ) {
-        if (edited != null) RowTitle(isDark, apps.find { it.packageName == edited }?.label ?: appName(LocalContext.current, edited))
-        else {
-            AppsButton(isDark, apps, chosen) { chosen = it }
-            Segmented(isDark, listOf(Segment(false, "Time"), Segment(true, "Opens")), opens, fill = true) { opens = it }
-        }
-        if (opens) {
-            NumberField(isDark, "Times a day", times.toLong(), 99, Modifier.fillMaxWidth(), min = 1) { times = it.toInt() }
-            Row(Modifier.sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(3, 5, 10, 20).forEach { amount -> FilterButton(isDark, "$amount times", times == amount) { times = amount } }
-            }
-            Note(
-                isDark, (if (edited == null && chosen.size > 1) "For each app. " else "") +
-                        "The next time after that, the app is blocked until midnight. Coming back within a minute doesn't count, today's opens so far do."
-            )
-            return@EditDialog
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            NumberField(isDark, "Hours a day", minutes / 60L, 23, Modifier.weight(1f)) { minutes = it.toInt() * 60 + minutes % 60 }
-            NumberField(isDark, "Minutes a day", minutes % 60L, 59, Modifier.weight(1f)) { minutes = minutes / 60 * 60 + it.toInt() }
-        }
-        Row(Modifier.sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(15 to "15 min", 30 to "30 min", 60 to "1 hour", 120 to "2 hours").forEach { (amount, label) ->
-                FilterButton(isDark, label, minutes == amount) { minutes = amount }
-            }
-        }
-        Note(
-            isDark, (if (edited == null && chosen.size > 1) "Each app gets this much time. " else "") +
-                    "When it's used up, the app is blocked until midnight. Today's use so far counts too."
-        )
-        if (minutes in 1..(used / 60_000L).toInt()) Note(isDark, "You already used ${useText(used)} today, so it's blocked until midnight as soon as you save.", warningColor(isDark))
     }
 }
 

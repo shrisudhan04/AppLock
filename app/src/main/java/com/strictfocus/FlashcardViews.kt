@@ -20,7 +20,6 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
@@ -381,7 +380,7 @@ private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, mod
                 Box(
                     Modifier.align(if (it == Grade.Easy) Alignment.TopStart else if (it == Grade.Hard) Alignment.TopEnd else Alignment.BottomCenter).padding(14.dp)
                         .graphicsLayer { alpha = sure(); rotationZ = if (it == Grade.Easy) -8f else if (it == Grade.Hard) 8f else 0f }
-                        .clip(CircleShape).background(toneFill(isDark, gradeTone(it))).padding(horizontal = 12.dp, vertical = 5.dp)
+                        .clip(ButtonShape).background(toneFill(isDark, gradeTone(it))).padding(horizontal = 12.dp, vertical = 5.dp)
                 ) { CardText("${it.label} · ${WordPlan.returns(state, it, now)}", toneOn(isDark, gradeTone(it)), 15, LabelWeight) }
             }
         }
@@ -391,14 +390,14 @@ private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, mod
     Spacer(Modifier.height(if (size.height > with(density) { 260.dp.toPx() }) 34.dp else 8.dp))
     val today = remember { System.currentTimeMillis() }
     Row(Modifier.fillMaxWidth().onGloballyPositioned { onGround(it.positionInRoot().y) }.heightIn(min = 54.dp).height(IntrinsicSize.Min)) {
-        if (open) TapSurface({ choose("") }, Modifier.weight(1f).fillMaxHeight(), shape = CircleShape) {
+        if (open) TapSurface({ choose("") }, Modifier.weight(1f).fillMaxHeight(), shape = ButtonShape) {
             Box(contentAlignment = Alignment.Center) { CardText("I don't know", mainTextColor(isDark), 15, LabelWeight) }
-        } else if (turned && wrong) TapSurface({ give(Grade.Hard) }, Modifier.weight(1f).fillMaxHeight(), shape = CircleShape) {
+        } else if (turned && wrong) TapSurface({ give(Grade.Hard) }, Modifier.weight(1f).fillMaxHeight(), shape = ButtonShape) {
             Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 CardText("Next word", mainTextColor(isDark), 15, LabelWeight)
                 CardText("This one comes back in ${WordPlan.returns(state, Grade.Hard, today)}", mutedColor(isDark), 12)
             }
-        } else if (!turned && !listens) TapSurface({ turned = true }, Modifier.weight(1f).fillMaxHeight(), shape = CircleShape) {
+        } else if (!turned && !listens) TapSurface({ turned = true }, Modifier.weight(1f).fillMaxHeight(), shape = ButtonShape) {
             Box(contentAlignment = Alignment.Center) { CardText("Show the answer", mainTextColor(isDark), 15, LabelWeight) }
         } else if (turned) Grade.entries.forEach { grade ->
             TapSurface(

@@ -1,7 +1,6 @@
 package com.strictfocus
 
 import androidx.compose.ui.semantics.role
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.ui.platform.LocalContext
@@ -118,7 +117,7 @@ fun SessionRow(isDark: Boolean, sessions: List<Session>, onStart: (Session) -> U
 ) {
     sessions.forEach { session ->
         Row(
-            Modifier.clip(CircleShape).combinedClickable(
+            Modifier.clip(ButtonShape).combinedClickable(
                 role = Role.Button, onLongClickLabel = "Change ${session.name}", onLongClick = { onEdit(session) },
                 onClick = { if (session.packages.isEmpty()) onEdit(session) else onStart(session) }
             ).background(fieldColor(isDark)).heightIn(min = 42.dp).padding(start = 13.dp, end = 17.dp),
@@ -131,7 +130,7 @@ fun SessionRow(isDark: Boolean, sessions: List<Session>, onStart: (Session) -> U
             )
         }
     }
-    OneIconButton(isDark, Lucide.Plus, "New session", Modifier.size(42.dp).background(fieldColor(isDark), CircleShape), 17.dp, mainTextColor(isDark)) {
+    OneIconButton(isDark, Lucide.Plus, "New session", Modifier.size(42.dp).background(fieldColor(isDark), ButtonShape), 17.dp, mainTextColor(isDark)) {
         onEdit(Session(Plans.newId(), "", SessionIcon.Calm, SessionKind.Length, 25))
     }
 }
@@ -163,8 +162,8 @@ fun SessionDialog(isDark: Boolean, session: Session, apps: List<InstalledApp>, i
                 val on = icon == draft.icon
                 val tone = toneOf(icon.ordinal + 1)
                 Surface(
-                    shape = CircleShape, color = if (on) toneFill(isDark, tone) else fieldColor(isDark),
-                    modifier = Modifier.clip(CircleShape)
+                    shape = ButtonShape, color = if (on) toneFill(isDark, tone) else fieldColor(isDark),
+                    modifier = Modifier.clip(ButtonShape)
                         .selectable(on, role = Role.RadioButton) { draft = draft.copy(icon = icon) }
                         .semantics { contentDescription = "${icon.label} picture" }
                 ) {

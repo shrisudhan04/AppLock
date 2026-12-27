@@ -219,7 +219,7 @@ internal val INSTEAD = listOf(
 @Composable
 fun InsteadButton(isDark: Boolean) {
     var at by remember { mutableIntStateOf(kotlin.random.Random.nextInt(INSTEAD.size)) }
-    TapSurface({ at = (at + 1) % INSTEAD.size }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = fieldColor(isDark)) {
+    TapSurface({ at = (at + 1) % INSTEAD.size }, Modifier.fillMaxWidth(), shape = TileShape, color = fieldColor(isDark)) {
         Row(Modifier.padding(horizontal = 18.dp).height(58.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(Lucide.Lightbulb, contentDescription = null, tint = warningColor(isDark), modifier = Modifier.size(18.dp).pop(at))
             Column(Modifier.weight(1f)) {

@@ -1,6 +1,5 @@
 package com.strictfocus
 
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.background
@@ -86,7 +85,7 @@ private fun Wheel(isDark: Boolean, label: String, value: Long, min: Long, max: L
     LaunchedEffect(at) { if (!list.isScrollInProgress && middle != at) list.scrollToItem(at) }
 
     Box(
-        Modifier.fillMaxWidth().height(row * 3).clip(RoundedCornerShape(20.dp)).background(fieldColor(isDark))
+        Modifier.fillMaxWidth().height(row * 3).clip(RoundedCornerShape(14.dp)).background(fieldColor(isDark))
             .clearAndSetSemantics {
                 contentDescription = label
                 stateDescription = text(value)
@@ -97,7 +96,7 @@ private fun Wheel(isDark: Boolean, label: String, value: Long, min: Long, max: L
     ) {
         // The chosen row.
         Box(
-            Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(row).clip(CircleShape)
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(row).clip(RoundedCornerShape(9.dp))
                 .background(surfaceColor(isDark))
         )
         LazyColumn(

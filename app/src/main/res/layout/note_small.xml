@@ -30,7 +30,7 @@
             <FrameLayout android:id="@+id/note_button" android:layout_width="wrap_content" android:layout_height="32dp"
                 android:visibility="gone">
                 <ImageView android:id="@+id/note_button_fill" android:layout_width="match_parent" android:layout_height="match_parent"
-                    android:scaleType="fitXY" android:src="@drawable/note_fill" android:importantForAccessibility="no"/>
+                    android:scaleType="fitXY" android:src="@drawable/note_button" android:importantForAccessibility="no"/>
                 <TextView android:id="@+id/note_button_text" android:layout_width="wrap_content" android:layout_height="match_parent"
                     android:gravity="center" android:paddingStart="16dp" android:paddingEnd="16dp" android:fontFamily="@font/outfit"
                     android:fontVariationSettings="'wght' 500" android:includeFontPadding="false" android:maxLines="1" android:textSize="13sp"/>

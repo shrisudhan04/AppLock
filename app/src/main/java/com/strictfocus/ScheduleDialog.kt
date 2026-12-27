@@ -5,21 +5,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -89,10 +85,9 @@ internal fun PlanDialog(isDark: Boolean, plan: WeeklyPlan, apps: List<InstalledA
         AppsButton(isDark, apps, draft.packages, icons = true) { draft = draft.copy(packages = it) }
         val until = draft.runningUntil(FocusClock.now())
         val ink = if (until != null) warningColor(isDark) else mutedColor(isDark)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Lucide.Lock, contentDescription = null, tint = ink, modifier = Modifier.padding(top = 1.dp).size(15.dp))
-            Note(isDark, if (until != null) "This starts right away and can't be stopped until ${formatTime(until)}." else "Once it starts, it can't be stopped early.", ink)
-        }
+        IconNote(
+            isDark, Lucide.Lock, if (until != null) "This starts right away and can't be stopped until ${formatTime(until)}." else "Once it starts, it can't be stopped early.", ink
+        )
     }
     if (picking != 0) ClockPicker(
         FocusClock.now().let { withTime(it, (if (picking == 1) draft.start else draft.end) / 60, (if (picking == 1) draft.start else draft.end) % 60) },
@@ -105,37 +100,18 @@ internal fun PlanDialog(isDark: Boolean, plan: WeeklyPlan, apps: List<InstalledA
 
 /** The sky at the time it starts: the sun as high as it stands then, or the moon. */
 @Composable
-private fun ScheduleSky(isDark: Boolean, title: String, plan: WeeklyPlan, onClose: () -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+private fun ScheduleSky(isDark: Boolean, title: String, plan: WeeklyPlan, onClose: () -> Unit) {
     val hour = skyAt(plan.start)
-    val sky = rememberSky(skyOf(isDark, hour))
-    val ground = surfaceColor(isDark)
-    val high by animateFloatAsState(
-        if (hour == Hour.Night) 1f else sin(((plan.start / 60f - 5) / 14f).coerceIn(0.06f, 0.94f) * PI.toFloat()), tween(600, easing = DaybookEase), label = "sun"
+    DialogSky(
+        isDark, hour, if (hour == Hour.Night) 1f else sin(((plan.start / 60f - 5) / 14f).coerceIn(0.06f, 0.94f) * PI.toFloat()), title,
+        hoursText(lengthOf(plan.start, plan.end)),
+        if (plan.days.isEmpty()) "No day yet" else if (plan.days.size == 1) DateFormatSymbols.getInstance().weekdays[plan.days.first()] else describeDays(plan.days), onClose
     )
-    val step = landStep(maxWidth)
-    Box(Modifier.fillMaxWidth().clipToBounds().drawBehind {
-        val one = step.toPx()
-        drawRect(sky.air)
-        val at = Offset(size.width - 58 * one, size.height - (30 + 32 * high) * one)
-        if (hour == Hour.Night) moon(sky, at, 14 * one, listOf(at + Offset(-34 * one, -12 * one), at + Offset(-24 * one, 14 * one), at + Offset(28 * one, 10 * one)), 0.5f)
-        else drawCircle(sky.sun, 15 * one, at)
-        land(sky, ground, size.height, one)
-    }) {
-        Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = step * 78, top = 22.dp, bottom = step * HILLS)) {
-            Text(title, color = mainTextColor(isDark), fontSize = 17.sp, fontWeight = LabelWeight, fontFamily = UiFont, modifier = Modifier.semantics { heading() })
-            Text(
-                hoursText(lengthOf(plan.start, plan.end)), color = mainTextColor(isDark), fontSize = 40.sp, lineHeight = 1.2.em, letterSpacing = (-0.02).em,
-                fontWeight = NumberWeight, fontFamily = UiFont
-            )
-            Note(isDark, if (plan.days.isEmpty()) "No day yet" else if (plan.days.size == 1) DateFormatSymbols.getInstance().weekdays[plan.days.first()] else describeDays(plan.days))
-        }
-        OneIconButton(isDark, Lucide.X, "Close", Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 14.dp), onClick = onClose)
-    }
 }
 
 @Composable
 private fun TimeTile(isDark: Boolean, label: String, minutes: Int, modifier: Modifier, onClick: () -> Unit) =
-    TapSurface(onClick, modifier, shape = RoundedCornerShape(18.dp), color = fieldColor(isDark)) {
+    TapSurface(onClick, modifier, shape = TileShape, color = fieldColor(isDark)) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 11.dp)) {
             Note(isDark, label)
             Text(
@@ -181,7 +157,7 @@ private fun DayChoice(isDark: Boolean, days: Set<Int>, onChange: (Set<Int>) -> U
                     contentDescription = names.weekdays[day]
                     toggleableState = if (on) ToggleableState.On else ToggleableState.Off
                 },
-                shape = CircleShape, color = if (on) mainButtonColor(isDark) else fieldColor(isDark)
+                shape = ButtonShape, color = if (on) mainButtonColor(isDark) else fieldColor(isDark)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(

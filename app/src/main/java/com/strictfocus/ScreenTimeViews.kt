@@ -261,7 +261,7 @@ internal fun ScreenTimePage(isDark: Boolean, first: String? = null, onDone: () -
 
 /** The sun sinks while the day's goal is used up. */
 private fun sunLeft(total: Long, goal: Int): Float = if (goal <= 0) 0.85f else (1f - total / (goal * 60_000f)).coerceIn(0f, 1f)
-private fun hourLeft(left: Float): Hour = if (left > 0.5f) Hour.Morning else if (left > 0.2f) Hour.Evening else Hour.Dusk
+internal fun hourLeft(left: Float): Hour = if (left > 0.5f) Hour.Morning else if (left > 0.2f) Hour.Evening else Hour.Dusk
 
 @Composable
 private fun AllApps(
@@ -308,7 +308,7 @@ private fun AllApps(
                     DayBars(isDark, week.map { (day, use) -> day to use?.total }, chosenDay, onDay)
                     val won = remember(days) { ScreenFacts.wonBack(days.values) { FocusStatsStore.minutesOn(context, it) } }
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(fieldColor(isDark)).padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                        Modifier.fillMaxWidth().clip(TileShape).background(fieldColor(isDark)).padding(14.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Icon(Lucide.Sprout, contentDescription = null, tint = mutedColor(isDark), modifier = Modifier.size(20.dp))
@@ -333,7 +333,7 @@ private fun AllApps(
             val top = today?.most()?.firstOrNull()
             if (!isWeek && hasWords && top != null && top.second.time >= 10 * 60_000L) piece("words") {
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(fieldColor(isDark)).padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                    Modifier.fillMaxWidth().clip(TileShape).background(fieldColor(isDark)).padding(14.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -421,7 +421,7 @@ private fun AppUsePage(isDark: Boolean, name: String, label: String, week: List<
                 }
                 if (limit != null) Note(isDark, "Limit: ${hoursText(limit)} a day")
                 else if (suggestion != null) Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(fieldColor(isDark)).padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                    Modifier.fillMaxWidth().clip(TileShape).background(fieldColor(isDark)).padding(14.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Icon(Lucide.Lightbulb, contentDescription = null, tint = mutedColor(isDark), modifier = Modifier.size(20.dp))
@@ -476,7 +476,7 @@ private fun AppUsePage(isDark: Boolean, name: String, label: String, week: List<
         blocking = false
         scope.launch { blockNow(context, name, label, minutes) }
     }
-    limiting?.let { LimitDialog(isDark, setOf(name), apps.orEmpty(), plans, byOpens = false, first = it, used = today?.time ?: 0L) { limiting = null } }
+    limiting?.let { LimitDialog(isDark, setOf(name), apps.orEmpty(), plans, byOpens = false, first = it) { limiting = null } }
 }
 
 @Composable

@@ -9,7 +9,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.unit.em
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -269,7 +268,7 @@ internal fun TopIcon(isDark: Boolean, icon: androidx.compose.ui.graphics.vector.
     onTap, Modifier.size(38.dp).semantics {
         contentDescription = label
         if (chosen != null) selected = chosen
-    }, shape = CircleShape, color = if (chosen == true) surfaceColor(isDark).copy(alpha = 0.8f) else Color.Transparent
+    }, shape = ButtonShape, color = if (chosen == true) surfaceColor(isDark).copy(alpha = 0.8f) else Color.Transparent
 ) {
     Box(contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = null, tint = if (chosen == true) mainTextColor(isDark) else mutedColor(isDark), modifier = Modifier.size(18.dp))

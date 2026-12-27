@@ -1,7 +1,7 @@
 package com.strictfocus
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -59,7 +59,7 @@ fun SlideToStart(isDark: Boolean, label: String, modifier: Modifier = Modifier, 
     var pulled by remember { mutableFloatStateOf(0f) } // where the finger has it, at once
     var holding by remember { mutableStateOf(false) }
     val at = if (holding) pulled else place.value
-    val shape = CircleShape
+    val shape = RoundedCornerShape(14.dp)
 
     BoxWithConstraints(
         modifier.fillMaxWidth().height(KNOB + GAP * 2)
@@ -118,7 +118,7 @@ fun SlideToStart(isDark: Boolean, label: String, modifier: Modifier = Modifier, 
         )
         if (enabled) Box(
             Modifier.padding(GAP).offset { IntOffset((at * way).roundToInt(), 0) }.size(KNOB)
-                .testTag("knob").clip(CircleShape).background(if (isDark) onSunColor(true) else Color.White),
+                .testTag("knob").clip(ButtonShape).background(if (isDark) onSunColor(true) else Color.White),
             contentAlignment = Alignment.Center
         ) {
             Icon(

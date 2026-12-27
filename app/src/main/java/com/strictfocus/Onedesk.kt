@@ -114,9 +114,14 @@ internal fun TapSurface(
     propagateMinConstraints = true, content = content
 )
 
+/** Every button and choice: a rectangle with slightly round corners. Only the suns are circles. */
+internal val ButtonShape = RoundedCornerShape(10.dp)
+/** Larger things to tap or fill in, and panels between them. */
+internal val TileShape = RoundedCornerShape(12.dp)
+
 internal enum class ButtonKind { Primary, Secondary, Ghost, Danger }
 
-/** 44 high, or 32 when [small]. The one that matters is a sun-yellow pill; the others are quiet, with their words in the color of their [tone]. */
+/** 44 high, or 32 when [small]. The one that matters is sun-yellow; the others are quiet, with their words in the color of their [tone]. */
 @Composable
 internal fun OneButton(
     isDark: Boolean, text: String, kind: ButtonKind, modifier: Modifier = Modifier, icon: ImageVector? = null, small: Boolean = false,
@@ -125,7 +130,7 @@ internal fun OneButton(
 ) {
     val ink = if (kind == ButtonKind.Primary) onSunColor(isDark) else if (kind == ButtonKind.Ghost && tone == Tone.Gray) mutedColor(isDark) else if (tone == Tone.Blue) mainTextColor(isDark) else toneColor(isDark, tone)
     TapSurface(
-        onClick, modifier.graphicsLayer { alpha = if (enabled) 1f else 0.5f }.heightIn(min = if (small) 32.dp else 44.dp), enabled, CircleShape,
+        onClick, modifier.graphicsLayer { alpha = if (enabled) 1f else 0.5f }.heightIn(min = if (small) 32.dp else 44.dp), enabled, ButtonShape,
         color = if (kind == ButtonKind.Primary) mainButtonColor(isDark) else if (kind == ButtonKind.Ghost) Color.Transparent else fieldColor(isDark)
     ) {
         Row(
@@ -146,13 +151,13 @@ internal fun OneButton(
 internal fun OneIconButton(
     isDark: Boolean, icon: ImageVector, label: String, modifier: Modifier = Modifier, size: Dp = 16.dp, tint: Color = faintColor(isDark),
     onClick: () -> Unit
-) = TapSurface(onClick, modifier.size(36.dp).semantics { contentDescription = label }, shape = CircleShape) {
+) = TapSurface(onClick, modifier.size(36.dp).semantics { contentDescription = label }, shape = ButtonShape) {
     Box(contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size))
     }
 }
 
-/** A round choice. */
+/** A choice. */
 @Composable
 internal fun FilterButton(
     isDark: Boolean, label: String, chosen: Boolean, icon: ImageVector? = null, modifier: Modifier = Modifier,
@@ -160,7 +165,7 @@ internal fun FilterButton(
 ) {
     val fill by animateColorAsState(if (chosen) mainButtonColor(isDark) else fieldColor(isDark), tween(160, easing = DaybookEase), label = "fill")
     val ink by animateColorAsState(if (chosen) onSunColor(isDark) else mainTextColor(isDark), tween(160, easing = DaybookEase), label = "ink")
-    TapSurface(onClick, modifier.heightIn(min = 34.dp), shape = CircleShape, color = fill) {
+    TapSurface(onClick, modifier.heightIn(min = 34.dp), shape = ButtonShape, color = fill) {
         Row(
             Modifier.padding(horizontal = side), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
@@ -179,13 +184,13 @@ internal class Segment<T>(val value: T, val label: String, val count: Int? = nul
 internal fun <T> Segmented(
     isDark: Boolean, options: List<Segment<T>>, value: T, modifier: Modifier = Modifier, fill: Boolean = false, small: Boolean = false, onChange: (T) -> Unit
 ) = Row(
-    modifier.clip(CircleShape).background(fieldColor(isDark))
+    modifier.clip(TileShape).background(fieldColor(isDark))
         .then(if (fill) Modifier.fillMaxWidth() else Modifier.sideScroll()).padding(3.dp).selectableGroup(),
     horizontalArrangement = Arrangement.spacedBy(2.dp)
 ) {
     options.forEach { option ->
         val on = option.value == value
-        val shape = CircleShape
+        val shape = RoundedCornerShape(9.dp)
         val ground by animateColorAsState(
             if (on) mainButtonColor(isDark) else mainButtonColor(isDark).copy(alpha = 0f), tween(160, easing = DaybookEase), label = "tab"
         )
@@ -280,7 +285,7 @@ internal fun OneField(
     val source = remember { MutableInteractionSource() }
     val used by source.collectIsFocusedAsState()
     val line by animateColorAsState(if (used) sunColor(isDark) else fieldColor(isDark), tween(160, easing = DaybookEase), label = "line")
-    val shape = RoundedCornerShape(16.dp)
+    val shape = TileShape
     BasicTextField(
         value, onChange, singleLine = true, interactionSource = source, cursorBrush = SolidColor(accentColor(isDark)),
         textStyle = TextStyle(color = mainTextColor(isDark), fontSize = 15.sp, fontFamily = UiFont),

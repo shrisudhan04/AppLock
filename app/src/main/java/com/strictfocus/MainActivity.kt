@@ -730,7 +730,7 @@ internal fun NumberRow(isDark: Boolean, name: String, value: String) = Row(
 
 @Composable
 private fun WarningCard(isDark: Boolean, text: String, onClick: () -> Unit) =
-    TapSurface(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = warningSoftColor(isDark)) {
+    TapSurface(onClick, Modifier.fillMaxWidth(), shape = TileShape, color = warningSoftColor(isDark)) {
         Row(
             Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -854,7 +854,7 @@ private fun BlockedRow(
             val left by remember(block.activeUntil) {
                 derivedStateOf { formatRemaining(block.activeUntil - now.longValue) }
             }
-            TapSurface(onShowClock, shape = CircleShape, color = mainButtonColor(isDark)) {
+            TapSurface(onShowClock, shape = ButtonShape, color = mainButtonColor(isDark)) {
                 Row(
                     modifier = Modifier.heightIn(min = 32.dp).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -957,7 +957,7 @@ private fun TimeCard(
 /** Shows a day or a time as a field; a tap opens its picker. */
 @Composable
 private fun PickButton(isDark: Boolean, icon: ImageVector, text: String, modifier: Modifier, onClick: () -> Unit) =
-    TapSurface(onClick, modifier.heightIn(min = 46.dp), shape = RoundedCornerShape(16.dp), color = fieldColor(isDark)) {
+    TapSurface(onClick, modifier.heightIn(min = 46.dp), shape = TileShape, color = fieldColor(isDark)) {
         Row(
             Modifier.padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
