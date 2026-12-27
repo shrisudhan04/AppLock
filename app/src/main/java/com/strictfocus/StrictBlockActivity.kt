@@ -164,7 +164,8 @@ internal fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> U
         else -> null
     }
     val minutes = (remaining / 60_000f).coerceAtLeast(0f)
-    val sky = rememberSky(skyOf(isDark, if (showCards) Hour.Dusk else if (minutes >= 40) Hour.Morning else if (minutes >= 5) Hour.Evening else Hour.Dusk))
+    var article by remember { mutableStateOf<String?>(null) } // of the word in sight
+    val sky = rememberSky(article?.takeIf { showCards }?.let { articleSky(isDark, it) } ?: skyOf(isDark, if (showCards) Hour.Dusk else if (minutes >= 40) Hour.Morning else if (minutes >= 5) Hour.Evening else Hour.Dusk))
     val rise = rememberGrow()
     val sun by animateFloatAsState(sunDegrees(minutes), tween(900), label = "sun")
     val leave = @Composable { kind: ButtonKind ->
@@ -210,7 +211,7 @@ internal fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> U
                     }
                     val words = note ?: reason
                     if (words.isNotBlank()) LockText(words, mutedColor(isDark), 13, modifier = Modifier.fillMaxWidth(), align = TextAlign.Start)
-                    WordDeck(isDark, Modifier.weight(1f).padding(top = if (airy) 50.dp else 12.dp, bottom = 8.dp), onCard = { card = it }, onGround = { ground = it })
+                    WordDeck(isDark, Modifier.weight(1f).padding(top = if (airy) 50.dp else 12.dp, bottom = 8.dp), onCard = { card = it }, onGround = { ground = it }, onArticle = { article = it })
                     leave(ButtonKind.Secondary)
                 }
             }

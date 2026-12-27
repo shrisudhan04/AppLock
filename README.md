@@ -87,7 +87,7 @@ Google Pay and super.money don't accept a running accessibility service. With us
 - A noun, verb, adverb or adjective known twice in a row is asked by its sound: tap the sun to hear it, then Show the word. Without a German voice it is asked in writing.
 - Settings › Flashcards: words a day (days in a row count when the goal is reached), English, German or mixed first, and Pronounce by itself. All of it is in the backup.
 - When every word rests, Practise more goes on with the hard ones and those due soonest. Knowing a word early doesn't move its day.
-- Each kind of word has its own moving drawing. Code: `WordScenes.kt`.
+- Over the word stands a small sun. With the answer it carries the article, and the sun and the sky take its color: der blue, die red, das green. Words without one article show only the text. Code: `WordScenes.kt`.
 - der is blue, die red and das green, the same as in Deutschly.
 
 ## Important limitations

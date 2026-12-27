@@ -67,10 +67,10 @@ import kotlin.math.sin
 
 /**
  * The words of the chosen categories, one after another. Every answer decides when that word returns.
- * [onCard] gets to know where the card begins and [onGround] where the plain ground does, both from the top of the screen.
+ * [onArticle] gets to know the article in sight, and [onCard] where the card begins and [onGround] where the plain ground does, both from the top of the screen.
  */
 @Composable
-internal fun WordDeck(isDark: Boolean, modifier: Modifier, onCard: (Float) -> Unit = {}, onGround: (Float) -> Unit = {}) {
+internal fun WordDeck(isDark: Boolean, modifier: Modifier, onCard: (Float) -> Unit = {}, onGround: (Float) -> Unit = {}, onArticle: (String?) -> Unit = {}) {
     val hidden by Flashcards.hidden.collectAsState()
     var round by rememberSaveable { mutableIntStateOf(0) }
     var kept by rememberSaveable { mutableStateOf<String?>(null) }
@@ -123,7 +123,7 @@ internal fun WordDeck(isDark: Boolean, modifier: Modifier, onCard: (Float) -> Un
                     }
                 }
             } else key(shown.id, round) {
-                FlipWord(isDark, shown!!, isBack, Modifier, onGround, onAnswer = { grade ->
+                FlipWord(isDark, shown!!, isBack, Modifier, onGround, onArticle, onAnswer = { grade ->
                     reached = Flashcards.answer(shown, grade)
                     done = Flashcards.today()
                 }) {
@@ -188,7 +188,7 @@ private fun GoalReached(isDark: Boolean, roomy: Boolean, done: Int, onOn: () -> 
 private val SWIPE = 96.dp
 
 @Composable
-private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, modifier: Modifier, onGround: (Float) -> Unit, onAnswer: (Grade) -> Unit, onGone: () -> Unit) = Column(modifier) {
+private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, modifier: Modifier, onGround: (Float) -> Unit, onArticle: (String?) -> Unit, onAnswer: (Grade) -> Unit, onGone: () -> Unit) = Column(modifier) {
     val tone = wordTone(card.category)
     val side by Flashcards.first.collectAsState()
     val state = remember { Flashcards.stateOf(card) }
@@ -203,8 +203,11 @@ private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, mod
     LaunchedEffect(turned) { turn.animateTo(if (turned) 180f else 0f, tween(420, easing = DaybookEase)) }
     val back = turn.value > 90f
     val german = germanOn(card, back || listens, faces.germanFirst)
+    // Only with the German in sight, or it would give the answer away.
+    val article = articleOf(card).takeIf { if (listens) back else back || faces.germanFirst }
+    LaunchedEffect(article) { onArticle(article) }
     val problem by Speech.problem.collectAsState()
-    DisposableEffect(Unit) { onDispose { Speech.stop() } }
+    DisposableEffect(Unit) { onDispose { Speech.stop(); onArticle(null) } }
     val saysItself by Flashcards.sayItself.collectAsState()
     LaunchedEffect(german) { if (saysItself && german != null) Speech.say(german, WORD) }
 
@@ -315,7 +318,7 @@ private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, mod
                 onDragStopped = { letGo(Orientation.Vertical, it) }
             ).nestedScroll(lifts)
         ) {
-            WordFace(isDark, card, faces, tone, turn.value, german, problem, listens, { way()?.let { toneFill(isDark, gradeTone(it)) to sure() } }) { if (given == null) turned = !turned }
+            WordFace(isDark, card, faces, tone, turn.value, german, article, problem, listens, { way()?.let { toneFill(isDark, gradeTone(it)) to sure() } }) { if (given == null) turned = !turned }
             val grade by remember { derivedStateOf { way() } }
             grade?.let {
                 Box(
@@ -379,7 +382,7 @@ private fun gradeTone(grade: Grade) = when (grade) {
 }
 
 private val ARTICLE = Regex("\\b(der|die|das)\\b")
-private val FIRST_ARTICLES = Regex("^(der|die|das)(\\s*[/,]\\s*(der|die|das))*\\b")
+internal val FIRST_ARTICLES = Regex("^(der|die|das)(\\s*[/,]\\s*(der|die|das))*\\b")
 
 /** Der is blue, die red and das green, as in Deutschly: in front of a German noun, and wherever a pattern names them. */
 internal fun inArticleColors(isDark: Boolean, category: String, text: String, isGerman: Boolean): AnnotatedString = buildAnnotatedString {
@@ -393,7 +396,7 @@ internal fun inArticleColors(isDark: Boolean, category: String, text: String, is
 
 /** The card itself, turned by [angle] degrees. [wash] is the color it takes on while it is swiped, and how much of it. */
 @Composable
-private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, angle: Float, german: String?, problem: String?, listens: Boolean, wash: () -> Pair<Color, Float>?, onTurn: () -> Unit) {
+private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, angle: Float, german: String?, article: String?, problem: String?, listens: Boolean, wash: () -> Pair<Color, Float>?, onTurn: () -> Unit) {
     val back = angle > 90f
     Surface(
         Modifier.fillMaxSize().graphicsLayer {
@@ -413,7 +416,7 @@ private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, 
         val short = maxHeight < 230.dp
         val tight = maxHeight < 350.dp
         val roomy = maxHeight >= 290.dp
-        val drawing = if (maxHeight >= 400.dp) 124.dp else 84.dp
+        val round = if (short) 48.dp else if (tight) 60.dp else 92.dp
         Column(
             Modifier.fillMaxSize().graphicsLayer { rotationY = if (back) 180f else 0f }.padding(horizontal = if (short) 12.dp else 20.dp).padding(top = 34.dp, bottom = if (short) 12.dp else 34.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
@@ -424,13 +427,19 @@ private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, 
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (listens && !back) ListenFace(isDark, german.orEmpty(), if (tight) 72.dp else 108.dp, if (tight) 12.dp else 32.dp, onTurn)
-                else if (roomy && !back) {
-                    WordScene(isDark, card, Modifier.fillMaxWidth().height(drawing))
-                    Spacer(Modifier.height(18.dp))
+                else key(back) {
+                    if (article != null) Box(Modifier.clearAndSetSemantics { }) { ArticleSun(isDark, article, round) } // the word is read with it
+                    else if (roomy && !back) WordSun(isDark, round)
+                    if (article != null || (roomy && !back)) Spacer(Modifier.height(if (tight) 12.dp else 22.dp))
+                    val text = if (back) faces.back else faces.front
+                    // The article stands in the circle; what is left is the word, or for a pattern the ending it is about.
+                    val rest = if (article != null && back != faces.germanFirst) text.trim().removePrefix(article).trim().ifEmpty { faces.front.substringBefore(':').trim() } else text
+                    CardText(
+                        inArticleColors(isDark, card.category, rest, back != faces.germanFirst), mainTextColor(isDark), if (rest.length <= (if (short) 12 else 22)) 30 else if (rest.length <= 60) 22 else 17, HeadingWeight,
+                        modifier = Modifier.comesUp(if (back) 60 else 0).then(if (rest == text) Modifier else Modifier.clearAndSetSemantics { this.text = AnnotatedString(text) })
+                    )
                 }
-                val text = if (back) faces.back else faces.front
-                if (back || !listens) CardText(inArticleColors(isDark, card.category, text, back != faces.germanFirst), mainTextColor(isDark), if (text.length <= (if (short) 12 else 22)) 30 else if (text.length <= 60) 22 else 17, HeadingWeight)
-                if (back) {
+                if (back) Column(Modifier.comesUp(180), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (card.category != "Patterns" && card.category != "Prepositions") {
                         Spacer(Modifier.height(8.dp))
                         CardText(inArticleColors(isDark, card.category, faces.front, faces.germanFirst), mutedColor(isDark), 15)
@@ -447,7 +456,7 @@ private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, 
             }
             if (german != null && (back || !listens)) {
                 Spacer(Modifier.height(if (short) 8.dp else 20.dp))
-                SpeakButton(isDark, german, tone)
+                SpeakButton(isDark, german, article?.let(::articleTone) ?: tone)
             }
             if (problem != null) {
                 Spacer(Modifier.height(8.dp))
@@ -473,8 +482,8 @@ private fun CardText(text: String, color: Color, size: Int, weight: FontWeight =
 
 /** Like LockText, but never cut off. */
 @Composable
-private fun CardText(text: AnnotatedString, color: Color, size: Int, weight: FontWeight = FontWeight.Normal, font: FontFamily = UiFont) = Text(
-    text, color = color, fontSize = size.sp, lineHeight = 1.35.em, letterSpacing = if (size >= 22) (-0.01).em else 0.em, fontWeight = weight,
+private fun CardText(text: AnnotatedString, color: Color, size: Int, weight: FontWeight = FontWeight.Normal, font: FontFamily = UiFont, modifier: Modifier = Modifier) = Text(
+    text, modifier, color = color, fontSize = size.sp, lineHeight = 1.35.em, letterSpacing = if (size >= 22) (-0.01).em else 0.em, fontWeight = weight,
     fontFamily = font, textAlign = TextAlign.Center
 )
 

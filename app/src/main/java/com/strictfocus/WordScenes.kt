@@ -1,178 +1,101 @@
 package com.strictfocus
 
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /*
- * One small drawing for every kind of word. It shows what kind it is, never the answer.
+ * The circle over a word. It is a sun while the word is asked; with the answer it carries the article and
+ * its color, and the sky behind the card takes that color too.
  */
 
-private const val TURN = 2 * PI.toFloat()
+/** The one article a card teaches: that of a noun, or of a pattern whose answer is an article. */
+internal fun articleOf(card: WordCard): String? = when (card.category) {
+    "Nouns" -> FIRST_ARTICLES.find(card.back)?.value
+    "Patterns" -> card.back.trim()
+    else -> null
+}?.takeIf { it in setOf("der", "die", "das") }
 
-/** Up and down once between [from] and [to] of the round, 0 the rest of the time. */
-private fun hop(t: Float, from: Float, to: Float) = if (t < from || t > to) 0f else sin((t - from) / (to - from) * PI.toFloat())
+/** Der is blue, die red and das green, as in Deutschly. */
+internal fun articleTone(article: String) = when (article) { "der" -> Tone.Blue; "die" -> Tone.Red; else -> Tone.Green }
 
-private val clockTime = Regex("(\\d{1,2})[:.](\\d{2})")
+/** The sky behind a card whose article is in sight. */
+internal fun articleSky(isDark: Boolean, article: String): Sky = when (article) {
+    "der" -> skyOf(isDark, Hour.Morning)
+    "die" -> if (isDark) Sky(Color(0xFF43263F), Color(0xFF5E3653), Color(0xFF93607E), Color(0xFFF5A29C)) else Sky(Color(0xFFFCE3E5), Color(0xFFF6CBD1), Color(0xFFE9AEB8), Color(0xFFF7A9A6))
+    else -> if (isDark) Sky(Color(0xFF1F3B3A), Color(0xFF2D514D), Color(0xFF5A8478), Color(0xFFFFDB93)) else Sky(Color(0xFFE4F4E6), Color(0xFFC9E6CD), Color(0xFFA3CDAA), Color(0xFFFFE3A8))
+}
 
-/** The hour and minute on a card about the time. */
-internal fun timeOn(front: String): Pair<Int, Int>? =
-    clockTime.find(front)?.destructured?.let { (h, m) -> h.toInt() to m.toInt() }?.takeIf { it.first in 0..24 && it.second in 0..59 }
-
+/** Rises once and then only breathes, with a soft ring around it. */
 @Composable
-internal fun WordScene(isDark: Boolean, card: WordCard, modifier: Modifier) {
-    val t by rememberInfiniteTransition(label = "word").animateFloat(0f, 1f, infiniteRepeatable(tween(4_200, easing = LinearEasing), RepeatMode.Restart), label = "word")
-    val grow = rememberGrow()
-    val time = remember(card.front) { timeOn(card.front) ?: (10 to 10) }
-    val c = Tone.entries.associateWith { softTone(isDark, it) }
-    val ground = raisedColor(isDark)
-    val line = strongLineColor(isDark)
-    val inside = surfaceColor(isDark)
-    val dark = mainTextColor(isDark)
-    fun of(tone: Tone) = c.getValue(tone)
-    Canvas(modifier) {
-        val h = size.height
-        val x = size.width / 2
-        val floor = h * 0.86f
-        if (card.category in setOf("Nouns", "Verbs", "Prepositions")) drawLine(line, Offset(x - h * 1.05f, floor), Offset(x + h * 1.05f, floor), h * 0.025f, StrokeCap.Round)
-        when (card.category) {
-            "Nouns" -> things(of(Tone.Red), of(Tone.Green), of(Tone.Blue), of(Tone.Amber), of(Tone.Purple), inside, t, x, floor)
-            "Verbs" -> {
-                // A ball that never stops: verbs are what happens.
-                val way = if (t < 0.5f) t * 2 else 2 - t * 2
-                val high = abs(sin(t * TURN * 1.5f))
-                val r = h * 0.13f
-                val at = Offset(x + (way - 0.5f) * h * 1.7f, floor - r - high * h * 0.5f)
-                drawOval(ground, Offset(at.x - r * (1.2f - high * 0.5f), floor - h * 0.02f), Size(r * (2.4f - high), h * 0.05f))
-                drawCircle(of(Tone.Orange), r, at)
-                rotate(t * 1080f * if (t < 0.5f) 1f else -1f, at) { drawArc(inside, 20f, 120f, false, at - Offset(r, r) * 0.55f, Size(r, r) * 1.1f, style = Stroke(r * 0.2f, cap = StrokeCap.Round)) }
-            }
-            "Patterns" -> {
-                // Every ending falls into the box of its article.
-                val wide = h * 0.42f
-                listOf(Tone.Blue, Tone.Red, Tone.Green).forEachIndexed { i, tone ->
-                    val left = x + (i - 1) * wide * 1.35f - wide / 2
-                    drawRoundRect(toneSoft(isDark, tone), Offset(left, h * 0.5f), Size(wide, h * 0.4f), CornerRadius(h * 0.07f))
-                    drawRoundRect(of(tone), Offset(left, h * 0.5f), Size(wide, h * 0.4f), CornerRadius(h * 0.07f), Stroke(h * 0.025f))
-                    val turn = t * 3 - i
-                    if (turn in 0f..1f) {
-                        val down = DaybookEase.transform((turn / 0.55f).coerceAtMost(1f))
-                        val side = h * 0.2f
-                        drawRoundRect(
-                            of(tone), Offset(left + (wide - side) / 2, h * (0.02f + 0.58f * down)), Size(side, side), CornerRadius(side * 0.25f),
-                            alpha = minOf(turn * 8f, (1f - turn) * 5f, 1f)
-                        )
-                    }
-                }
-            }
-            "Prepositions" -> {
-                // On, beside, in front of: the ball changes its place around the box.
-                val box = h * 0.42f
-                drawRoundRect(of(Tone.Teal), Offset(x - box / 2, floor - box), Size(box, box), CornerRadius(h * 0.06f))
-                drawLine(inside, Offset(x - box * 0.18f, floor - box * 0.72f), Offset(x + box * 0.18f, floor - box * 0.72f), h * 0.035f, StrokeCap.Round)
-                val r = h * 0.11f
-                val places = listOf(Offset(x, floor - box - r), Offset(x + box * 0.95f, floor - r), Offset(x, floor - r), Offset(x - box * 0.95f, floor - r))
-                val step = t * places.size
-                val i = step.toInt() % places.size
-                val part = DaybookEase.transform(((step - i - 0.55f) / 0.45f).coerceIn(0f, 1f))
-                val to = places[(i + 1) % places.size]
-                val at = places[i] + (to - places[i]) * part - Offset(0f, sin(part * PI.toFloat()) * h * 0.12f)
-                drawCircle(inside, r * 1.18f, at)
-                drawCircle(of(Tone.Amber), r, at)
-            }
-            "Time" -> {
-                // The clock shows the time on the card.
-                val r = h * 0.44f
-                val at = Offset(x, h / 2)
-                drawCircle(toneSoft(isDark, Tone.Pink), r, at)
-                drawCircle(of(Tone.Pink), r, at, style = Stroke(h * 0.045f))
-                repeat(12) { i ->
-                    val way = Offset(sin(i * TURN / 12), -cos(i * TURN / 12))
-                    drawLine(of(Tone.Pink), at + way * (r * 0.8f), at + way * (r * if (i % 3 == 0) 0.68f else 0.74f), h * 0.02f, StrokeCap.Round)
-                }
-                fun hand(part: Float, long: Float, thick: Float, color: Color) {
-                    val a = part * TURN * grow.value
-                    drawLine(color, at, at + Offset(sin(a), -cos(a)) * (r * long), h * thick, StrokeCap.Round)
-                }
-                hand((time.first % 12 + time.second / 60f) / 12f, 0.4f, 0.055f, dark)
-                hand(time.second / 60f, 0.62f, 0.04f, dark)
-                drawCircle(dark, h * 0.045f, at)
-                val a = t * TURN
-                drawCircle(of(Tone.Amber), h * 0.03f, at + Offset(sin(a), -cos(a)) * r)
-            }
-            "Adverbs" -> listOf(1f, 2f, 3f).forEachIndexed { i, speed ->
-                // The same way, slowly, quickly and very quickly.
-                val y = h * (0.24f + 0.26f * i)
-                val left = x - h * 0.95f
-                val long = h * 1.9f
-                drawLine(line, Offset(left, y), Offset(left + long, y), h * 0.02f, StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(h * 0.05f, h * 0.08f)))
-                val way = (t * speed) % 1f
-                val at = Offset(left + long * way, y)
-                val seen = minOf(way * 8f, (1f - way) * 8f, 1f)
-                val color = of(listOf(Tone.Green, Tone.Teal, Tone.Blue)[i])
-                drawLine(color, Offset(maxOf(left, at.x - h * 0.13f * speed), y), at, h * 0.05f, StrokeCap.Round, alpha = 0.35f * seen)
-                drawCircle(color, h * 0.075f, at, alpha = seen)
-            }
-            "Adjectives" -> listOf(0.12f to Tone.Amber, 0.2f to Tone.Pink, 0.3f to Tone.Purple).forEachIndexed { i, (r, tone) ->
-                // Small, bigger, biggest.
-                val at = Offset(x + h * listOf(-0.78f, -0.2f, 0.58f)[i], h * 0.44f + sin((t + i * 0.3f) * TURN) * h * 0.04f)
-                val now = r * (0.9f + 0.1f * grow.value + 0.16f * hop(t, i * 0.3f, i * 0.3f + 0.3f)) * h
-                drawLine(line, at + Offset(0f, now), Offset(at.x + h * 0.02f, h * 0.98f), h * 0.018f, StrokeCap.Round)
-                drawOval(of(tone), at - Offset(now * 0.9f, now), Size(now * 1.8f, now * 2))
-                drawOval(inside, at - Offset(now * 0.5f, now * 0.65f), Size(now * 0.35f, now * 0.5f), alpha = 0.55f)
-            }
-            else -> {
-                drawRoundRect(toneSoft(isDark, Tone.Blue), Offset(x - h * 0.6f, h * 0.12f), Size(h * 1.2f, h * 0.6f), CornerRadius(h * 0.2f))
-                drawPath(Path().apply { moveTo(x - h * 0.3f, h * 0.68f); lineTo(x - h * 0.34f, h * 0.94f); lineTo(x - h * 0.05f, h * 0.7f); close() }, toneSoft(isDark, Tone.Blue))
-                repeat(3) { i -> drawCircle(of(Tone.Blue), h * 0.06f, Offset(x + (i - 1) * h * 0.28f, h * 0.42f - hop(t, i * 0.12f, i * 0.12f + 0.25f) * h * 0.1f)) }
-            }
-        }
+internal fun WordSun(isDark: Boolean, size: Dp) {
+    val rise = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { rise.animateTo(1f, tween(900, easing = DaybookEase)) }
+    val breath by rememberInfiniteTransition(label = "breath").animateFloat(0f, 1f, infiniteRepeatable(tween(2_600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breath")
+    val sun = skyOf(isDark, Hour.Morning).sun
+    Canvas(Modifier.size(size)) {
+        val at = center + Offset(0f, (1f - rise.value) * this.size.height * 0.45f)
+        val round = this.size.minDimension / 2 * 0.86f
+        drawCircle(sun, round * (1.04f + 0.12f * breath), at, alpha = 0.28f * rise.value)
+        drawCircle(sun, round, at, alpha = rise.value)
     }
 }
 
-/** An apple, a house and a book: things that have a name. They hop one after another. */
-private fun DrawScope.things(apple: Color, leaf: Color, house: Color, roof: Color, book: Color, inside: Color, t: Float, x: Float, floor: Float) {
-    val h = size.height
-    fun up(i: Int) = hop(t, i * 0.2f, i * 0.2f + 0.18f) * h * 0.12f
-    val r = h * 0.17f
-    val a = Offset(x - h * 0.72f, floor - r - up(0))
-    drawCircle(apple, r * 0.86f, a - Offset(r * 0.28f, 0f))
-    drawCircle(apple, r * 0.86f, a + Offset(r * 0.28f, 0f))
-    drawLine(leaf, a - Offset(0f, r * 0.7f), a - Offset(-r * 0.15f, r * 1.3f), h * 0.03f, StrokeCap.Round)
-    drawOval(leaf, a + Offset(r * 0.15f, -r * 1.45f), Size(r * 0.75f, r * 0.4f))
+/** The sun, now with the [article]: it grows into its place, and beats while the word is said. */
+@Composable
+internal fun ArticleSun(isDark: Boolean, article: String, size: Dp) {
+    val grow = remember { Animatable(0.55f) }
+    LaunchedEffect(Unit) { grow.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 260f)) }
+    val color = remember { androidx.compose.animation.Animatable(skyOf(isDark, Hour.Morning).sun) }
+    val tone = articleTone(article)
+    LaunchedEffect(isDark) { color.animateTo(toneFill(isDark, tone), tween(420, easing = DaybookEase)) }
+    val speaking by Speech.speaking.collectAsState()
+    Box(
+        Modifier.size(size).speaking(speaking == WORD).graphicsLayer { scaleX = grow.value; scaleY = grow.value }.clip(CircleShape).background(color.value),
+        contentAlignment = Alignment.Center
+    ) {
+        // Grows with the phone's text size, but never out of its circle.
+        val text = with(LocalDensity.current) { minOf((size.value * 0.29f).sp.toPx(), size.toPx() * 0.4f).toSp() }
+        androidx.compose.material3.Text(article, color = toneOn(isDark, tone), fontSize = text, fontFamily = UiFont, fontWeight = LabelWeight, maxLines = 1)
+    }
+}
 
-    val b = floor - up(1)
-    drawRect(house, Offset(x - h * 0.2f, b - h * 0.34f), Size(h * 0.4f, h * 0.34f))
-    drawPath(Path().apply { moveTo(x - h * 0.28f, b - h * 0.32f); lineTo(x, b - h * 0.62f); lineTo(x + h * 0.28f, b - h * 0.32f); close() }, roof)
-    drawRoundRect(inside, Offset(x - h * 0.055f, b - h * 0.2f), Size(h * 0.11f, h * 0.2f), CornerRadius(h * 0.02f))
-
-    val d = floor - up(2)
-    drawRoundRect(book, Offset(x + h * 0.52f, d - h * 0.46f), Size(h * 0.36f, h * 0.46f), CornerRadius(h * 0.04f))
-    drawRect(inside, Offset(x + h * 0.59f, d - h * 0.46f), Size(h * 0.02f, h * 0.46f), alpha = 0.6f)
-    drawLine(inside, Offset(x + h * 0.68f, d - h * 0.32f), Offset(x + h * 0.8f, d - h * 0.32f), h * 0.03f, StrokeCap.Round)
-    drawLine(inside, Offset(x + h * 0.68f, d - h * 0.23f), Offset(x + h * 0.76f, d - h * 0.23f), h * 0.03f, StrokeCap.Round)
+/** Comes up softly, [after] so many milliseconds. */
+@Composable
+internal fun Modifier.comesUp(after: Int): Modifier {
+    val up = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { up.animateTo(1f, tween(420, delayMillis = after, easing = DaybookEase)) }
+    return graphicsLayer { alpha = up.value; translationY = (1f - up.value) * 14.dp.toPx() }
 }
 
 /** The words of today, put down like a fan: all of them rest. */

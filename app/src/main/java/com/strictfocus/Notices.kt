@@ -19,6 +19,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
 
+/** The middle peak of the app icon. */
+internal const val ICON_BLUE = 0xFF4A5FC4.toInt()
+
 /** Gives every notification the look of the app: a piece of its sky with the sun, and over the hills when pulled open. */
 internal object Notices {
     class Button(val label: String, val action: PendingIntent)
@@ -65,7 +68,7 @@ internal object Notices {
         }
         return NotificationCompat.Builder(context, channel).setSmallIcon(R.drawable.ic_stat_strictfocus)
             .setGroup(channel) // the phone would fold them together otherwise, without their look
-            .setColor(toneColor(dark, tone).toArgb())
+            .setColor(ICON_BLUE) // always that of the app icon, whatever the notification says
             .setContentTitle(title).setContentText(text).setShowWhen(false)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
             .setCustomContentView(views(R.layout.note_small))

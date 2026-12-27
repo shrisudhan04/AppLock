@@ -53,7 +53,7 @@ internal fun ListenButton(isDark: Boolean, text: String, size: Dp) {
 
 /** Beats softly while the word is being said. */
 @Composable
-private fun Modifier.speaking(now: Boolean): Modifier {
+internal fun Modifier.speaking(now: Boolean): Modifier {
     if (!now) return this
     val beat by rememberInfiniteTransition(label = "speaking").animateFloat(1f, 1.05f, infiniteRepeatable(tween(320, easing = DaybookEase), RepeatMode.Reverse), label = "beat")
     return graphicsLayer { scaleX = beat; scaleY = beat }
