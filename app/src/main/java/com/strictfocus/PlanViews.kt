@@ -432,54 +432,6 @@ internal fun TimeButton(isDark: Boolean, label: String, minutes: Int, modifier: 
     }
 }
 
-@Composable
-private fun SiteDialog(isDark: Boolean, sites: List<String>, onClose: () -> Unit) {
-    var text by rememberSaveable { mutableStateOf("") }
-    EditDialog(isDark, "New website", text, onClose, onDelete = null, onSave = {
-        val site = Extras.clean(text)
-        when (site) {
-            null -> "Type a website, like instagram.com."
-            in sites -> "This website is already in the list."
-            else -> {
-                Extras.setSites(sites + site)
-                onClose()
-                null
-            }
-        }
-    }) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            FieldLabel(isDark, "Website")
-            OneField(isDark, text, "instagram.com", "Website") { text = it.take(200) }
-        }
-        Note(isDark, "Blocks all of its pages in Chrome and most other browsers. It needs Accessibility service to be on.")
-    }
-}
-
-@Composable
-private fun PauseDialog(isDark: Boolean, data: PlanData, apps: List<InstalledApp>, onClose: () -> Unit) {
-    var chosen by remember { mutableStateOf(data.pauses) }
-    var seconds by rememberSaveable { mutableIntStateOf(data.pauseSeconds) }
-    EditDialog(
-        isDark, "Pause before opening", chosen to seconds, onClose,
-        onSave = {
-            if (chosen.isEmpty() && data.pauses.isEmpty()) "Choose at least one app."
-            else {
-                Plans.setPauses(chosen, seconds)
-                onClose()
-                null
-            }
-        },
-        onDelete = if (data.pauses.isEmpty()) null else ({ Plans.setPauses(emptySet(), seconds); onClose() })
-    ) {
-        AppsButton(isDark, apps, chosen) { chosen = it }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            FieldLabel(isDark, "Wait")
-            Segmented(isDark, listOf(5, 10, 20, 30).map { Segment(it, "$it s") }, seconds, fill = true) { seconds = it }
-        }
-        Note(isDark, "Then you choose: open it for 5, 15 or 30 minutes, or leave it closed. When the time is over, it asks again.")
-    }
-}
-
 /** How the last seven days went, next to the seven before. */
 @Composable
 fun WeekReportCard(isDark: Boolean, report: WeekReport, labels: Map<String, String>, screen: ScreenWeek? = null) = TimerCard(isDark) {

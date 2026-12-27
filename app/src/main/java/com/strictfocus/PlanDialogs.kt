@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -16,8 +17,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -32,6 +36,8 @@ internal fun DialogSky(isDark: Boolean, hour: Hour, high: Float, title: String, 
     val ground = surfaceColor(isDark)
     val stands by animateFloatAsState(high.coerceIn(0f, 1f), tween(600, easing = DaybookEase), label = "sun")
     val step = landStep(maxWidth)
+    val wide = maxWidth - 24.dp - step * 78
+    val room = with(LocalDensity.current) { wide.roundToPx() }
     Box(Modifier.fillMaxWidth().clipToBounds().drawBehind {
         val one = step.toPx()
         drawRect(sky.air)
@@ -42,9 +48,11 @@ internal fun DialogSky(isDark: Boolean, hour: Hour, high: Float, title: String, 
     }) {
         Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = step * 78, top = 22.dp, bottom = step * HILLS)) {
             Text(title, color = mainTextColor(isDark), fontSize = 17.sp, fontWeight = LabelWeight, fontFamily = UiFont, modifier = Modifier.semantics { heading() })
-            Text(
-                big, color = mainTextColor(isDark), fontSize = 40.sp, lineHeight = 1.2.em, letterSpacing = (-0.02).em, fontWeight = NumberWeight, fontFamily = UiFont
-            )
+            // As large as it fits in one line, like the address of a website.
+            val style = TextStyle(fontSize = 40.sp, lineHeight = 1.2.em, letterSpacing = (-0.02).em, fontWeight = NumberWeight, fontFamily = UiFont)
+            val measurer = rememberTextMeasurer()
+            val size = remember(big, room, measurer) { listOf(40.sp, 30.sp, 22.sp).find { measurer.measure(big, style.copy(fontSize = it), maxLines = 1, softWrap = false).size.width <= room } ?: 17.sp }
+            Text(big, color = mainTextColor(isDark), style = style, fontSize = size, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(text, color = mutedColor(isDark), fontSize = 13.sp, fontFamily = UiFont, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         OneIconButton(isDark, Lucide.X, "Close", Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 14.dp), onClick = onClose)
@@ -186,5 +194,78 @@ internal fun GroupDialog(isDark: Boolean, group: AppGroup, apps: List<InstalledA
         AppsButton(isDark, apps, draft.packages, icons = true) { draft = draft.copy(packages = it) }
         if (isNew) IconNote(isDark, Lucide.Check, "One tap chooses the whole group when you pick apps for a block.")
         else IconNote(isDark, Lucide.CalendarClock, "Schedules keep the apps they were saved with.")
+    }
+}
+
+/** The apps that ask for a moment first, and how long it is. */
+@Composable
+internal fun PauseDialog(isDark: Boolean, data: PlanData, apps: List<InstalledApp>, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var chosen by remember { mutableStateOf(data.pauses) }
+    var seconds by rememberSaveable { mutableIntStateOf(data.pauseSeconds) }
+    val name = chosen.singleOrNull()?.let { app -> apps.find { it.packageName == app }?.label ?: remember(app) { appName(context, app) } }
+    val title = "Pause before opening"
+    EditDialog(
+        isDark, title, chosen to seconds, onClose,
+        onSave = {
+            if (chosen.isEmpty() && data.pauses.isEmpty()) "Choose at least one app."
+            else {
+                Plans.setPauses(chosen, seconds)
+                onClose()
+                null
+            }
+        },
+        onDelete = if (data.pauses.isEmpty()) null else ({ Plans.setPauses(emptySet(), seconds); onClose() }),
+        header = {
+            // The longer the pause, the higher the sun.
+            DialogSky(
+                isDark, Hour.Calm, 0.3f + seconds / 30f * 0.7f, title, "$seconds sec",
+                if (name != null) "before $name opens" else if (chosen.isEmpty()) "before an app opens" else "before ${appCount(chosen)} open", onClose
+            )
+        }
+    ) {
+        Segmented(isDark, listOf(5, 10, 20, 30).map { Segment(it, "$it s") }, seconds, fill = true) { seconds = it }
+        AppsButton(isDark, apps, chosen, icons = true) { chosen = it }
+        IconNote(isDark, Lucide.Wind, "Then you choose: open it for 5, 15 or 30 minutes, or leave it closed. When the time is over, it asks again.")
+    }
+}
+
+private val KNOWN_SITES = listOf(
+    "YouTube" to "youtube.com", "Instagram" to "instagram.com", "Facebook" to "facebook.com", "Reddit" to "reddit.com", "TikTok" to "tiktok.com", "X" to "x.com", "Netflix" to "netflix.com"
+)
+
+/** Adds a website to the lists of apps. */
+@Composable
+internal fun SiteDialog(isDark: Boolean, sites: List<String>, onClose: () -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    val site = remember(text) { Extras.clean(text) }
+    val title = "New website"
+    EditDialog(
+        isDark, title, text, onClose, onDelete = null,
+        onSave = {
+            when (site) {
+                null -> "Type a website, like instagram.com."
+                in sites -> "This website is already in the list."
+                else -> {
+                    Extras.setSites(sites + site)
+                    onClose()
+                    null
+                }
+            }
+        },
+        header = {
+            // The sun is up once there is an address.
+            DialogSky(
+                isDark, Hour.Morning, if (site == null) 0.35f else 1f, title, site ?: "No website",
+                if (site == null) "Type its address" else if (site in sites) "is already in the list" else "with all of its pages", onClose
+            )
+        }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OneField(isDark, text, "Address, like instagram.com", "Website") { text = it.take(200) }
+            val more = KNOWN_SITES.filter { it.second !in sites }
+            if (more.isNotEmpty()) Choices { more.forEach { (name, address) -> FilterButton(isDark, name, site == address) { text = address } } }
+        }
+        IconNote(isDark, Lucide.Globe, "Then choose it in any list of apps to block it, in Chrome and most other browsers. It needs Accessibility service to be on.")
     }
 }
