@@ -310,9 +310,9 @@ internal fun OneField(
 @Composable
 internal fun ColumnScope.ModalParts(
     isDark: Boolean, title: String, onDismiss: () -> Unit, footer: (@Composable RowScope.() -> Unit)?, scrolls: Boolean = true,
-    error: String? = null, body: @Composable ColumnScope.() -> Unit
+    error: String? = null, header: (@Composable () -> Unit)? = null, body: @Composable ColumnScope.() -> Unit
 ) {
-    Row(Modifier.padding(start = 24.dp, end = 14.dp, top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (header == null) Row(Modifier.padding(start = 24.dp, end = 14.dp, top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             title, color = mainTextColor(isDark), fontSize = 22.sp, lineHeight = 1.2.em, letterSpacing = (-0.01).em, fontWeight = HeadingWeight,
             fontFamily = UiFont, modifier = Modifier.weight(1f).semantics { heading() }
@@ -322,9 +322,10 @@ internal fun ColumnScope.ModalParts(
     Column(
         Modifier.weight(1f, fill = !scrolls)
             .then(if (scrolls) Modifier.animateContentSize(tween(260, easing = DaybookEase)).verticalScroll(rememberScrollState()) else Modifier)
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp), content = body
-    )
+    ) {
+        header?.invoke() // it scrolls along
+        Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp), content = body)
+    }
     if (error != null) Text(
         error, color = dangerColor(isDark), fontSize = 13.sp, fontFamily = UiFont,
         modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
@@ -359,7 +360,7 @@ internal fun ModalCard(isDark: Boolean, modifier: Modifier = Modifier, content: 
 @Composable
 internal fun OneDialog(
     isDark: Boolean, title: String, onDismiss: () -> Unit, footer: (@Composable RowScope.() -> Unit)? = null, canDismiss: Boolean = true,
-    scrolls: Boolean = true, error: String? = null, body: @Composable ColumnScope.() -> Unit
+    scrolls: Boolean = true, error: String? = null, header: (@Composable () -> Unit)? = null, body: @Composable ColumnScope.() -> Unit
 ) = Dialog(
     onDismissRequest = { if (canDismiss) onDismiss() },
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
@@ -371,7 +372,7 @@ internal fun OneDialog(
         contentAlignment = Alignment.BottomCenter
     ) {
         ModalCard(isDark, Modifier.heightIn(max = maxHeight * 0.94f)) {
-            ModalParts(isDark, title, { if (canDismiss) onDismiss() }, footer, scrolls, error, body)
+            ModalParts(isDark, title, { if (canDismiss) onDismiss() }, footer, scrolls, error, header, body)
         }
     }
 }

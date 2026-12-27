@@ -92,7 +92,7 @@ class ScreenTimeActivity : ComponentActivity() {
 internal fun useText(millis: Long): String = hoursText((millis / 60_000L).toInt())
 internal fun opensText(times: Int): String = if (times == 1) "opened once" else "opened $times times"
 private fun dayName(day: Long): String = SimpleDateFormat("EEEE", Locale.getDefault()).format(day)
-private fun hourName(hour: Int): String = clock((hour % 24) * 60).replace(":00", "")
+internal fun hourName(hour: Int): String = clock((hour % 24) * 60).replace(":00", "")
 
 /** "35 min less than yesterday by now" */
 internal fun againstYesterday(today: DayUse, yesterday: DayUse?, now: Long): String? {

@@ -226,7 +226,7 @@ internal fun clock(minutes: Int): String = formatTime(midnight(FocusClock.now())
 })
 
 /** The days of the week in the phone's order. */
-private fun weekDays(): List<Int> = (0..6).map { (Calendar.getInstance().firstDayOfWeek - 1 + it) % 7 + 1 }
+internal fun weekDays(): List<Int> = (0..6).map { (Calendar.getInstance().firstDayOfWeek - 1 + it) % 7 + 1 }
 
 internal fun describeDays(days: Set<Int>): String = when (days) {
     (1..7).toSet() -> "Every day"
@@ -274,20 +274,20 @@ internal fun RowTitle(isDark: Boolean, text: String) = Text(
 internal fun Note(isDark: Boolean, text: String, color: androidx.compose.ui.graphics.Color = mutedColor(isDark)) =
     Text(text, color = color, fontSize = 13.sp, fontFamily = UiFont)
 
-/** A pop-up with its buttons at the bottom. [onSave] returns what is wrong, or null when it was saved. */
+/** A pop-up with its buttons at the bottom. A [header] has a cross of its own, so there is no Cancel then. [onSave] returns what is wrong, or null when it was saved. */
 @Composable
 internal fun EditDialog(
     isDark: Boolean, title: String, draft: Any, onDismiss: () -> Unit, onSave: () -> String?, onDelete: (() -> Unit)?,
-    content: @Composable ColumnScope.() -> Unit
+    header: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit
 ) {
     var error by remember(draft) { mutableStateOf<String?>(null) } // gone once something was changed
-    OneDialog(isDark, title, onDismiss, error = error, body = content, footer = {
+    OneDialog(isDark, title, onDismiss, error = error, header = header, body = content, footer = {
         if (onDelete != null) {
             OneButton(isDark, "Delete", ButtonKind.Danger, onClick = onDelete)
-            Spacer(Modifier.weight(1f))
+            if (header == null) Spacer(Modifier.weight(1f))
         }
-        OneButton(isDark, "Cancel", ButtonKind.Ghost, onClick = onDismiss)
-        OneButton(isDark, "Save", ButtonKind.Primary) { error = onSave() }
+        if (header == null) OneButton(isDark, "Cancel", ButtonKind.Ghost, onClick = onDismiss)
+        OneButton(isDark, "Save", ButtonKind.Primary, if (header == null) Modifier else Modifier.weight(1f)) { error = onSave() }
     })
 }
 
@@ -306,14 +306,14 @@ internal fun NameField(isDark: Boolean, name: String, hint: String, onChange: (S
 @Composable
 internal fun AppsButton(
     isDark: Boolean, apps: List<InstalledApp>, chosen: Set<String>, empty: String = "Choose apps",
-    blocked: Map<String, Long> = emptyMap(), onChange: (Set<String>) -> Unit
+    blocked: Map<String, Long> = emptyMap(), icons: Boolean = false, onChange: (Set<String>) -> Unit
 ) {
     var choosing by remember { mutableStateOf(false) }
-    TapSurface({ choosing = true }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = fieldColor(isDark)) {
+    TapSurface({ choosing = true }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = fieldColor(isDark)) { Column {
         Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 RowTitle(isDark, if (chosen.isEmpty()) empty else appCount(chosen))
-                if (chosen.isNotEmpty()) {
+                if (!icons && chosen.isNotEmpty()) {
                     val names = apps.filter { it.packageName in chosen }.joinToString(", ") { it.label }
                     Text(
                         names, color = mutedColor(isDark), fontSize = 13.sp, fontFamily = UiFont,
@@ -326,7 +326,18 @@ internal fun AppsButton(
                 fontSize = 13.sp, fontWeight = LabelWeight, fontFamily = UiFont
             )
         }
-    }
+        if (icons && chosen.isNotEmpty()) Row(
+            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val context = LocalContext.current
+            val shown = remember(apps, chosen) {
+                apps.filter { it.packageName in chosen }.map { it.packageName to it.label }.ifEmpty { chosen.map { it to appName(context, it) } }
+            }
+            shown.take(5).forEach { (name, label) -> key(name) { IconTile(isDark, label, name) } }
+            if (shown.size > 5) Note(isDark, "+${shown.size - 5}")
+        }
+    } }
     if (choosing) AppPicker(isDark, apps, chosen, blocked, onDismiss = { choosing = false }) {
         choosing = false
         onChange(it)
@@ -405,75 +416,6 @@ internal fun GroupChips(
         val all = members.isNotEmpty() && chosen.containsAll(members)
         FilterButton(isDark, "${group.name}  ${members.size}", all) { onChange(if (all) chosen - members else chosen + members) }
     }
-}
-
-@Composable
-private fun PlanDialog(isDark: Boolean, plan: WeeklyPlan, apps: List<InstalledApp>, isNew: Boolean, onClose: () -> Unit) {
-    val context = LocalContext.current
-    var draft by remember { mutableStateOf(plan) }
-    var picking by remember { mutableIntStateOf(0) } // 1 = start, 2 = end
-    val tooLate = {
-        Toasts.show("This schedule just started, so it can't be changed now.", isError = true)
-        onClose()
-    }
-    EditDialog(
-        isDark, if (isNew) "New schedule" else "Edit schedule", draft, onClose,
-        onSave = {
-            when {
-                draft.days.isEmpty() -> "Pick at least one day."
-                draft.packages.isEmpty() -> "Choose at least one app."
-                else -> {
-                    if (Plans.savePlan(draft.copy(name = draft.name.trim().ifEmpty { "Focus" }))) onClose() else tooLate()
-                    null
-                }
-            }
-        },
-        onDelete = if (isNew) null else ({ if (Plans.removePlan(plan.id)) onClose() else tooLate() })
-    ) {
-        NameField(isDark, draft.name, "Work, sleep…") { draft = draft.copy(name = it) }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            val names = DateFormatSymbols.getInstance()
-            weekDays().forEach { day ->
-                val on = day in draft.days
-                TapSurface(
-                    onClick = { draft = draft.copy(days = if (on) draft.days - day else draft.days + day) },
-                    modifier = Modifier.weight(1f).heightIn(min = 38.dp).semantics {
-                        contentDescription = names.weekdays[day]
-                        toggleableState = if (on) ToggleableState.On else ToggleableState.Off
-                    },
-                    shape = CircleShape, color = if (on) mainButtonColor(isDark) else fieldColor(isDark)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            names.shortWeekdays[day].take(2), color = if (on) onSunColor(isDark) else mutedColor(isDark),
-                            fontSize = 13.sp, fontWeight = LabelWeight, fontFamily = UiFont, maxLines = 1
-                        )
-                    }
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TimeButton(isDark, "From", draft.start, Modifier.weight(1f)) { picking = 1 }
-            TimeButton(isDark, "To", draft.end, Modifier.weight(1f)) { picking = 2 }
-        }
-        AppsButton(isDark, apps, draft.packages) { draft = draft.copy(packages = it) }
-        val now = FocusClock.now()
-        val until = draft.runningUntil(now)
-        Note(
-            isDark, when {
-                until != null -> "This starts right away and can't be stopped until ${formatTime(until)}."
-                draft.end <= draft.start -> "Ends on the next day. Once it starts, it can't be stopped early."
-                else -> "Once it starts, it can't be stopped early."
-            }, if (until != null) warningColor(isDark) else mutedColor(isDark)
-        )
-    }
-    if (picking != 0) ClockPicker(
-        FocusClock.now().let { withTime(it, (if (picking == 1) draft.start else draft.end) / 60, (if (picking == 1) draft.start else draft.end) % 60) },
-        onPick = { hour, minute ->
-            draft = if (picking == 1) draft.copy(start = hour * 60 + minute) else draft.copy(end = hour * 60 + minute)
-        },
-        onDismiss = { picking = 0 }
-    )
 }
 
 @Composable
