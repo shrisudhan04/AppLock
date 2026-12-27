@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Runs while apps are blocked or Prevent uninstall is on, with a notification showing the time left.
- * It keeps phones from closing StrictFocus in the background, checks every second which app is in front (with usage
+ * It keeps phones from closing Fokus in the background, checks every second which app is in front (with usage
  * access), and says so when the accessibility service was turned off.
  */
 class FocusGuardService : Service() {
@@ -112,7 +112,7 @@ class FocusGuardService : Service() {
             next != null && next - now <= EARLY_MS -> "A block starts soon"
             paused && limited == 0 && !guarding -> "Paused for your payment app"
             limited == 0 && guarding -> "Prevent uninstall is on"
-            limited == 0 -> "StrictFocus is on"
+            limited == 0 -> "Fokus is on"
             else -> if (limited == 1) "1 app has a daily limit" else "$limited apps have a daily limit"
         }
         val state = listOf(end, title, protected, paused, Notices.isDark(this))
@@ -123,7 +123,7 @@ class FocusGuardService : Service() {
         val notification = Notices.dress(
             this, CHANNEL, title,
             when {
-                paused && !canTurnOnAccessibility(this) -> "StrictFocus asks you to turn accessibility on when you leave."
+                paused && !canTurnOnAccessibility(this) -> "Fokus asks you to turn accessibility on when you leave."
                 paused -> "Accessibility turns on again when you leave your payment app."
                 protected -> "Stay in your zone."
                 else -> "Accessibility is off. Tap to turn it on again."
@@ -226,7 +226,7 @@ class FocusGuardService : Service() {
             )
             val alarms = context.getSystemService(AlarmManager::class.java)
             if (wait == null) return alarms.cancel(alarm)
-            // Some phones freeze StrictFocus behind the payment app; an exact alarm wakes it. Not while the screen is off.
+            // Some phones freeze Fokus behind the payment app; an exact alarm wakes it. Not while the screen is off.
             if (offForNow && runCatching {
                     alarms.setExact(AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + wait, alarm)
                 }.isSuccess) return
@@ -251,8 +251,8 @@ class FocusGuardService : Service() {
                     Notices.dress(
                         context, ALERT_CHANNEL,
                         if (covered || !blocked) "Accessibility was turned off" else "Blocking has stopped",
-                        if (blocked) "Tap to turn StrictFocus on again. Your block is still running."
-                        else "Tap to turn it on again. Until then StrictFocus can be removed.",
+                        if (blocked) "Tap to turn Fokus on again. Your block is still running."
+                        else "Tap to turn it on again. Until then Fokus can be removed.",
                         if (covered || !blocked) Tone.Amber else Tone.Red, R.drawable.ic_note_warning
                     )
                         .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -263,7 +263,7 @@ class FocusGuardService : Service() {
             }
         }
 
-        /** After a payment app, when StrictFocus may not turn accessibility on by itself. */
+        /** After a payment app, when Fokus may not turn accessibility on by itself. */
         internal fun askBack(context: Context) {
             // The guard itself says so while something is blocked or Prevent uninstall is on.
             if (StrictLockManager.activeRules().isNotEmpty() || UninstallGuard.isGuarding(context)) return
@@ -272,7 +272,7 @@ class FocusGuardService : Service() {
 
         /** Without usage access nothing would notice that the payment app was left, so accessibility stays on. */
         internal fun askUsageAccess(context: Context, pkg: String) = ask(
-            context, "Accessibility is still on", "Allow Usage access, so it can go off in ${appName(context, pkg)}. Tap to open StrictFocus.", openApp(context)
+            context, "Accessibility is still on", "Allow Usage access, so it can go off in ${appName(context, pkg)}. Tap to open Fokus.", openApp(context)
         )
 
         internal fun isBack(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(ASK)

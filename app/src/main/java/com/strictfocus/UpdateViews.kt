@@ -44,7 +44,7 @@ fun UpdateDialog(isDark: Boolean, update: UpdateState) {
     val context = LocalContext.current
     val version = remember { Updates.installedVersion(context) }
     val downloading = update.status == UpdateStatus.Downloading
-    OneDialog(isDark, "StrictFocus ${release.version} is ready", { Updates.later(context) }, canDismiss = !downloading, footer = {
+    OneDialog(isDark, "Fokus ${release.version} is ready", { Updates.later(context) }, canDismiss = !downloading, footer = {
         OneButton(isDark, "Later", ButtonKind.Ghost, enabled = !downloading) { Updates.later(context) }
         OneButton(isDark, if (downloading) "Downloading…" else "Update now", ButtonKind.Primary, icon = Lucide.Download, enabled = !downloading, tone = Tone.Green) {
             Updates.install(context)
@@ -64,7 +64,7 @@ fun UpdateDialog(isDark: Boolean, update: UpdateState) {
                     .background(sunColor(isDark).copy(alpha = if (known) 1f else 0.5f))
             )
         }
-        if (update.status == UpdateStatus.Installing) Note(isDark, "Android will ask you to confirm. If it asks, allow StrictFocus to install apps.")
+        if (update.status == UpdateStatus.Installing) Note(isDark, "Android will ask you to confirm. If it asks, allow Fokus to install apps.")
         update.error?.let { Note(isDark, it, dangerColor(isDark)) }
     }
 }

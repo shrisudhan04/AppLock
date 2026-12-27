@@ -19,6 +19,7 @@ data class SavedCopy(
 )
 
 object Backup {
+    /** The app's first name, kept so older copies can still be read. */
     private const val NAME = "StrictFocus"
     internal const val MAX_SIZE = 1_000_000
 
@@ -41,7 +42,7 @@ object Backup {
             .toString(2)
     }
 
-    /** Reads all of it before anything is changed; null when it isn't a copy of StrictFocus. */
+    /** Reads all of it before anything is changed; null when it isn't a copy of Fokus. */
     fun read(text: String): SavedCopy? = runCatching {
         val all = JSONObject(text)
         if (all.getString("app") != NAME || all.getInt("version") != 1) return null

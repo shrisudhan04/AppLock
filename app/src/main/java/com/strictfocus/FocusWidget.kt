@@ -69,16 +69,16 @@ class FocusWidget : AppWidgetProvider() {
                 }
                 else -> {
                     val next = StrictLockManager.nextStart(now)
-                    (if (next == null) "StrictFocus" else "Next block ${formatDay(next)}, ${formatTime(next)}") to null
+                    (if (next == null) "Fokus" else "Next block ${formatDay(next)}, ${formatTime(next)}") to null
                 }
             }
             val strong = mainTextColor(isDark).toArgb()
             views.setImageViewBitmap(
-                R.id.widget_title, words(context, title, R.font.onest, 500, 13f, mutedColor(isDark).toArgb())
+                R.id.widget_title, words(context, title, R.font.outfit, 500, 13f, mutedColor(isDark).toArgb())
             )
             views.setContentDescription(R.id.widget_title, title)
             val main = if (left == null) context.getString(R.string.widget_idle) else formatTime(now + left)
-            views.setImageViewBitmap(R.id.widget_text, words(context, main, R.font.onest, if (left == null) 400 else 300, if (left == null) 20f else 34f, strong))
+            views.setImageViewBitmap(R.id.widget_text, words(context, main, R.font.outfit, if (left == null) 400 else 300, if (left == null) 20f else 34f, strong))
             views.setContentDescription(R.id.widget_text, main)
 
             val open = PendingIntent.getActivity(

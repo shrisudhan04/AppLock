@@ -11,7 +11,7 @@ import android.os.Looper
 import android.os.SystemClock
 
 /**
- * Payment apps warn or stop working while an accessibility service is on. So StrictFocus switches its
+ * Payment apps warn or stop working while an accessibility service is on. So Fokus switches its
  * own off when one of them opens, and on again when the user leaves it. FocusGuardService runs in the
  * meantime: it notices the leaving through usage access and keeps blocked apps covered. Without the
  * permission from the README it can't be switched on again by itself, so the user is asked to.
@@ -54,7 +54,7 @@ object PaymentPause {
         prefs(context).edit().putStringSet("apps", packages).apply()
     }
 
-    /** An app store or cleaner can remove apps: with accessibility off there, StrictFocus itself could be removed. */
+    /** An app store or cleaner can remove apps: with accessibility off there, Fokus itself could be removed. */
     internal fun canRemoveApps(context: Context, pkg: String): Boolean {
         if (pkg in DEFAULT) return false
         if (UninstallGuard.mayLeadOut(pkg, null)) return true
@@ -66,10 +66,10 @@ object PaymentPause {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** Saved, so accessibility also comes back when the phone closed StrictFocus in the meantime. */
+    /** Saved, so accessibility also comes back when the phone closed Fokus in the meantime. */
     fun isPaused(context: Context) = prefs(context).getBoolean(KEY, false)
 
-    /** Only when StrictFocus can notice the leaving. */
+    /** Only when Fokus can notice the leaving. */
     internal fun canPause(context: Context) = hasUsageAccess(context)
 
     /**
@@ -106,7 +106,7 @@ object PaymentPause {
     }
 
     /**
-     * A payment app looks for accessibility the moment it comes to the front, before StrictFocus can switch
+     * A payment app looks for accessibility the moment it comes to the front, before Fokus can switch
      * it off, and refuses. It looks again when it comes back to the front: [AgainActivity] makes that happen.
      */
     private fun askAgain(context: Context, pkg: String) {
@@ -159,7 +159,7 @@ object PaymentPause {
         }
         // The guard may have been frozen since; the usage history knows for how long.
         val away = maxOf(now - leftAt, if (left && front != null) System.currentTimeMillis() - UsageFront.since else 0L)
-        // At once where StrictFocus could be removed. The home screen only asks; the phone's installer does it.
+        // At once where Fokus could be removed. The home screen only asks; the phone's installer does it.
         val risky = left && front != null &&
             (front == context.packageName || (UninstallGuard.mayLeadOut(front, null) && "launcher" !in front.lowercase()))
         if (away < STAY_OFF_MS && !risky) return
@@ -171,7 +171,7 @@ object PaymentPause {
 
     /**
      * Switches accessibility on again. AccessibilityKeeper goes on trying when that doesn't work at once.
-     * Where StrictFocus may not do that, it asks the user, unless [inApp], where the page says so.
+     * Where Fokus may not do that, it asks the user, unless [inApp], where the page says so.
      */
     fun end(context: Context, inApp: Boolean = false) {
         if (!isPaused(context)) return

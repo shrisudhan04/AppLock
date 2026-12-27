@@ -1,4 +1,6 @@
-# StrictFocus (Kotlin + Jetpack Compose)
+# Fokus (Kotlin + Jetpack Compose)
+
+Called StrictFocus until 2.0.0. The package is still `com.strictfocus`, so the new version installs over the old one, and backups of both can be read (`Backup.NAME`). The icon is `icon_peak.xml`: the sun above the highest peak.
 
 Starter implementation for voluntary app blocking on Android. It persists an absolute session expiry in Preferences DataStore, offers app selection, checks Accessibility/overlay/Device Admin status, and returns to Home when a selected package is detected.
 
@@ -9,9 +11,9 @@ Starter implementation for voluntary app blocking on Android. It persists an abs
 4. APK: `app/build/outputs/apk/release/app-release.apk`.
 
 ## Enable
-1. Launch StrictFocus.
-2. Tap Accessibility Service and enable StrictFocus in Android Accessibility settings.
-3. Tap Settings (at the bottom right) and turn on everything under Blocking, above all No battery limits and (on iQOO, vivo, Xiaomi, Oppo, OnePlus, Huawei) Auto-start. Without them the phone can freeze StrictFocus and end a block early.
+1. Launch Fokus.
+2. Tap Accessibility Service and enable Fokus in Android Accessibility settings.
+3. Tap Settings (at the bottom right) and turn on everything under Blocking, above all No battery limits and (on iQOO, vivo, Xiaomi, Oppo, OnePlus, Huawei) Auto-start. Without them the phone can freeze Fokus and end a block early.
 4. Select apps, choose a duration, and slide to block. Hold an app to schedule a block. The sessions at the top (Work, Study, Sleep, or your own) and the round + in the menu also start a block with a slide. Times are set by scrolling.
 
 ## How a block is kept
@@ -21,34 +23,34 @@ Starter implementation for voluntary app blocking on Android. It persists an abs
 
 - Weekly plans, daily limits and focus rounds (`Plans.kt`, `FocusRounds.kt`) become the same kind of block, so a running one can't be ended either. Daily limits need usage access and keep `FocusGuardService` running.
 
-The look is "Day sky" since 2.0.0: every page begins with a sky, a sun and soft hills (`Sky.kt`), and the height of the sun always means how much time is left. Text stands on the plain sky or on the plain ground, never on the hills. Colors, sizes and the theme (by time of day: dusk from 8 in the evening until 6, or always light or dark) are in `Theme.kt`; buttons, tabs, switches, pop-ups and messages in `Onedesk.kt`; the menu and its hop in `MainActivity.kt`; icons in `Lucide.kt` (Lucide, ISC License). Font: Onest, and Fraunces for the clock called Classic (both SIL Open Font License 1.1).
+The look is "Day sky" since 2.0.0: every page begins with a sky, a sun and soft hills (`Sky.kt`), and the height of the sun always means how much time is left. Text stands on the plain sky or on the plain ground, never on the hills. Colors, sizes and the theme (by time of day: dusk from 8 in the evening until 6, or always light or dark) are in `Theme.kt`; buttons, tabs, switches, pop-ups and messages in `Onedesk.kt`; the menu and its hop in `MainActivity.kt`; icons in `Lucide.kt` (Lucide, ISC License). Font: Outfit, and Fraunces for the clock called Classic (both SIL Open Font License 1.1).
 
 ## Updates
-StrictFocus looks at this repository's latest GitHub release when it opens (at most twice a day) and from Settings › About StrictFocus. To publish one: raise `versionCode` and `versionName`, build the release APK on the computer whose debug key signed the installed app, then:
+Fokus looks at this repository's latest GitHub release when it opens (at most twice a day) and from Settings › About Fokus. To publish one: raise `versionCode` and `versionName`, build the release APK on the computer whose debug key signed the installed app, then:
 
 ```
-gh release create v1.2.0 StrictFocus-android.apk --title "StrictFocus 1.2.0" --notes "What changed"
+gh release create v1.2.0 StrictFocus-android.apk --title "Fokus 1.2.0" --notes "What changed"
 ```
 
 The tag must be `v` plus `versionName`. An APK signed with another key is refused, so keep a copy of `~/.android/debug.keystore`.
 
 ## Device Owner mode
-Device Owner is an Android enterprise provisioning state, not a normal permission. For test devices only, factory reset the device and provision StrictFocus as Device Owner using Android's documented provisioning workflow. Verify `DevicePolicyManager.isDeviceOwnerApp(packageName)` in app. This starter detects Device Owner status but does not apply kiosk/lock-task restrictions; those policies require a separate explicitly provisioned DPC/kiosk configuration and a safe exit/recovery plan.
+Device Owner is an Android enterprise provisioning state, not a normal permission. For test devices only, factory reset the device and provision Fokus as Device Owner using Android's documented provisioning workflow. Verify `DevicePolicyManager.isDeviceOwnerApp(packageName)` in app. This starter detects Device Owner status but does not apply kiosk/lock-task restrictions; those policies require a separate explicitly provisioned DPC/kiosk configuration and a safe exit/recovery plan.
 
 ## Prevent uninstall
-Settings › Uninstall protection › **Prevent uninstall** (1.5.0; all the time since 1.6.0). Once it and Device admin are on, the accessibility service closes the screens that would remove StrictFocus, block or no block: the uninstall question, its App info page (Uninstall, Force stop, Clear storage), the Device admin page and the Accessibility page. Device Admin stops a plain uninstall. `FocusGuardService` keeps running with a notification so the phone doesn't freeze the guard. Turning it off takes 24 hours, can be cancelled with another tap, and waits for a running block to end. Changing the phone's clock doesn't shorten the wait unless the phone is also restarted. It reads English screens only, and can't stop safe mode or a factory reset. Code: `UninstallGuard.kt`.
+Settings › Uninstall protection › **Prevent uninstall** (1.5.0; all the time since 1.6.0). Once it and Device admin are on, the accessibility service closes the screens that would remove Fokus, block or no block: the uninstall question, its App info page (Uninstall, Force stop, Clear storage), the Device admin page and the Accessibility page. Device Admin stops a plain uninstall. `FocusGuardService` keeps running with a notification so the phone doesn't freeze the guard. Turning it off takes 24 hours, can be cancelled with another tap, and waits for a running block to end. Changing the phone's clock doesn't shorten the wait unless the phone is also restarted. It reads English screens only, and can't stop safe mode or a factory reset. Code: `UninstallGuard.kt`.
 
 ## Turning Accessibility back on
-Some phones (iQOO's i Manager) switch the accessibility service off. Since 1.7.0 StrictFocus turns it on again within a few seconds, block or no block, and goes on trying until the service really runs, if it was given this permission once from a computer with USB debugging:
+Some phones (iQOO's i Manager) switch the accessibility service off. Since 1.7.0 Fokus turns it on again within a few seconds, block or no block, and goes on trying until the service really runs, if it was given this permission once from a computer with USB debugging:
 
 ```
 adb shell pm grant com.strictfocus android.permission.WRITE_SECURE_SETTINGS
 ```
 
-The permission lasts until the app is uninstalled. After a force stop it works again once StrictFocus is opened. It also undoes switching it off by hand; to stop that, take the permission away with `adb shell pm revoke` and the same names. Code: `AccessibilityKeeper.kt`.
+The permission lasts until the app is uninstalled. After a force stop it works again once Fokus is opened. It also undoes switching it off by hand; to stop that, take the permission away with `adb shell pm revoke` and the same names. Code: `AccessibilityKeeper.kt`.
 
 ## Payment apps
-Google Pay and super.money don't accept a running accessibility service. With usage access, StrictFocus switches its own off when one of them opens. These apps can hide their screens from accessibility, so twice a second it also looks in the usage history (`UsageFront.kt`) instead of waiting for a message. With the permission above it is on again within a few seconds after the user leaves; without it, a notification asks to turn it on. A payment app looks for accessibility the moment it opens, just before it is off, and refuses; the invisible `AgainActivity` then puts it to the front again, so that it looks anew. Accessibility stays off for 5 seconds after leaving (not in the settings or the installer), and the accessibility page the payment app sends the user to doesn't count as leaving. An alarm every 20 seconds helps on phones that freeze it meanwhile. Meanwhile `FocusGuardService` still covers blocked apps every second; Prevent uninstall's page guard rests until then. Which apps these are is chosen under Settings › Payment apps (`PaymentPause.kt`); app stores, settings and phone managers are left out, because StrictFocus could be removed there while accessibility is off. While a website, Shorts or Reels is blocked, accessibility also stays on in browsers and in that app (never in Google Pay or super.money), as only it can keep them closed. Settings › Blocking › Accessibility history shows when it went off, why, and how fast it came back (`AccessibilityLog.kt`).
+Google Pay and super.money don't accept a running accessibility service. With usage access, Fokus switches its own off when one of them opens. These apps can hide their screens from accessibility, so twice a second it also looks in the usage history (`UsageFront.kt`) instead of waiting for a message. With the permission above it is on again within a few seconds after the user leaves; without it, a notification asks to turn it on. A payment app looks for accessibility the moment it opens, just before it is off, and refuses; the invisible `AgainActivity` then puts it to the front again, so that it looks anew. Accessibility stays off for 5 seconds after leaving (not in the settings or the installer), and the accessibility page the payment app sends the user to doesn't count as leaving. An alarm every 20 seconds helps on phones that freeze it meanwhile. Meanwhile `FocusGuardService` still covers blocked apps every second; Prevent uninstall's page guard rests until then. Which apps these are is chosen under Settings › Payment apps (`PaymentPause.kt`); app stores, settings and phone managers are left out, because Fokus could be removed there while accessibility is off. While a website, Shorts or Reels is blocked, accessibility also stays on in browsers and in that app (never in Google Pay or super.money), as only it can keep them closed. Settings › Blocking › Accessibility history shows when it went off, why, and how fast it came back (`AccessibilityLog.kt`).
 
 ## Pauses, longer blocks, your reason, backup
 - Plans › Pause before opening: a chosen app asks for 5 to 30 seconds of patience first, then opens for 5, 15 or 30 minutes and asks again. A pause is not a block: it can always be passed or removed. Code: `Pauses.kt`.
@@ -79,7 +81,7 @@ Google Pay and super.money don't accept a running accessibility service. With us
 ## German flashcards
 - Opening a blocked app shows a German word from Deutschly instead of the timer. Turn the card, then say how well you knew it: Hard brings the word back after 30 minutes, Medium after a day, Easy after 4 days, and each time you know it, it rests longer. The time left stays above the card, and the sun goes down behind it.
 - The icons at the top switch between the cards and the timer, which is remembered, and open the categories and the voice. Both choices are also under Settings › Flashcards and in the backup.
-- Needs Deutschly on the same phone, in a version with `FocusCardsProvider`, opened once, and signed with the same key as StrictFocus: only then does it hand over its words. Answers count as reviews in Deutschly. A copy of the words stays in StrictFocus, so cards also work while Deutschly can't start. Without words the timer shows. Code: `Flashcards.kt`, `FlashcardViews.kt`.
+- Needs Deutschly on the same phone, in a version with `FocusCardsProvider`, opened once, and signed with the same key as Fokus: only then does it hand over its words. Answers count as reviews in Deutschly. A copy of the words stays in Fokus, so cards also work while Deutschly can't start. Without words the timer shows. Code: `Flashcards.kt`, `FlashcardViews.kt`.
 - The speaker on the card says the German word with the phone's own speech (Google's, for example). The last icon at the top, or Settings › Flashcards › Voice, chooses the voice; which ones there are depends on the phone, and some need internet. Code: `Speech.kt`, `SpeechViews.kt`.
 - Swipe a turned card left for Hard, up for Medium or right for Easy; it takes on the color, and the phone vibrates once the swipe counts. A long text scrolls first. While it is swiped, the card says when the word returns. The words Hard, Medium and Easy below the card can be tapped instead. Every answer colors one of the dashes below the card; there is one for each word of the day's goal. Undo stays in the corner of the card for 6 seconds; only then does the answer go to Deutschly.
 - Settings › Flashcards: words a day (days in a row count when the goal is reached), English, German or mixed first, and Pronounce by itself. All of it is in the backup.

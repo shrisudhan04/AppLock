@@ -1,0 +1,10 @@
+<!-- The sun above the highest peak. The slopes go on below what the phone cuts off. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="18" android:translateY="18" android:scaleX="0.72" android:scaleY="0.72">
+        <path android:pathData="M29,37a21,21 0 1,0 42,0a21,21 0 1,0 -42,0" android:fillColor="#FFCB66"/>
+        <path android:pathData="M-25,130L22,66Q27,60 32,66L82.5,130Z" android:fillColor="#A9B8F5"/>
+        <path android:pathData="M-1.8,130L45,53Q50,46 55,53L104.8,130Z" android:fillColor="#4A5FC4"/>
+        <path android:pathData="M42,130L74,78Q78,72 82,78L126,130Z" android:fillColor="#7F92E8"/>
+    </group>
+</vector>

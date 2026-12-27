@@ -226,7 +226,7 @@ private fun Dashboard(
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             StrictLockManager.syncClock()
-            PaymentPause.end(context, inApp = true) // StrictFocus is open, so the payment app isn't
+            PaymentPause.end(context, inApp = true) // Fokus is open, so the payment app isn't
             access = PhoneAccess.read(context)
             stats = FocusStatsStore.load(context)
             report = Attempts.report(context)
@@ -288,7 +288,7 @@ private fun Dashboard(
         openSettings(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         // The phone's own message: the settings page covers ours.
         android.widget.Toast.makeText(
-            context, "Enable StrictFocus Accessibility Service, then return here.", android.widget.Toast.LENGTH_LONG
+            context, "Enable Fokus Accessibility Service, then return here.", android.widget.Toast.LENGTH_LONG
         ).show()
         return false
     }

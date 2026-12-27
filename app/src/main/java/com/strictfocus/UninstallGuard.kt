@@ -13,7 +13,7 @@ import android.widget.Toast
 
 /**
  * "Prevent uninstall": from the moment it is on (with Device admin), the screens that would remove
- * StrictFocus are closed as soon as they open: the uninstall question, StrictFocus's App info page
+ * Fokus are closed as soon as they open: the uninstall question, Fokus's App info page
  * (Uninstall, Force stop, Clear storage), the Device admin page and the Accessibility page (which
  * would turn this guard off). Device admin itself stops a plain uninstall until it is switched off
  * on that guarded page. Turning it off takes 24 hours, and never happens during a block.
@@ -25,6 +25,8 @@ object UninstallGuard {
     private const val KEY = "prevent_uninstall"
     private const val OFF_AT = "off_at"
     internal const val OFF_WAIT_MS = 24 * 60 * 60_000L
+    /** Before 2.1.0. Some phones go on showing it for a while after the update. */
+    private const val OLD_NAME = "StrictFocus"
     private const val CHECK_EVERY_MS = 250L
     private const val NODE_LIMIT = 600
 
@@ -75,7 +77,7 @@ object UninstallGuard {
         context.getSystemService(DevicePolicyManager::class.java)
             .isAdminActive(ComponentName(context, FocusDeviceAdminReceiver::class.java))
 
-    /** Apps where StrictFocus can be uninstalled, stopped or have its protection switched off. */
+    /** Apps where Fokus can be uninstalled, stopped or have its protection switched off. */
     internal fun mayLeadOut(pkg: String, home: String?): Boolean {
         val p = pkg.lowercase()
         return p == home || "settings" in p || "packageinstaller" in p || "permissioncontroller" in p ||
@@ -83,13 +85,13 @@ object UninstallGuard {
             p == "com.iqoo.secure" || p == "com.google.android.gms"
     }
 
-    /** Words that only show on a page that can remove StrictFocus or switch off its protection. */
+    /** Words that only show on a page that can remove Fokus or switch off its protection. */
     private val DANGER = listOf(
         "uninstall", "force stop", "clear storage", "clear data", "clear cache", "deactivate",
         "device admin", "admin app", "accessibility"
     )
 
-    /** Common words, which only count next to the app's name: "Turn off StrictFocus?" */
+    /** Common words, which only count next to the app's name: "Turn off Fokus?" */
     private val DANGER_WITH_NAME = listOf("disable", "turn off", "stop", "remove", "delete")
 
     /** A question on the home screen shows few texts; a page full of icons shows more. */
@@ -97,7 +99,7 @@ object UninstallGuard {
 
     /**
      * [texts] are what the window shows; true when it is a way to remove [appName]. The home screen
-     * always shows StrictFocus's icon, so there another app's Uninstall must not count.
+     * always shows Fokus's icon, so there another app's Uninstall must not count.
      */
     internal fun isWayOut(texts: List<String>, appName: String, onHome: Boolean = false): Boolean {
         val name = appName.lowercase()
@@ -137,13 +139,14 @@ object UninstallGuard {
         if (pkg == service.packageName || !mayLeadOut(pkg, home)) return
         val texts = ArrayList<String>()
         collect(root, texts)
-        if (!isWayOut(texts, appName(service), onHome = pkg == home || "launcher" in pkg.lowercase())) return
+        val onHome = pkg == home || "launcher" in pkg.lowercase()
+        if (listOf(appName(service), OLD_NAME).none { isWayOut(texts, it, onHome) }) return
 
         // Back closes a question; Home leaves a settings page.
         service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
         main.postDelayed({ service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) }, 120)
         if (now - lastClose > 4_000) {
-            Toast.makeText(service, "Prevent uninstall is on. You can turn it off in StrictFocus, which takes 24 hours.", Toast.LENGTH_LONG).show()
+            Toast.makeText(service, "Prevent uninstall is on. You can turn it off in Fokus, which takes 24 hours.", Toast.LENGTH_LONG).show()
         }
         lastClose = now
     }

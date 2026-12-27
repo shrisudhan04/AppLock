@@ -31,7 +31,7 @@ object GrayScreen {
         if (wanted == prefs.getBoolean("active", false)) return
         val phone = context.contentResolver
         if (wanted) {
-            // Saved first: what the phone had comes back, whatever happens to StrictFocus meanwhile.
+            // Saved first: what the phone had comes back, whatever happens to Fokus meanwhile.
             prefs.edit().putBoolean("active", true).putInt("enabled", Settings.Secure.getInt(phone, ENABLED, 0))
                 .putInt("mode", Settings.Secure.getInt(phone, MODE, -1)).commit()
             runCatching {

@@ -37,8 +37,8 @@ data class UpdateState(
 )
 
 /**
- * Finds a newer StrictFocus among its GitHub releases and hands it to Android's installer. Only
- * GitHub is contacted, and a file is only installed if it is StrictFocus, newer, and signed with
+ * Finds a newer Fokus among its GitHub releases and hands it to Android's installer. Only
+ * GitHub is contacted, and a file is only installed if it is Fokus, newer, and signed with
  * the same key as this copy. Running blocks go on after an update (BootReceiver).
  */
 object Updates {
@@ -55,7 +55,7 @@ object Updates {
 
     fun installedVersion(context: Context): String = self(context).versionName.orEmpty()
 
-    /** When StrictFocus opens: at most twice a day, and silent unless there is something new. */
+    /** When Fokus opens: at most twice a day, and silent unless there is something new. */
     fun checkQuietly(context: Context) {
         val since = System.currentTimeMillis() - prefs(context).getLong("checked_at", 0L)
         if (since !in 0 until CHECK_EVERY) check(context, quiet = true)
@@ -129,7 +129,7 @@ object Updates {
             connection.readTimeout = 15_000
             connection.useCaches = false
             connection.setRequestProperty("Accept", "application/vnd.github+json")
-            connection.setRequestProperty("User-Agent", "StrictFocus")
+            connection.setRequestProperty("User-Agent", "Fokus")
             if (connection.responseCode == 404) return null // nothing published yet
             if (connection.responseCode != 200) throw IOException("GitHub answered ${connection.responseCode}.")
             return readRelease(connection.inputStream.bufferedReader().use { it.readText() })
@@ -191,7 +191,7 @@ object Updates {
         val update = context.packageManager.getPackageArchiveInfo(apk.path, signingFlags())
             ?: throw UpdateException("The download isn't a valid app. Try again.")
         val own = self(context)
-        if (update.packageName != own.packageName) throw UpdateException("The download isn't StrictFocus.")
+        if (update.packageName != own.packageName) throw UpdateException("The download isn't Fokus.")
         if (PackageInfoCompat.getLongVersionCode(update) <= PackageInfoCompat.getLongVersionCode(own)) {
             throw UpdateException("You already have this version or a newer one.")
         }
@@ -199,7 +199,7 @@ object Updates {
         val ours = signers(own)
         // Some Android versions don't report a file's signer; the installer checks it then.
         if (!theirs.isNullOrEmpty() && !ours.isNullOrEmpty() && theirs.toSet() != ours.toSet()) {
-            throw UpdateException("This update isn't signed by StrictFocus's key, so it wasn't installed.")
+            throw UpdateException("This update isn't signed by Fokus's key, so it wasn't installed.")
         }
     }
 

@@ -16,7 +16,7 @@ import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 
-/** The phone settings StrictFocus depends on. */
+/** The phone settings Fokus depends on. */
 
 fun isAccessibilityEnabled(context: Context): Boolean {
     val expected = ComponentName(context, StrictFocusAccessibilityService::class.java)
@@ -49,7 +49,7 @@ fun turnOnAccessibility(context: Context): Boolean {
     }.onFailure { Log.w("StrictFocus", "Could not turn accessibility on", it) }.getOrDefault(false)
 }
 
-/** Takes only StrictFocus's service out of the phone's list. */
+/** Takes only Fokus's service out of the phone's list. */
 internal fun turnOffAccessibility(context: Context) {
     runCatching {
         val settings = context.contentResolver

@@ -20,9 +20,9 @@ class FocusTile : TileService() {
             val end = StrictLockManager.activeRules().maxOfOrNull { it.endMillis }
             val text = if (end == null) "New block" else "Until ${formatTime(end)}"
             tile.state = if (end == null) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
-            tile.label = "StrictFocus"
+            tile.label = "Fokus"
             if (Build.VERSION.SDK_INT >= 29) tile.subtitle = text
-            tile.contentDescription = "StrictFocus, $text"
+            tile.contentDescription = "Fokus, $text"
             tile.updateTile()
         }
     }

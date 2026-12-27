@@ -8,8 +8,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 
-/** Everything in the app: Onest, thin for the big numbers. */
-val UiFont = variableFont(R.font.onest, 300, 400, 500, 600)
+/** Everything in the app: Outfit, thin for the big numbers. */
+val UiFont = variableFont(R.font.outfit, 300, 400, 500, 600)
 
 /** A soft serif, only for the Classic clock. */
 val SerifFont = variableFont(R.font.fraunces, 560)

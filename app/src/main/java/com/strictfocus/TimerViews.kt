@@ -379,7 +379,7 @@ private fun TimerButtons(isDark: Boolean, clock: ClockNow, selected: Set<String>
             else -> FocusTimer.start()
         }
     }
-    // Without notifications the timer can't ring while StrictFocus is closed.
+    // Without notifications the timer can't ring while Fokus is closed.
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { begin() }
     fun start() {
         focus.clearFocus()
@@ -396,7 +396,7 @@ private fun TimerButtons(isDark: Boolean, clock: ClockNow, selected: Set<String>
                 start()
             } else {
                 openSettings(context, Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                Toast.makeText(context, "Turn on the StrictFocus accessibility service first, then start again.", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Turn on the Fokus accessibility service first, then start again.", Toast.LENGTH_LONG).show()
             }
         },
         onOnlyTimer = if (clock.isRounds) null else ({

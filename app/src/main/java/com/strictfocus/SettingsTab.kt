@@ -57,7 +57,7 @@ fun SettingsTab(
                 DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(context, FocusDeviceAdminReceiver::class.java)
             ).putExtra(
                 DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                "Stops StrictFocus from being uninstalled until this is switched off."
+                "Stops Fokus from being uninstalled until this is switched off."
             )
         )
     }
@@ -66,7 +66,7 @@ fun SettingsTab(
             if (!access.accessibility && turnOnAccessibility(context)) onAccessChanged()
             else openSettings(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         },
-        PhoneSetting("No battery limits", "Stops the phone from closing StrictFocus.", access.battery) {
+        PhoneSetting("No battery limits", "Stops the phone from closing Fokus.", access.battery) {
             openSettings(context, batteryIntent(context))
         },
         PhoneSetting("Usage access", "Second way to detect blocked apps.", access.usage) {
@@ -104,7 +104,7 @@ fun SettingsTab(
             }
             if (access.hasAutoStart) {
                 HorizontalDivider(color = lineColor(isDark))
-                SettingLine(isDark, "Auto-start", "Allow StrictFocus in this list, so it can restart itself.") {
+                SettingLine(isDark, "Auto-start", "Allow Fokus in this list, so it can restart itself.") {
                     OneButton(isDark, "Open", ButtonKind.Secondary, small = true) { openAutoStart(context) }
                 }
             }
@@ -118,7 +118,7 @@ fun SettingsTab(
             SettingLine(
                 isDark, "Prevent uninstall",
                 when {
-                    !access.preventUninstall -> "Off. When on, StrictFocus can't be uninstalled or stopped. Turning it off takes 24 hours."
+                    !access.preventUninstall -> "Off. When on, Fokus can't be uninstalled or stopped. Turning it off takes 24 hours."
                     !access.admin -> "Needs Device admin to work."
                     access.uninstallOffIn == 0L -> "Turns off when your block ends."
                     access.uninstallOffIn != null -> "Turns off in ${formatRemaining(access.uninstallOffIn)}."
@@ -152,7 +152,7 @@ fun SettingsTab(
                 }
             }
             HorizontalDivider(color = lineColor(isDark))
-            SettingLine(isDark, "Device admin", "Optional. Makes StrictFocus harder to uninstall.") {
+            SettingLine(isDark, "Device admin", "Optional. Makes Fokus harder to uninstall.") {
                 if (access.admin) Icon(Lucide.CircleCheck, contentDescription = "On", tint = successColor(isDark), modifier = Modifier.size(18.dp))
                 else OneButton(isDark, "Turn on", ButtonKind.Secondary, small = true, tone = Tone.Green) { addAdmin() }
             }
@@ -187,7 +187,7 @@ fun SettingsTab(
             BackupSettings(isDark, onRestored)
         }
 
-        FoldPanel(isDark, "About StrictFocus", Lucide.Info, open == "about", Modifier.slideIn(6), { toggle("about") }) {
+        FoldPanel(isDark, "About Fokus", Lucide.Info, open == "about", Modifier.slideIn(6), { toggle("about") }) {
             VersionRow(isDark, update)
         }
     }
@@ -203,7 +203,7 @@ private fun GrayLine(isDark: Boolean) {
         if (can) faintColor(isDark) else warningColor(isDark)
     ) {
         OneSwitch(isDark, on, "Black and white", onChange = {
-            if (it && !can) Toasts.show("The steps are on the StrictFocus page on GitHub.", isError = true)
+            if (it && !can) Toasts.show("The steps are on the Fokus page on GitHub.", isError = true)
             else {
                 on = it
                 GrayScreen.set(context, it)
@@ -218,11 +218,11 @@ private fun TileLine(isDark: Boolean) {
     val canAdd = android.os.Build.VERSION.SDK_INT >= 33
     SettingLine(
         isDark, "Quick Settings button", if (canAdd) "Opens a new block from the panel at the top of the phone."
-        else "Pull the panel at the top all the way down, tap the pencil and drag StrictFocus in."
+        else "Pull the panel at the top all the way down, tap the pencil and drag Fokus in."
     ) {
         if (canAdd) OneButton(isDark, "Add", ButtonKind.Secondary, small = true) {
             if (android.os.Build.VERSION.SDK_INT >= 33) context.getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
-                ComponentName(context, FocusTile::class.java), "StrictFocus",
+                ComponentName(context, FocusTile::class.java), "Fokus",
                 android.graphics.drawable.Icon.createWithResource(context, R.drawable.ic_stat_strictfocus), context.mainExecutor
             ) { if (it == android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) Toasts.show("The button is already there.") }
         }
@@ -242,7 +242,7 @@ private fun PaymentSettings(isDark: Boolean, installed: List<InstalledApp>) {
     }
     if (!PaymentPause.canPause(context)) Note(isDark, "Needs Usage access. Turn it on under Blocking.", warningColor(isDark))
     else if (!canTurnOnAccessibility(context)) Note(
-        isDark, "It goes off by itself, but you have to turn it on again. To have that done for you, give StrictFocus a permission once from a computer. The steps are on the StrictFocus page on GitHub.",
+        isDark, "It goes off by itself, but you have to turn it on again. To have that done for you, give Fokus a permission once from a computer. The steps are on the Fokus page on GitHub.",
         warningColor(isDark)
     )
 }
@@ -313,12 +313,12 @@ private fun BackupSettings(isDark: Boolean, onRestored: () -> Unit) {
                     }
                 }.getOrNull()
             }
-            if (found == null) Toasts.show("This isn't a copy of StrictFocus.", isError = true)
+            if (found == null) Toasts.show("This isn't a copy of Fokus.", isError = true)
         }
     }
     SettingLine(isDark, "Save a copy", "Schedules, limits, pauses, groups, sessions and favorites, as one file.") {
         OneButton(isDark, "Save", ButtonKind.Primary, small = true) {
-            runCatching { save.launch("StrictFocus-${dayKey(System.currentTimeMillis())}.json") }
+            runCatching { save.launch("Fokus-${dayKey(System.currentTimeMillis())}.json") }
                 .onFailure { Toasts.show("This phone has no app to save files.", isError = true) }
         }
     }

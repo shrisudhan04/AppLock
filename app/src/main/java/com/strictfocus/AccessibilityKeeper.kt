@@ -22,7 +22,7 @@ object AccessibilityKeeper {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** The user turned the service on once, and StrictFocus may do it again. */
+    /** The user turned the service on once, and Fokus may do it again. */
     fun isWanted(context: Context) = prefs(context).getBoolean(KEY, false) && canTurnOnAccessibility(context)
 
     fun connected(context: Context) {
