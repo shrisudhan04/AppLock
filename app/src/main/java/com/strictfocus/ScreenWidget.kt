@@ -58,6 +58,7 @@ class ScreenWidget : AppWidgetProvider() {
             val title = "Screen time today"
             fun small(text: String) = FocusWidget.words(context, text, R.font.outfit, 500, 13f, mutedColor(isDark).toArgb())
             return RemoteViews(context.packageName, if (isDark) R.layout.screen_widget_dark else R.layout.screen_widget_light).apply {
+                setInt(R.id.widget, "setBackgroundResource", Blend.now.widget(isDark))
                 setImageViewBitmap(R.id.widget_title, small(title))
                 setContentDescription(R.id.widget_title, title)
                 setImageViewBitmap(R.id.widget_text, FocusWidget.words(context, main, R.font.outfit, 300, 34f, mainTextColor(isDark).toArgb()))

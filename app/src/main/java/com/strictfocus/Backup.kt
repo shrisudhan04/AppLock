@@ -17,7 +17,9 @@ data class SavedCopy(
     /** Null in a copy from before the theme could follow the time of day. */
     val theme: Look? = null,
     /** Null in a copy from before there was screen time. */
-    val screen: ScreenRules? = null
+    val screen: ScreenRules? = null,
+    /** Null in a copy from before there were blends. */
+    val blend: Blend? = null
 )
 
 object Backup {
@@ -34,7 +36,7 @@ object Backup {
             .put("favorites", JSONArray(favorites.getStringSet("favorite_packages", emptySet()).orEmpty()))
             .put("goal", favorites.getInt("goal_minutes", 120))
             .put("sites", JSONArray(Extras.sites.value))
-            .put("dark", Look.isDark(context)).put("theme", Look.chosen(context).name)
+            .put("dark", Look.isDark(context)).put("theme", Look.chosen(context).name).put("blend", Blend.now.name)
             .put("reason", Reason.get(context))
             .put("look", FocusTimer.clockLook.value.name).put("own_clock", FocusTimer.ownClock.value.write())
             .put("payment", JSONArray(PaymentPause.apps))
@@ -65,6 +67,7 @@ object Backup {
             cards = if (all.has("flashcards")) all.getBoolean("flashcards") else null,
             hiddenCards = if (all.has("hidden_flashcards")) apps("hidden_flashcards") else emptySet(),
             theme = Look.entries.find { it.name == all.optString("theme") },
+            blend = Blend.entries.find { it.name == all.optString("blend") },
             voice = if (all.has("voice")) all.getString("voice") else null,
             screen = all.optJSONObject("screen")?.let { screen ->
                 val quiet = screen.getJSONArray("quiet")
@@ -87,6 +90,7 @@ object Backup {
         context.getSharedPreferences("strictfocus_favorites", Context.MODE_PRIVATE).edit()
             .putStringSet("favorite_packages", copy.favorites).putInt("goal_minutes", copy.goal).commit()
         Look.choose(context, copy.theme ?: if (copy.dark) Look.Dark else Look.Light)
+        copy.blend?.let { Blend.choose(context, it) }
         Reason.set(context, copy.reason)
         copy.own?.let { FocusTimer.setOwnClock(it) }
         copy.cards?.let {

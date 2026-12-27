@@ -28,8 +28,12 @@ import androidx.compose.ui.unit.sp
 
 internal fun backgroundColor(isDark: Boolean) = if (isDark) Color(0xFF17152A) else Color(0xFFFFFFFF)
 internal fun surfaceColor(isDark: Boolean) = if (isDark) Color(0xFF211E3A) else Color(0xFFFFFFFF)
-internal fun fieldColor(isDark: Boolean) = if (isDark) Color(0xFF29264A) else Color(0xFFF3F5FE)
-internal fun raisedColor(isDark: Boolean) = if (isDark) Color(0xFF322E56) else Color(0xFFEBEEFB)
+internal fun fieldColor(isDark: Boolean) = if (isDark) Color(0xFF29264A) else blended(0.42f) ?: Color(0xFFF3F5FE)
+internal fun raisedColor(isDark: Boolean) = if (isDark) Color(0xFF322E56) else blended(0.78f) ?: Color(0xFFEBEEFB)
+
+/** White with a little of the chosen blend. */
+private fun blended(part: Float): Color? = Blend.now.sky(false)?.let { lerp(Color.White, lerp(it.air, it.airTo, 0.5f), part) }
+
 internal fun lineColor(isDark: Boolean) = if (isDark) Color(0xFF2D2A4C) else Color(0xFFEDEFF8)
 internal fun strongLineColor(isDark: Boolean) = if (isDark) Color(0xFF565080) else Color(0xFFC3C9E4)
 internal fun mainTextColor(isDark: Boolean) = if (isDark) Color(0xFFECE9FA) else Color(0xFF3A3357)
@@ -45,10 +49,10 @@ internal fun warningSoftColor(isDark: Boolean) = if (isDark) Color(0xFF3A3148) e
 internal fun dangerColor(isDark: Boolean) = toneColor(isDark, Tone.Red)
 
 /** The sun: bars, ticks and what is switched on. */
-internal fun sunColor(isDark: Boolean) = if (isDark) Color(0xFFFFD27A) else Color(0xFFFFD98A)
+internal fun sunColor(isDark: Boolean) = Blend.now.sky(isDark)?.sun ?: if (isDark) Color(0xFFFFD27A) else Color(0xFFFFD98A)
 
 /** The one button that matters, and what is written on it. */
-internal fun mainButtonColor(isDark: Boolean) = if (isDark) Color(0xFFFFDB93) else Color(0xFFFFE3A8)
+internal fun mainButtonColor(isDark: Boolean) = Blend.now.sky(isDark)?.let { lerp(it.sun, Color.White, if (isDark) 0.12f else 0.25f) } ?: if (isDark) Color(0xFFFFDB93) else Color(0xFFFFE3A8)
 internal fun onSunColor(isDark: Boolean) = if (isDark) Color(0xFF3B2900) else Color(0xFF4F3700)
 
 /** What a color says: the articles of German nouns, how well a word is known, what went wrong. */

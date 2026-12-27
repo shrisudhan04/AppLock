@@ -43,7 +43,7 @@ internal fun DialogSky(isDark: Boolean, hour: Hour, high: Float, title: String, 
     val room = with(LocalDensity.current) { wide.roundToPx() }
     Box(Modifier.fillMaxWidth().clipToBounds().drawBehind {
         val one = step.toPx()
-        drawRect(sky.air)
+        air(sky)
         val at = Offset(size.width - 58 * one, size.height - (30 + 32 * stands) * one)
         if (hour == Hour.Night) moon(sky, at, 14 * one, listOf(at + Offset(-17 * one, -19 * one), at + Offset(-18 * one, 17 * one), at + Offset(28 * one, 10 * one)), 0.5f)
         else drawCircle(sky.sun, 15 * one, at)

@@ -9,12 +9,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -33,12 +38,29 @@ import kotlin.math.sin
  * ground below them, never on the hills.
  */
 
-/** The colors of one sky: the air, the hills, the way of the sun, and the sun. */
-internal data class Sky(val air: Color, val hill: Color, val way: Color, val sun: Color)
+/** The colors of one sky: the air, the hills, the way of the sun, and the sun. The air runs into [airTo], down to the right, and the hills into [hillTo]. */
+internal data class Sky(val air: Color, val hill: Color, val way: Color, val sun: Color, val airTo: Color = air, val hillTo: Color = hill)
 
 internal enum class Hour { Morning, Noon, Evening, Dusk, Calm, Night }
 
-internal fun skyOf(isDark: Boolean, hour: Hour): Sky = if (isDark) when (hour) {
+/** The sky of the chosen blend. It has its own colors in the morning; the other hours mix them with theirs, so evening stays warm and night violet. */
+internal fun skyOf(isDark: Boolean, hour: Hour, blend: Blend = Blend.now): Sky {
+    val plain = plainSky(isDark, hour)
+    val own = blend.sky(isDark) ?: return plain
+    val part = when (hour) {
+        Hour.Morning -> return own
+        Hour.Noon, Hour.Calm -> 0.35f
+        Hour.Evening -> 0.55f
+        Hour.Dusk, Hour.Night -> 0.7f
+    }
+    return Sky(
+        lerp(own.air, plain.air, part), lerp(own.hill, plain.hill, part), lerp(own.way, plain.way, part), if (hour == Hour.Night) plain.sun else lerp(own.sun, plain.sun, part),
+        lerp(own.airTo, plain.air, part), lerp(own.hillTo, plain.hill, part)
+    )
+}
+
+/** Every hour in one color. */
+internal fun plainSky(isDark: Boolean, hour: Hour): Sky = if (isDark) when (hour) {
     Hour.Morning -> Sky(Color(0xFF262A50), Color(0xFF363C6C), Color(0xFF5E68A6), Color(0xFFFFD98A))
     Hour.Noon -> Sky(Color(0xFF352E47), Color(0xFF4C4160), Color(0xFF7C6C8E), Color(0xFFFFD98A))
     Hour.Evening -> Sky(Color(0xFF3A2C48), Color(0xFF543D5C), Color(0xFF8A6680), Color(0xFFFFBE76))
@@ -65,7 +87,9 @@ internal fun rememberSky(to: Sky): Sky {
     val hill by animateColorAsState(to.hill, slow, label = "hill")
     val way by animateColorAsState(to.way, slow, label = "way")
     val sun by animateColorAsState(to.sun, slow, label = "sun")
-    return Sky(air, hill, way, sun)
+    val airTo by animateColorAsState(to.airTo, slow, label = "airTo")
+    val hillTo by animateColorAsState(to.hillTo, slow, label = "hillTo")
+    return Sky(air, hill, way, sun, airTo, hillTo)
 }
 
 /** The hills are drawn on a grid as wide as this; one step of it is what [landStep] says. */
@@ -76,9 +100,13 @@ internal const val HILLS = 52f
 
 internal fun landStep(width: Dp): Dp = min(width / GRID, 2.dp)
 
+/** The air behind everything. */
+internal fun DrawScope.air(sky: Sky) =
+    drawRect(Brush.linearGradient(listOf(sky.air, sky.airTo), Offset.Zero, Offset(size.width * 0.6f, size.height)))
+
 /** Two lines of hills, and under them the ground from [bottom] on. */
 internal fun DrawScope.land(sky: Sky, ground: Color, bottom: Float, step: Float) {
-    fun ridge(start: Float, a: Float, b: Float, middle: Float, c: Float, d: Float, end: Float, m: Float, color: Color) {
+    fun ridge(start: Float, a: Float, b: Float, middle: Float, c: Float, d: Float, end: Float, m: Float, color: Brush) {
         val x = size.width / GRID
         val path = Path()
         path.moveTo(0f, bottom - start * step)
@@ -89,8 +117,8 @@ internal fun DrawScope.land(sky: Sky, ground: Color, bottom: Float, step: Float)
         path.close()
         drawPath(path, color)
     }
-    ridge(28f, 50f, 48f, 35f, 22f, 26f, 38f, 120f, sky.hill)
-    ridge(4f, 18f, 17f, 8f, -1f, 3f, 10f, 126f, ground)
+    ridge(28f, 50f, 48f, 35f, 22f, 26f, 38f, 120f, Brush.horizontalGradient(listOf(sky.hill, sky.hillTo)))
+    ridge(4f, 18f, 17f, 8f, -1f, 3f, 10f, 126f, SolidColor(ground))
 }
 
 /** Where the sun stands: 0 is on the right, just before it sets, and 180 on the left. */
@@ -110,8 +138,9 @@ internal fun DrawScope.way(sky: Sky, center: Offset, wide: Float, high: Float) {
 
 /** A young moon and its stars. [twinkle] runs from 0 to 1 and back. */
 internal fun DrawScope.moon(sky: Sky, at: Offset, r: Float, stars: List<Offset>, twinkle: Float) {
-    drawCircle(sky.sun, r, at)
-    drawCircle(sky.air, r * 0.92f, at + Offset(r * 0.52f, -r * 0.3f))
+    val full = Path().apply { addOval(Rect(at, r)) }
+    val bite = Path().apply { addOval(Rect(at + Offset(r * 0.52f, -r * 0.3f), r * 0.92f)) }
+    drawPath(Path.combine(PathOperation.Difference, full, bite), sky.sun)
     stars.forEachIndexed { i, star -> drawCircle(sky.sun, 2.2.dp.toPx(), star, alpha = if (i % 2 == 0) 0.4f + 0.6f * twinkle else 1f - 0.6f * twinkle) }
 }
 
@@ -131,7 +160,7 @@ internal fun SunScene(
     Box(modifier.clipToBounds().drawBehind {
         val one = step.toPx()
         val center = sunCenter(size, one)
-        drawRect(sky.air)
+        air(sky)
         way(sky, center, sunFar(one), sunFar(one))
         drawCircle(sky.sun, 21 * one * bigger(), onWay(center, sunFar(one), sunFar(one), degrees()))
         land(sky, ground, size.height, one)
@@ -164,7 +193,7 @@ internal fun SkyHeader(
     val step = landStep(maxWidth)
     Box(Modifier.fillMaxWidth().clipToBounds().drawBehind {
         val one = step.toPx()
-        drawRect(sky.air)
+        air(sky)
         val low = size.height - 24 * one
         val top = size.height - 63 * one
         drawCircle(sky.sun, 16.5f * one, Offset(size.width - 42 * one, low + (top - low) * rise.value * sunny.coerceIn(0f, 1f)))

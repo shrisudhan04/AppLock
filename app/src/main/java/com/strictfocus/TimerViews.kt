@@ -232,7 +232,7 @@ internal fun TimerHead(isDark: Boolean) {
         // From the ground up: the hills, a little sky, and the sun with its dots.
         Box(Modifier.fillMaxWidth().height(head + step * 204).clipToBounds().drawBehind {
             val one = step.toPx()
-            drawRect(sky.air)
+            air(sky)
             sunClock(sky, Offset(size.width / 2, size.height - (131 - 40 * (1f - rise.value)) * one), 62 * one, left)
             land(sky, ground, size.height, one)
         }) {

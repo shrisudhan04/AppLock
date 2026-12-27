@@ -40,8 +40,9 @@ internal object Notices {
         val land = if (Build.VERSION.SDK_INT >= 31) // cut to the round corners since then
             runCatching { landPicture(context, dark, hour, sun ?: 0.9f) }.getOrNull() // a notification without hills is better than none
         else null
+        val air = if (Build.VERSION.SDK_INT >= 31 && sky.air != sky.airTo) runCatching { airPicture(sky) }.getOrNull() else null
         fun views(layout: Int) = RemoteViews(context.packageName, layout).apply {
-            setInt(R.id.note_sky, "setColorFilter", sky.air.toArgb())
+            if (air != null) setImageViewBitmap(R.id.note_sky, air) else setInt(R.id.note_sky, "setColorFilter", sky.air.toArgb())
             if (layout == R.layout.note_small) {
                 setInt(R.id.note_badge, "setColorFilter", (if (tone == Tone.Red) toneFill(dark, tone) else sky.sun).toArgb())
                 setImageViewResource(R.id.note_icon, icon)
@@ -85,6 +86,11 @@ internal object Notices {
         tone == Tone.Teal || tone == Tone.Orange -> Hour.Calm
         else -> Hour.Morning
     }
+
+    /** Two colors that run into each other, small, as it is stretched. */
+    private fun airPicture(sky: Sky): Bitmap = ImageBitmap(180, 60).also {
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(it), Size(180f, 60f)) { air(sky) }
+    }.asAndroidBitmap()
 
     /** The hills with the sun behind them, or the moon at night, and the ground at the bottom. */
     private fun landPicture(context: Context, dark: Boolean, hour: Hour, sun: Float): Bitmap {

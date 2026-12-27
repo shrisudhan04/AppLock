@@ -49,6 +49,7 @@ class FocusWidget : AppWidgetProvider() {
         internal fun views(context: Context): RemoteViews {
             val isDark = Look.isDark(context)
             val views = RemoteViews(context.packageName, if (isDark) R.layout.widget_dark else R.layout.widget_light)
+            views.setInt(R.id.widget, "setBackgroundResource", Blend.now.widget(isDark))
             val now = FocusClock.now()
             val clock = SystemClock.elapsedRealtime()
             val active = StrictLockManager.activeRules(now)

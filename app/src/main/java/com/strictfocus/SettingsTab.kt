@@ -177,6 +177,10 @@ fun SettingsTab(
                 Segmented(isDark, Look.entries.map { Segment(it, it.label) }, look, fill = true, onChange = onTheme)
                 if (look == Look.Auto) Note(isDark, "Light during the day, dusk from 8 in the evening until 6.")
             }
+            BlendChoice(isDark) {
+                Blend.choose(context, it)
+                Notices.showAgain(context)
+            }
             HorizontalDivider(color = lineColor(isDark))
             GrayLine(isDark)
             HorizontalDivider(color = lineColor(isDark))

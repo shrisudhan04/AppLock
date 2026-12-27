@@ -57,7 +57,7 @@ internal fun articleTone(article: String) = when (article) { "der" -> Tone.Blue;
 
 /** The sky behind a card whose article is in sight. */
 internal fun articleSky(isDark: Boolean, article: String): Sky = when (article) {
-    "der" -> skyOf(isDark, Hour.Morning)
+    "der" -> plainSky(isDark, Hour.Morning)
     "die" -> if (isDark) Sky(Color(0xFF43263F), Color(0xFF5E3653), Color(0xFF93607E), Color(0xFFF5A29C)) else Sky(Color(0xFFFCE3E5), Color(0xFFF6CBD1), Color(0xFFE9AEB8), Color(0xFFF7A9A6))
     else -> if (isDark) Sky(Color(0xFF1F3B3A), Color(0xFF2D514D), Color(0xFF5A8478), Color(0xFFFFDB93)) else Sky(Color(0xFFE4F4E6), Color(0xFFC9E6CD), Color(0xFFA3CDAA), Color(0xFFFFE3A8))
 }

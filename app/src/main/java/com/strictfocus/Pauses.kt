@@ -155,7 +155,7 @@ internal fun PauseScreen(isDark: Boolean, packageName: String, seconds: Int, onO
                         val one = step.toPx()
                         // The sun grows with the breath, between the words and the hills.
                         val r = sun.toPx()
-                        drawRect(sky.air)
+                        air(sky)
                         if (r > 24.dp.toPx()) {
                             val at = Offset(size.width / 2, size.height - HILLS * one - r + 6 * one)
                             drawCircle(sky.hill, r * (0.8f + 0.2f * breath), at, alpha = 0.6f)

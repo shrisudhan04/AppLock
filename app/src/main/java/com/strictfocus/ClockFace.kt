@@ -142,6 +142,7 @@ fun ClockFace(look: ClockLook, isDark: Boolean, text: String, progress: Float, m
             val sky = skyOf(isDark, Hour.Morning)
             val ground = backgroundColor(isDark)
             Canvas(Modifier.fillMaxSize()) {
+                air(sky)
                 land(sky, ground, size.height * 0.98f, minOf(size.width / 204f, size.height / 190f))
                 sunClock(sky, center, side.toPx() * 0.4f, left)
             }

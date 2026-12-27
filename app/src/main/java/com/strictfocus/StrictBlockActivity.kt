@@ -247,7 +247,7 @@ internal fun CardStage(
         val airy = maxHeight >= 640.dp
         Canvas(Modifier.fillMaxSize()) {
             val one = step.toPx()
-            drawRect(sky.air)
+            air(sky)
             if (airy && card > 0f) drawCircle(sky.sun, 17 * one, Offset(size.width * (0.5f + 0.32f * cos(sun / 180f * PI.toFloat())), card + (1f - rise.value) * 20 * one))
             if (ground > 0f) land(sky, white, ground, one)
         }
@@ -293,7 +293,7 @@ internal fun WellDone(isDark: Boolean, onDone: () -> Unit) {
                 Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().drawBehind {
                     val one = step.toPx()
                     val low = size.height - 118 * one
-                    drawRect(sky.air)
+                    air(sky)
                     moon(
                         sky, Offset(size.width * 0.72f, low + (1f - rise.value) * 60 * one), 17 * one,
                         listOf(0.17f to -8f, 0.35f to 28f, 0.53f to -4f, 0.9f to 38f, 0.24f to 52f).map { (x, y) -> Offset(size.width * x, low + y * one) }, twinkle

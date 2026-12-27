@@ -138,7 +138,7 @@ fun NightScene(isDark: Boolean, modifier: Modifier) {
     Canvas(modifier.clip(RoundedCornerShape(24.dp))) {
         val w = size.width
         val h = size.height
-        drawRect(sky.air)
+        air(sky)
         moon(sky, Offset(w * 0.72f, h * (0.62f - 0.28f * rise.value)), h * 0.13f, listOf(0.14f to 0.24f, 0.3f to 0.38f, 0.44f to 0.16f, 0.9f to 0.2f, 0.54f to 0.42f).map { (x, y) -> Offset(w * x, h * y) }, twinkle)
         land(sky, ground, h * 0.97f, h / 130f)
     }
