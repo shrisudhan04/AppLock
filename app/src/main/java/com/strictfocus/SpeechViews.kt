@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 internal const val WORD = "word"
@@ -35,6 +36,18 @@ internal fun SpeakButton(isDark: Boolean, text: String, tone: Tone) {
         Box(contentAlignment = Alignment.Center) {
             Icon(Lucide.Volume, contentDescription = null, tint = if (now) toneOn(isDark, tone) else toneColor(isDark, tone), modifier = Modifier.size(20.dp))
         }
+    }
+}
+
+/** The same as a sun, for a word that is only heard. */
+@Composable
+internal fun ListenButton(isDark: Boolean, text: String, size: Dp) {
+    val speaking by Speech.speaking.collectAsState()
+    TapSurface(
+        { Speech.say(text, WORD) }, Modifier.speaking(speaking == WORD).size(size).semantics { contentDescription = "Listen" }, shape = CircleShape,
+        color = skyOf(isDark, Hour.Morning).sun
+    ) {
+        Box(contentAlignment = Alignment.Center) { Icon(Lucide.Volume, contentDescription = null, tint = onSunColor(isDark), modifier = Modifier.size(size * 0.3f)) }
     }
 }
 

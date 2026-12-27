@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -145,9 +146,6 @@ internal fun WordDeck(isDark: Boolean, modifier: Modifier, onCard: (Float) -> Un
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
-        DayDashes(isDark, done)
-        Spacer(Modifier.height(6.dp))
     }
 }
 
@@ -156,29 +154,6 @@ internal fun comesBack(at: Long, now: Long = System.currentTimeMillis()): String
     val midnight = nextMidnight(now)
     val days = ((at - midnight + 43_200_000L) / 86_400_000L).toInt() + 1
     return if (at < midnight) "in ${formatRemaining((at - now).coerceAtLeast(0L))}" else if (days == 1) "tomorrow" else "in $days days"
-}
-
-/** A dash for every word of the day's goal. An answer gives the next one its color, and those past the goal add their own. */
-@Composable
-private fun DayDashes(isDark: Boolean, done: Int) {
-    val goal by Flashcards.goal.collectAsState()
-    val grades = remember(done) { Flashcards.todayGrades() }
-    val streak = remember(done) { Flashcards.streak() }
-    val count = maxOf(goal, grades.size).coerceAtMost(60)
-    val shown = grades.takeLast(count)
-    val said = listOfNotNull(
-        if (done < goal) "$done of $goal today" else if (done == 1) "1 word today" else "$done words today",
-        *Grade.entries.map { grade -> grades.count { it == grade }.takeIf { it > 0 }?.let { "$it ${grade.label.lowercase()}" } }.toTypedArray(),
-        if (streak == 0) null else if (streak == 1) "goal reached 1 day in a row" else "goal reached $streak days in a row"
-    ).joinToString(", ")
-    Row(Modifier.fillMaxWidth().semantics { contentDescription = said }, horizontalArrangement = Arrangement.spacedBy(if (count <= 25) 3.dp else 1.5.dp)) {
-        repeat(count) { i ->
-            val color by animateColorAsState(
-                if (i >= shown.size) raisedColor(isDark) else toneFill(isDark, shown[i]?.let(::gradeTone) ?: Tone.Blue), tween(400, easing = DaybookEase), label = "dash"
-            )
-            Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(color))
-        }
-    }
 }
 
 /** What stands in the place of a card. It gets to know whether there is room for a drawing. */
@@ -217,14 +192,17 @@ private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, mod
     val tone = wordTone(card.category)
     val side by Flashcards.first.collectAsState()
     val state = remember { Flashcards.stateOf(card) }
-    val faces = remember(side) { facesOf(card, side, state) }
+    // Without a German voice such a word is asked in writing, like the others.
+    val voice by Speech.state.collectAsState()
+    val listens = remember { WordPlan.isStrong(card, state) } && voice != Speech.State.NoGerman
+    val faces = remember(side, listens) { if (listens) Faces(card.front, card.back, false) else facesOf(card, side, state) }
     var turned by rememberSaveable { mutableStateOf(startsTurned) }
     val come = remember { Animatable(0f) }
     LaunchedEffect(Unit) { come.animateTo(1f, tween(320, easing = DaybookEase)) }
     val turn = remember { Animatable(if (turned) 180f else 0f) }
     LaunchedEffect(turned) { turn.animateTo(if (turned) 180f else 0f, tween(420, easing = DaybookEase)) }
     val back = turn.value > 90f
-    val german = germanOn(card, back, faces.germanFirst)
+    val german = germanOn(card, back || listens, faces.germanFirst)
     val problem by Speech.problem.collectAsState()
     DisposableEffect(Unit) { onDispose { Speech.stop() } }
     val saysItself by Flashcards.sayItself.collectAsState()
@@ -337,7 +315,7 @@ private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, mod
                 onDragStopped = { letGo(Orientation.Vertical, it) }
             ).nestedScroll(lifts)
         ) {
-            WordFace(isDark, card, faces, tone, turn.value, german, problem, { way()?.let { toneFill(isDark, gradeTone(it)) to sure() } }) { if (given == null) turned = !turned }
+            WordFace(isDark, card, faces, tone, turn.value, german, problem, listens, { way()?.let { toneFill(isDark, gradeTone(it)) to sure() } }) { if (given == null) turned = !turned }
             val grade by remember { derivedStateOf { way() } }
             grade?.let {
                 Box(
@@ -353,9 +331,9 @@ private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, mod
     Spacer(Modifier.height(if (size.height > with(density) { 260.dp.toPx() }) 34.dp else 8.dp))
     val today = remember { System.currentTimeMillis() }
     Row(Modifier.fillMaxWidth().onGloballyPositioned { onGround(it.positionInRoot().y) }.heightIn(min = 54.dp).height(IntrinsicSize.Min)) {
-        if (!turned) TapSurface({ turned = true }, Modifier.weight(1f).fillMaxHeight(), shape = CircleShape) {
+        if (!turned && !listens) TapSurface({ turned = true }, Modifier.weight(1f).fillMaxHeight(), shape = CircleShape) {
             Box(contentAlignment = Alignment.Center) { CardText("Show the answer", mainTextColor(isDark), 15, LabelWeight) }
-        } else Grade.entries.forEach { grade ->
+        } else if (turned) Grade.entries.forEach { grade ->
             TapSurface(
                 { give(grade) }, Modifier.weight(if (grade != Grade.Medium) 1f else if (roomy) 1.3f else 1.5f).fillMaxHeight().clearAndSetSemantics {
                     text = AnnotatedString(grade.label)
@@ -415,7 +393,7 @@ internal fun inArticleColors(isDark: Boolean, category: String, text: String, is
 
 /** The card itself, turned by [angle] degrees. [wash] is the color it takes on while it is swiped, and how much of it. */
 @Composable
-private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, angle: Float, german: String?, problem: String?, wash: () -> Pair<Color, Float>?, onTurn: () -> Unit) {
+private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, angle: Float, german: String?, problem: String?, listens: Boolean, wash: () -> Pair<Color, Float>?, onTurn: () -> Unit) {
     val back = angle > 90f
     Surface(
         Modifier.fillMaxSize().graphicsLayer {
@@ -433,6 +411,7 @@ private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, 
     }) {
         // On a small phone the word matters more than what stands around it.
         val short = maxHeight < 230.dp
+        val tight = maxHeight < 350.dp
         val roomy = maxHeight >= 290.dp
         val drawing = if (maxHeight >= 400.dp) 124.dp else 84.dp
         Column(
@@ -444,12 +423,13 @@ private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, 
                 Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(scroll, enabled = scroll.maxValue > 0),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (roomy && !back) {
+                if (listens && !back) ListenFace(isDark, german.orEmpty(), if (tight) 72.dp else 108.dp, if (tight) 12.dp else 32.dp, onTurn)
+                else if (roomy && !back) {
                     WordScene(isDark, card, Modifier.fillMaxWidth().height(drawing))
                     Spacer(Modifier.height(18.dp))
                 }
                 val text = if (back) faces.back else faces.front
-                CardText(inArticleColors(isDark, card.category, text, back != faces.germanFirst), mainTextColor(isDark), if (text.length <= (if (short) 12 else 22)) 30 else if (text.length <= 60) 22 else 17, HeadingWeight)
+                if (back || !listens) CardText(inArticleColors(isDark, card.category, text, back != faces.germanFirst), mainTextColor(isDark), if (text.length <= (if (short) 12 else 22)) 30 else if (text.length <= 60) 22 else 17, HeadingWeight)
                 if (back) {
                     if (card.category != "Patterns" && card.category != "Prepositions") {
                         Spacer(Modifier.height(8.dp))
@@ -465,7 +445,7 @@ private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, 
                     }
                 }
             }
-            if (german != null) {
+            if (german != null && (back || !listens)) {
                 Spacer(Modifier.height(if (short) 8.dp else 20.dp))
                 SpeakButton(isDark, german, tone)
             }
@@ -475,6 +455,16 @@ private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, 
             }
         }
     } }
+}
+
+/** Asks a word by its sound: only the sun to tap, and the way to the answer. */
+@Composable
+private fun ListenFace(isDark: Boolean, german: String, sun: Dp, gap: Dp, onShow: () -> Unit) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    CardText("What do you hear?", mutedColor(isDark), 15)
+    Spacer(Modifier.height(gap))
+    ListenButton(isDark, german, sun)
+    Spacer(Modifier.height(gap))
+    OneButton(isDark, "Show the word", ButtonKind.Primary, Modifier.fillMaxWidth(), onClick = onShow)
 }
 
 @Composable
@@ -581,6 +571,6 @@ internal fun FlashcardSettings(isDark: Boolean) {
         HorizontalDivider(color = lineColor(isDark))
         FieldLabel(isDark, "Categories")
         Categories(isDark)
-        Note(isDark, "Hard words come back after ${WordPlan.HARD_MINUTES} minutes, medium ones after a day and easy ones after 4 days. Each time you know a word, it rests longer.")
+        Note(isDark, "Hard words come back after ${WordPlan.HARD_MINUTES} minutes, medium ones after a day and easy ones after 4 days. Each time you know a word, it rests longer. Words you have known twice in a row are asked by their sound.")
     }
 }

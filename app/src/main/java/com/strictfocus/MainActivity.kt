@@ -5,7 +5,9 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.heading
-import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyListScope
 import android.Manifest
@@ -1096,41 +1098,47 @@ internal fun formatCountdownHms(milliseconds: Long): String {
     return String.format(Locale.getDefault(), "%02d:%02d:%02d", hours, minutes, seconds)
 }
 
-/** Five quiet icons, where only the color shows the open page. */
+private const val MENU_HIGH = 68
+private const val MENU_SIDE = 10
+
+/** Five quiet icons. The sun goes to the open page and rises behind its icon. */
 @Composable
-private fun BottomMenu(isDark: Boolean, selectedTab: Int, needsSetup: Boolean, onSelectTab: (Int) -> Unit) = Row(
-    Modifier.fillMaxWidth().background(backgroundColor(isDark)).navigationBarsPadding().height(60.dp).padding(horizontal = 10.dp).selectableGroup()
-) {
-    MenuItem(isDark, "Focus", Lucide.Sun, selectedTab == 0, Modifier.weight(1f)) { onSelectTab(0) }
-    MenuItem(isDark, "Timer", Lucide.Clock, selectedTab == 2, Modifier.weight(1f)) { onSelectTab(2) }
-    MenuItem(isDark, "Plans", Lucide.CalendarDays, selectedTab == 3, Modifier.weight(1f)) { onSelectTab(3) }
-    MenuItem(isDark, "Today", Lucide.ChartColumn, selectedTab == 1, Modifier.weight(1f)) { onSelectTab(1) }
-    MenuItem(isDark, "Settings", Lucide.Settings, selectedTab == 4, Modifier.weight(1f), dot = needsSetup) { onSelectTab(4) }
+private fun BottomMenu(isDark: Boolean, selectedTab: Int, needsSetup: Boolean, onSelectTab: (Int) -> Unit) {
+    val sun = skyOf(isDark, Hour.Morning).sun
+    // The pages in the order of their icons.
+    val places = listOf(0, 2, 3, 1, 4)
+    val place = places.indexOf(selectedTab).toFloat()
+    val way = remember { Animatable(place) }
+    LaunchedEffect(place) { way.animateTo(place, tween(460, easing = DaybookEase)) }
+    Row(
+        Modifier.fillMaxWidth().background(backgroundColor(isDark)).navigationBarsPadding().height(MENU_HIGH.dp).drawBehind {
+            val side = MENU_SIDE.dp.toPx()
+            val x = side + (size.width - side * 2) / places.size * (way.value + 0.5f)
+            drawCircle(sun, 23.dp.toPx(), Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - x else x, 26.dp.toPx()))
+        }.padding(horizontal = MENU_SIDE.dp).selectableGroup()
+    ) {
+        MenuItem(isDark, "Focus", Lucide.Sun, selectedTab == 0, Modifier.weight(1f)) { onSelectTab(0) }
+        MenuItem(isDark, "Timer", Lucide.Clock, selectedTab == 2, Modifier.weight(1f)) { onSelectTab(2) }
+        MenuItem(isDark, "Plans", Lucide.CalendarDays, selectedTab == 3, Modifier.weight(1f)) { onSelectTab(3) }
+        MenuItem(isDark, "Today", Lucide.ChartColumn, selectedTab == 1, Modifier.weight(1f)) { onSelectTab(1) }
+        MenuItem(isDark, "Settings", Lucide.Settings, selectedTab == 4, Modifier.weight(1f), dot = needsSetup) { onSelectTab(4) }
+    }
 }
 
 @Composable
 private fun MenuItem(
     isDark: Boolean, label: String, icon: ImageVector, active: Boolean, modifier: Modifier, dot: Boolean = false, onClick: () -> Unit
 ) {
-    val color = if (active) mainTextColor(isDark) else if (isDark) Color(0xFF8781AB) else Color(0xFF8A85A6)
-    // The chosen icon jumps up 5 and lands again, also when the menu first shows.
-    val hop = remember { Animatable(0f) }
-    LaunchedEffect(active) {
-        hop.snapTo(0f)
-        if (active) hop.animateTo(0f, keyframes {
-            durationMillis = 380
-            0f at 0 using DaybookEase
-            -5f at 152 using DaybookEase
-        })
-    }
-    Column(
-        modifier.fillMaxHeight().clip(CircleShape).selectable(active, role = Role.Tab, onClick = onClick)
+    val color by animateColorAsState(if (active) onSunColor(isDark) else if (isDark) Color(0xFF8781AB) else Color(0xFF8A85A6), tween(320, easing = DaybookEase), label = "icon")
+    // The icon rises with the sun and sinks again when another page opens.
+    val rise by animateFloatAsState(if (active) 1f else 0f, tween(460, easing = DaybookEase), label = "rise")
+    Box(
+        modifier.fillMaxHeight().clip(RoundedCornerShape(24.dp)).selectable(active, role = Role.Tab, onClick = onClick)
             .semantics { contentDescription = if (dot) "$label, a setting is missing" else label },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        contentAlignment = Alignment.TopCenter
     ) {
-        Box {
-            Icon(icon, null, tint = color, modifier = Modifier.size(24.dp).graphicsLayer { translationY = hop.value * density })
+        Box(Modifier.padding(top = 26.dp).graphicsLayer { translationY = -12.dp.toPx() * rise }) {
+            Icon(icon, null, tint = color, modifier = Modifier.size(24.dp))
             if (dot) Box(
                 Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-2).dp).size(8.dp).clip(CircleShape)
                     .background(dangerColor(isDark))
