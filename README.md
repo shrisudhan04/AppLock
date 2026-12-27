@@ -70,7 +70,7 @@ Google Pay and super.money don't accept a running accessibility service. With us
 - Today › Last five weeks shows every day (tap one), Badges nine medals. Badges earned before 1.10.0 are counted without an announcement. Both count planned focus, not proven focus, and are not part of the backup.
 - Without cards the block screen shows the sun going down with the time that is left. It suggests something small to do instead (tap for another idea) and says "Well done" when a block ends while it is open.
 - Timer › Block apps too: a switch above the Start button that is kept; the full-screen clock follows it. Until it is chosen, ticked apps are blocked.
-- Notifications are cards in the app's theme with a live countdown (`Notices.kt`, `res/layout/note_small.xml`, `note_big.xml`). Their text is in the phone's font, as a notification can't use the app's.
+- Notifications are a piece of the app's sky with the sun as the badge and a live countdown; pulled open, the hills are under the text, and during a block the sun goes down behind them in eight steps (`Notices.kt`, `res/layout/note_small.xml`, `note_big.xml`). Their text is in the phone's font, as a notification can't use the app's.
 - Timer › Clock theme › Your own: any background and number color and one of the fonts, kept in the backup. Typewriter, Narrow and Handwritten are the phone's own fonts, so they can look different on another phone. Code: `OwnClock.kt`, `ClockFace.kt`.
 - The drawings are drawn in code in the theme's colors, no picture files. Code: `Illustrations.kt`, `Badges.kt`.
 

@@ -22,6 +22,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * Runs while apps are blocked or Prevent uninstall is on, with a notification showing the time left.
@@ -115,7 +116,11 @@ class FocusGuardService : Service() {
             limited == 0 -> "Fokus is on"
             else -> if (limited == 1) "1 app has a daily limit" else "$limited apps have a daily limit"
         }
-        val state = listOf(end, title, protected, paused, Notices.isDark(this))
+        // The sun goes down in eight steps, so the notification isn't sent anew all the time.
+        val start = active.filter { it.endMillis == end }.minOfOrNull { it.startMillis }
+        val sun = if (end != null && start != null) ((end - now) * 8f / (end - start).coerceAtLeast(1)).roundToInt().coerceIn(0, 8) / 8f else null
+        val hour = end?.let { hourFor(((it - now + 59_999) / 60_000).toInt()) }
+        val state = listOf(end, title, protected, paused, Notices.isDark(this), sun, hour)
         if (!force && state == shown) return
         shown = state
         FocusWidget.update(this)
@@ -130,7 +135,7 @@ class FocusGuardService : Service() {
             },
             if (paused) Tone.Teal else if (protected) Tone.Blue else Tone.Amber,
             if (!protected) R.drawable.ic_note_warning else if (end != null) R.drawable.ic_note_lock else R.drawable.ic_note_shield,
-            left = end?.let { it - now }
+            left = end?.let { it - now }, sun = sun.takeIf { protected && !paused }
         )
             .setOngoing(true)
             .setSilent(true)

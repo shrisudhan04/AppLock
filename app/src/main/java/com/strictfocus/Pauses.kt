@@ -1,5 +1,6 @@
 package com.strictfocus
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
@@ -148,10 +149,13 @@ internal fun PauseScreen(isDark: Boolean, packageName: String, seconds: Int, onO
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val step = landStep(maxWidth)
                     val room = maxHeight - head - step * HILLS
+                    val sun = minOf(maxWidth * 0.36f, room / 2)
+                    // The seconds stand large in the sun; on a very small screen in the sentence instead.
+                    val inSun = sun > 44.dp
                     Box(Modifier.fillMaxSize().clipToBounds().drawBehind {
                         val one = step.toPx()
                         // The sun grows with the breath, between the words and the hills.
-                        val r = minOf(size.width * 0.36f, room.toPx() / 2)
+                        val r = sun.toPx()
                         drawRect(sky.air)
                         if (r > 24.dp.toPx()) {
                             val at = Offset(size.width / 2, size.height - HILLS * one - r + 6 * one)
@@ -163,10 +167,16 @@ internal fun PauseScreen(isDark: Boolean, packageName: String, seconds: Int, onO
                         Column(Modifier.padding(start = 22.dp, end = 22.dp, top = statusHeight() + 22.dp)) {
                             LockText(if (left <= 0) "Still want it?" else if (out) "Breathe out" else "Breathe in", mainTextColor(isDark), 40, NumberWeight, align = TextAlign.Start)
                             LockText(
-                                if (left > 0) "You can open $label in $left ${if (left == 1) "second" else "seconds"}" else "$label is ready. Is it worth it?",
+                                if (left <= 0) "$label is ready. Is it worth it?" else if (inSun) "until you can open $label"
+                                else "You can open $label in $left ${if (left == 1) "second" else "seconds"}",
                                 mutedColor(isDark), 15, align = TextAlign.Start
                             )
                         }
+                        if (left > 0 && inSun) Box(
+                            Modifier.align(Alignment.BottomCenter).offset(y = step * 6 - step * HILLS).size(sun * 2)
+                                .clearAndSetSemantics { contentDescription = if (left == 1) "1 second left" else "$left seconds left" },
+                            contentAlignment = Alignment.Center
+                        ) { ClockDigits(left.toString(), sun * 0.85f, ClockFont.Light, onSunColor(isDark), sky.sun) }
                     }
                 }
                 Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(start = 22.dp, end = 22.dp, top = 14.dp, bottom = 18.dp)) {
