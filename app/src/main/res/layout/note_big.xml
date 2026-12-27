@@ -14,14 +14,14 @@
     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
         android:layout_marginStart="12dp" android:layout_marginEnd="8dp" android:orientation="vertical">
         <TextView android:id="@+id/note_title" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:fontFamily="@font/onest" android:fontVariationSettings="'wght' 600" android:includeFontPadding="false"
+            android:fontFamily="@font/onest" android:fontVariationSettings="'wght' 500" android:includeFontPadding="false"
             android:maxLines="2" android:ellipsize="end" android:textSize="15sp"/>
         <TextView android:id="@+id/note_text" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="3dp" android:fontFamily="@font/onest" android:includeFontPadding="false"
             android:maxLines="4" android:ellipsize="end" android:textSize="13sp"/>
     </LinearLayout>
     <Chronometer android:id="@+id/note_time" android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:fontFamily="@font/fraunces" android:fontVariationSettings="'wght' 560" android:includeFontPadding="false"
+        android:fontFamily="@font/onest" android:fontVariationSettings="'wght' 300" android:includeFontPadding="false"
         android:maxLines="1" android:textSize="26sp" android:visibility="gone"/>
     <FrameLayout android:id="@+id/note_button" android:layout_width="wrap_content" android:layout_height="36dp"
         android:visibility="gone">
@@ -29,6 +29,6 @@
             android:scaleType="fitXY" android:src="@drawable/note_badge" android:importantForAccessibility="no"/>
         <TextView android:id="@+id/note_button_text" android:layout_width="wrap_content" android:layout_height="match_parent"
             android:gravity="center" android:paddingStart="16dp" android:paddingEnd="16dp" android:fontFamily="@font/onest"
-            android:fontVariationSettings="'wght' 550" android:includeFontPadding="false" android:maxLines="1" android:textSize="13sp"/>
+            android:fontVariationSettings="'wght' 500" android:includeFontPadding="false" android:maxLines="1" android:textSize="13sp"/>
     </FrameLayout>
 </LinearLayout>

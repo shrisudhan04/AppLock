@@ -1,6 +1,6 @@
 <resources>
     <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/page</item>
-        <item name="android:colorAccent">#2F55D4</item>
+        <item name="android:colorAccent">#FFD98A</item>
     </style>
 </resources>

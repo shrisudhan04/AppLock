@@ -1,5 +1,6 @@
 package com.strictfocus
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.LinearEasing
@@ -42,7 +43,9 @@ import androidx.compose.ui.unit.min
 
 /** The digital clocks to choose from. */
 enum class ClockLook(val label: String) {
-    Daybook("Daybook"),
+    /** The sun over the hills, with the time in it. */
+    Sky("Day sky"),
+    Daybook("Classic"),
     Midnight("Midnight"),
     Blue("Blue"),
     Ring("Ring"),
@@ -52,8 +55,9 @@ enum class ClockLook(val label: String) {
     Dots("Dots"),
     Own("Your own");
 
-    /** Only Daybook, Ring and Flip change with the light and dark theme; the others are what they are. */
+    /** Only Day sky, Classic, Ring and Flip change with the light and dark theme; the others are what they are. */
     fun background(isDark: Boolean, own: ClockStyle) = when (this) {
+        Sky -> skyOf(isDark, Hour.Morning).air
         Daybook, Ring -> surfaceColor(isDark)
         Flip -> if (isDark) Color(0xFF0D1220) else raisedColor(false)
         Midnight -> Color(0xFF0D1220)
@@ -65,6 +69,7 @@ enum class ClockLook(val label: String) {
     }
 
     fun digits(isDark: Boolean, own: ClockStyle) = when (this) {
+        Sky -> onSunColor(isDark)
         Daybook, Ring -> mainTextColor(isDark)
         Flip -> Color(0xFFF7F8FA)
         Midnight -> Color(0xFFA9B9FB)
@@ -75,10 +80,11 @@ enum class ClockLook(val label: String) {
         Own -> Color(own.digits)
     }
 
-    /** For small texts and buttons on the clock's background. Flip's numbers are on cards instead. */
-    fun ink(isDark: Boolean, own: ClockStyle) = if (this == Flip) mutedColor(isDark) else digits(isDark, own)
+    /** For small texts and buttons on the clock's background. The numbers of Day sky are in the sun and those of Flip on cards. */
+    fun ink(isDark: Boolean, own: ClockStyle) = if (this == Flip || this == Sky) mutedColor(isDark) else digits(isDark, own)
 
     fun font(own: ClockStyle) = when (this) {
+        Sky -> ClockFont.Thin
         Daybook -> ClockFont.Classic
         Midnight -> ClockFont.Light
         Blue, Ring -> ClockFont.Modern
@@ -91,9 +97,10 @@ enum class ClockLook(val label: String) {
 
 /** How a clock's numbers are drawn. The last three have no letters, only shapes. */
 enum class ClockFont(val label: String, val family: FontFamily = UiFont, val weight: FontWeight = FontWeight.Normal) {
-    Classic("Classic", DisplayFont, HeadingWeight),
+    Classic("Classic", SerifFont, FontWeight(560)),
     Modern("Modern", UiFont, FontWeight.SemiBold),
     Light("Light", UiFont, FontWeight.Normal),
+    Thin("Thin", UiFont, NumberWeight),
     Mono("Typewriter", FontFamily.Monospace, FontWeight.Normal),
     Narrow("Narrow", FontFamily(androidx.compose.ui.text.font.Font(androidx.compose.ui.text.font.DeviceFontFamilyName("sans-serif-condensed"), FontWeight.Bold)), FontWeight.Bold),
     Script("Handwritten", FontFamily.Cursive, FontWeight.Bold),
@@ -117,11 +124,13 @@ fun ClockFace(look: ClockLook, isDark: Boolean, text: String, progress: Float, m
     ) {
         val color = look.digits(isDark, mine)
         val ring = look == ClockLook.Ring
+        val sun = look == ClockLook.Sky
+        val round = ring || sun
         // Moves on between two seconds instead of jumping.
-        val left by animateFloatAsState(progress, tween(if (ring) 900 else 0, easing = LinearEasing), label = "left")
+        val left by animateFloatAsState(progress, tween(if (round) 900 else 0, easing = LinearEasing), label = "left")
         val side = min(maxWidth, maxHeight) * 0.9f
-        val width = if (ring) side * 0.72f else maxWidth * 0.86f
-        val height = if (ring) side * 0.5f else maxHeight * 0.62f
+        val width = if (sun) side * 0.62f else if (ring) side * 0.72f else maxWidth * 0.86f
+        val height = if (round) side * 0.5f else maxHeight * 0.62f
         // Widths in digit heights, so every look fits whatever is shown.
         val digits = text.count { it != ':' }
         val colons = text.length - digits
@@ -129,6 +138,14 @@ fun ClockFace(look: ClockLook, isDark: Boolean, text: String, progress: Float, m
         val colonWidth = 0.32f
         val digit = min(height, width / (digits * digitWidth + colons * colonWidth))
 
+        if (sun) {
+            val sky = skyOf(isDark, Hour.Morning)
+            val ground = backgroundColor(isDark)
+            Canvas(Modifier.fillMaxSize()) {
+                land(sky, ground, size.height * 0.98f, minOf(size.width / 204f, size.height / 190f))
+                sunClock(sky, center, side.toPx() * 0.4f, left)
+            }
+        }
         if (ring) Canvas(Modifier.size(side)) {
             val stroke = Stroke(size.minDimension * 0.05f, cap = StrokeCap.Round)
             val corner = Offset(stroke.width / 2, stroke.width / 2)
@@ -136,19 +153,21 @@ fun ClockFace(look: ClockLook, isDark: Boolean, text: String, progress: Float, m
             drawArc(raisedColor(isDark), -90f, 360f, false, corner, arc, style = stroke)
             if (left > 0f) drawArc(accentColor(isDark), -90f, 360f * left, false, corner, arc, style = stroke)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            text.forEach { char ->
-                val cell = Modifier.size(digit * (if (char == ':') colonWidth else digitWidth), digit)
-                when {
-                    char == ':' -> Colon(font, if (look == ClockLook.Flip) Color(0xFF6F88A8) else color, cell)
-                    font == ClockFont.Segments -> Canvas(cell) { segments(char, color) }
-                    font == ClockFont.Dots -> Canvas(cell) { dots(char, color) }
-                    font == ClockFont.Flip -> FlipCard(char, digit, color, if (look == ClockLook.Flip) FlipCards.Blue else FlipCards.of(back, color), cell)
-                    else -> Digit(
-                        char, digit, color, font.family, font.weight, cell.roll(char, digit)
-                    )
-                }
-            }
+        ClockDigits(text, digit, font, color, if (look == ClockLook.Flip) null else back)
+    }
+}
+
+/** The numbers, each in a cell of its own, [digit] high. [back] is what is behind them; null for the Flip clock with its own cards. */
+@Composable
+internal fun ClockDigits(text: String, digit: Dp, font: ClockFont, color: Color, back: Color?) = Row(verticalAlignment = Alignment.CenterVertically) {
+    text.forEach { char ->
+        val cell = Modifier.size(digit * (if (char == ':') 0.32f else if (font == ClockFont.Flip) 0.74f else 0.64f), digit)
+        when {
+            char == ':' -> Colon(font, if (back == null) Color(0xFF6F88A8) else color, cell)
+            font == ClockFont.Segments -> Canvas(cell) { segments(char, color) }
+            font == ClockFont.Dots -> Canvas(cell) { dots(char, color) }
+            font == ClockFont.Flip -> FlipCard(char, digit, color, if (back == null) FlipCards.Blue else FlipCards.of(back, color), cell)
+            else -> Digit(char, digit, color, font.family, font.weight, cell.roll(char, digit))
         }
     }
 }
@@ -164,7 +183,7 @@ private fun Colon(font: ClockFont, color: Color, modifier: Modifier) = Canvas(mo
     }
 }
 
-/** A new number drops in from just above, like Daybook's counters. */
+/** A new number drops in from just above. */
 @Composable
 private fun Modifier.roll(char: Char, height: Dp): Modifier {
     val change = rememberChange(char, 260)

@@ -1,5 +1,21 @@
 package com.strictfocus
 
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.background
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
@@ -24,8 +40,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -115,21 +129,18 @@ fun TimerTab(isDark: Boolean, apps: List<InstalledApp>, selected: Set<String>, o
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        TimerCard(isDark, Modifier.slideIn(0), tone = 2) {
+        TimerCard(isDark, Modifier.slideIn(0)) {
             if (clock.isIdle) {
                 Segmented(isDark, listOf(Segment(false, "Timer"), Segment(true, "Focus rounds")), clock.isRounds, fill = true) { FocusRounds.show(it) }
                 Spacer(Modifier.height(12.dp))
             }
-            Box {
+            if (look != ClockLook.Sky) Box {
                 ClockFace(
                     look, isDark, timerText(clock.left), clock.part,
                     Modifier.fillMaxWidth().height(if (look == ClockLook.Ring) 240.dp else 190.dp)
-                        .clip(RoundedCornerShape(10.dp)).border(1.dp, lineColor(isDark), RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(24.dp)).border(1.dp, lineColor(isDark), RoundedCornerShape(24.dp))
                 )
-                OneIconButton(
-                    isDark, Lucide.Maximize, "Show the clock on the full screen", Modifier.align(Alignment.TopEnd).padding(4.dp), 18.dp,
-                    look.ink(isDark, own)
-                ) { context.startActivity(Intent(context, ClockActivity::class.java)) }
+                FullButton(isDark, look.ink(isDark, own), Modifier.align(Alignment.TopEnd).padding(6.dp))
                 if (clock.isOver) Confetti(isDark, Modifier.matchParentSize())
             }
             if (clock.isRounds) {
@@ -142,17 +153,21 @@ fun TimerTab(isDark: Boolean, apps: List<InstalledApp>, selected: Set<String>, o
             }
             Spacer(Modifier.height(14.dp))
             if (clock.isIdle && !clock.isRounds) {
-                Segmented(
-                    isDark, listOf(Segment(false, "Just a timer"), Segment(true, "Block apps")), blocks, fill = true, tone = if (blocks) Tone.Pink else Tone.Teal
-                ) { FocusTimer.setBlocks(it) }
-                Spacer(Modifier.height(10.dp))
+                Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        RowTitle(isDark, "Block apps too")
+                        Note(isDark, if (blocks) "Closes them until the timer ends" else "Just a timer")
+                    }
+                    OneSwitch(isDark, blocks, "Block apps") { FocusTimer.setBlocks(it) }
+                }
+                Spacer(Modifier.height(12.dp))
             }
             TimerButtons(isDark, clock, if (blocks) chosen else emptySet(), onChoose = if (blocks) ({ choosing = true }) else null)
         }
 
         if (clock.isIdle && clock.isRounds) RoundsCard(isDark, apps)
-        if (clock.isIdle && !clock.isRounds && blocks) TimerCard(isDark, Modifier.slideIn(1), tone = 5) {
-            CardTitle(isDark, "Block apps while it runs", Lucide.Lock, 5)
+        if (clock.isIdle && !clock.isRounds && blocks) TimerCard(isDark, Modifier.slideIn(1)) {
+            CardTitle(isDark, "Block apps while it runs", Lucide.Lock)
             Spacer(Modifier.height(12.dp))
             AppsButton(isDark, apps, chosen, "No apps selected", blocked) { choose(it) }
             Spacer(Modifier.height(8.dp))
@@ -161,8 +176,8 @@ fun TimerTab(isDark: Boolean, apps: List<InstalledApp>, selected: Set<String>, o
                 else "The same apps as on the Focus page. You're asked before anything is blocked."
             )
         }
-        if (clock.isIdle && !clock.isRounds) TimerCard(isDark, Modifier.slideIn(1), tone = 3) {
-            CardTitle(isDark, "Set the time", Lucide.Clock, 3)
+        if (clock.isIdle && !clock.isRounds) TimerCard(isDark, Modifier.slideIn(1)) {
+            CardTitle(isDark, "Set the time", Lucide.Clock)
             Spacer(Modifier.height(12.dp))
             LengthFields(isDark, timer.total)
             Spacer(Modifier.height(12.dp))
@@ -178,8 +193,8 @@ fun TimerTab(isDark: Boolean, apps: List<InstalledApp>, selected: Set<String>, o
             }
         }
 
-        TimerCard(isDark, Modifier.slideIn(2), tone = 4) {
-            CardTitle(isDark, "Clock theme", Lucide.Palette, 4)
+        TimerCard(isDark, Modifier.slideIn(2)) {
+            CardTitle(isDark, "Clock theme", Lucide.Palette)
             Spacer(Modifier.height(12.dp))
             var changing by remember { mutableStateOf(false) }
             (ClockLook.entries - ClockLook.Own).chunked(2).forEachIndexed { i, pair ->
@@ -199,6 +214,48 @@ fun TimerTab(isDark: Boolean, apps: List<InstalledApp>, selected: Set<String>, o
             }
         }
     }
+}
+
+/** The sky over the timer. With the Day sky clock the time stands in the sun; the other clocks stand below it. */
+@Composable
+internal fun TimerHead(isDark: Boolean) {
+    val look by FocusTimer.clockLook.collectAsState()
+    if (look != ClockLook.Sky) return SkyHeader(isDark, Hour.Morning, "Timer")
+    val clock = clockNow()
+    val sky = skyOf(isDark, Hour.Morning)
+    val ground = backgroundColor(isDark)
+    val rise = rememberGrow()
+    val left by animateFloatAsState(clock.part, tween(900, easing = LinearEasing), label = "left")
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val step = min(landStep(maxWidth), androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp / 440f)
+        val head = statusHeight() + 20.dp + 40.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+        // From the ground up: the hills, a little sky, and the sun with its dots.
+        Box(Modifier.fillMaxWidth().height(head + step * 204).clipToBounds().drawBehind {
+            val one = step.toPx()
+            drawRect(sky.air)
+            sunClock(sky, Offset(size.width / 2, size.height - (131 - 40 * (1f - rise.value)) * one), 62 * one, left)
+            land(sky, ground, size.height, one)
+        }) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = statusHeight() + 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Timer", color = mainTextColor(isDark), fontSize = 26.sp, lineHeight = 1.15.em, letterSpacing = (-0.02).em, fontFamily = UiFont,
+                    modifier = Modifier.weight(1f).semantics { heading() }
+                )
+                FullButton(isDark, mainTextColor(isDark), Modifier)
+            }
+            val text = timerText(clock.left)
+            Box(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = step * (131 - 62)).size(step * 124).clearAndSetSemantics { contentDescription = "$text left" }, Alignment.Center
+            ) { ClockDigits(text, step * (if (text.length > 5) 24 else 34), ClockFont.Thin, onSunColor(isDark), sky.sun) }
+            if (clock.isOver) Confetti(isDark, Modifier.matchParentSize())
+        }
+    }
+}
+
+@Composable
+private fun FullButton(isDark: Boolean, tint: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+    val context = LocalContext.current
+    OneIconButton(isDark, Lucide.Maximize, "Show the clock on the full screen", modifier, 18.dp, tint) { context.startActivity(Intent(context, ClockActivity::class.java)) }
 }
 
 /** One bar for every round and break: done, running and still to come. */
@@ -232,23 +289,23 @@ private fun RowScope.RoundBar(isDark: Boolean, weight: Float, done: Boolean, run
     val shape = androidx.compose.foundation.shape.CircleShape
     val fill by animateColorAsState(
         when {
-            running != null -> toneSoft(isDark, LocalTone.current)
-            done -> successColor(isDark)
+            running != null -> fieldColor(isDark)
+            done -> sunColor(isDark)
             else -> raisedColor(isDark)
         }, tween(300), label = "round"
     )
     Box(Modifier.weight(weight).height(8.dp).clip(shape).background(fill)) {
         // The running part fills up while it goes on.
         if (running != null) Box(
-            Modifier.fillMaxHeight().fillMaxWidth(running.coerceIn(0.04f, 1f)).clip(shape).background(toneColor(isDark, LocalTone.current))
+            Modifier.fillMaxHeight().fillMaxWidth(running.coerceIn(0.04f, 1f)).clip(shape).background(sunColor(isDark))
         )
     }
 }
 
 @Composable
-private fun RoundsCard(isDark: Boolean, apps: List<InstalledApp>) = TimerCard(isDark, Modifier.slideIn(1), tone = 3) {
+private fun RoundsCard(isDark: Boolean, apps: List<InstalledApp>) = TimerCard(isDark, Modifier.slideIn(1)) {
     val rounds by FocusRounds.settings.collectAsState()
-    CardTitle(isDark, "Set the rounds", Lucide.Repeat, 3)
+    CardTitle(isDark, "Set the rounds", Lucide.Repeat)
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         NumberField(isDark, "Focus min", rounds.focus.toLong(), 90, Modifier.weight(1f), min = 1) { FocusRounds.change(rounds.copy(focus = it.toInt())) }
@@ -264,24 +321,19 @@ private fun RoundsCard(isDark: Boolean, apps: List<InstalledApp>) = TimerCard(is
     )
 }
 
+/** One part of a page: plain on the ground, with a thin line under it. */
 @Composable
-internal fun TimerCard(isDark: Boolean, modifier: Modifier = Modifier, vertical: Dp = 20.dp, tone: Int = 1, content: @Composable ColumnScope.() -> Unit) = Card(
-    modifier = modifier,
-    colors = CardDefaults.cardColors(containerColor = surfaceColor(isDark)),
-    border = BorderStroke(1.dp, lineColor(isDark)),
-    shape = RoundedCornerShape(16.dp)
-) {
-    CompositionLocalProvider(LocalTone provides toneOf(tone)) {
-        Column(Modifier.fillMaxWidth().animateContentSize(tween(260, easing = DaybookEase)).padding(horizontal = 16.dp, vertical = vertical), content = content)
-    }
+internal fun TimerCard(isDark: Boolean, modifier: Modifier = Modifier, vertical: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().animateContentSize(tween(260, easing = DaybookEase)).padding(top = vertical, bottom = vertical.coerceAtLeast(18.dp).takeIf { vertical == 0.dp } ?: vertical), content = content)
+    HorizontalDivider(color = lineColor(isDark))
 }
 
-/** The name of a panel, behind its badge. */
+/** The name of a part, behind its icon. */
 @Composable
-internal fun CardTitle(isDark: Boolean, text: String, icon: ImageVector, tone: Int, modifier: Modifier = Modifier) = Row(
-    modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+internal fun CardTitle(isDark: Boolean, text: String, icon: ImageVector, modifier: Modifier = Modifier) = Row(
+    modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
 ) {
-    SectionBadge(isDark, icon, tone)
+    Icon(icon, contentDescription = null, tint = mutedColor(isDark), modifier = Modifier.size(20.dp))
     Text(
         text, color = mainTextColor(isDark), fontSize = 17.sp, letterSpacing = (-0.01).em, fontWeight = PanelWeight, fontFamily = UiFont,
         maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -298,10 +350,10 @@ private fun LookTile(isDark: Boolean, look: ClockLook, chosen: Boolean, modifier
         ClockFace(
             look, isDark, "25:00", 0.7f,
             Modifier.fillMaxWidth().height(76.dp).clip(shape)
-                .border(if (chosen) 2.dp else 1.dp, if (chosen) toneColor(isDark, LocalTone.current) else lineColor(isDark), shape)
+                .border(if (chosen) 2.dp else 1.dp, if (chosen) sunColor(isDark) else lineColor(isDark), shape)
         )
         Text(
-            look.label, color = if (chosen) toneColor(isDark, LocalTone.current) else mutedColor(isDark),
+            look.label, color = if (chosen) mainTextColor(isDark) else mutedColor(isDark),
             fontSize = 13.sp, fontWeight = if (chosen) LabelWeight else FontWeight.Normal, fontFamily = UiFont,
             modifier = Modifier.padding(vertical = 6.dp)
         )
@@ -360,7 +412,7 @@ private fun TimerButtons(isDark: Boolean, clock: ClockNow, selected: Set<String>
     val stopRounds = clock.isRounds && clock.isRunning
     val stopTimer = clock.blocked > 0 && clock.isRunning
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (!over && !clock.isIdle && !stopRounds && !stopTimer) OneButton(isDark, "Reset", ButtonKind.Secondary, Modifier.weight(1f), icon = Lucide.RotateCcw, tone = Tone.Purple) {
+        if (!over && !clock.isIdle && !stopRounds && !stopTimer) OneButton(isDark, "Reset", ButtonKind.Secondary, Modifier.weight(1f), icon = Lucide.RotateCcw) {
             FocusTimer.reset()
         }
         OneButton(
@@ -377,7 +429,6 @@ private fun TimerButtons(isDark: Boolean, clock: ClockNow, selected: Set<String>
             },
             ButtonKind.Primary, Modifier.weight(1.4f), enabled = !clock.isIdle || ready || mustChoose,
             icon = if (over) null else if (mustChoose) Lucide.Lock else if (stopRounds || stopTimer) Lucide.Square else if (clock.isRunning) Lucide.Pause else Lucide.Play,
-            tone = if (over) Tone.Green else if (mustChoose) Tone.Pink else if (stopRounds || stopTimer) Tone.Red else if (clock.isRunning) Tone.Amber else Tone.Green,
             onClick = {
                 when {
                     stopRounds -> FocusRounds.stop()
@@ -407,7 +458,7 @@ private fun BlockedNote(isDark: Boolean, clock: ClockNow) = Note(
 @Composable
 internal fun StartDialog(
     isDark: Boolean, packages: Set<String>, rounds: RoundSettings?, length: Long, isTimer: Boolean,
-    onBlock: () -> Unit, onOnlyTimer: (() -> Unit)?, onDismiss: () -> Unit
+    onBlock: () -> Unit, onOnlyTimer: (() -> Unit)?, onDismiss: () -> Unit, onChange: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val apps = remember(packages) {
@@ -417,7 +468,7 @@ internal fun StartDialog(
             (if (rounds == null) FocusTimer.lengthText((length + 30_000L) / 60_000L * 60_000L).ifEmpty { FocusTimer.lengthText(length) } else "${rounds.count} × ${rounds.focus} min") + "?"
     Sheet(isDark, title, onDismiss) {
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(fieldColor(isDark)).heightIn(max = 260.dp)
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(fieldColor(isDark)).heightIn(max = 260.dp)
                         .verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     apps.forEach { (name, label) ->
@@ -439,8 +490,9 @@ internal fun StartDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SlideToStart(isDark, "Slide to block and start", onStart = onBlock)
                     if (onOnlyTimer != null) OneButton(
-                        isDark, "Start without blocking", ButtonKind.Secondary, Modifier.fillMaxWidth(), tone = Tone.Green, onClick = onOnlyTimer
+                        isDark, "Start without blocking", ButtonKind.Secondary, Modifier.fillMaxWidth(), onClick = onOnlyTimer
                     )
+                    if (onChange != null) OneButton(isDark, "Change this session", ButtonKind.Secondary, Modifier.fillMaxWidth(), icon = Lucide.Pencil, onClick = onChange)
                     OneButton(isDark, "Cancel", ButtonKind.Ghost, Modifier.fillMaxWidth(), onClick = onDismiss)
                 }
     }
@@ -472,7 +524,7 @@ class ClockActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsetsCompat.Type.systemBars())
         }
-        val isDark = getSharedPreferences("strictfocus_preferences", MODE_PRIVATE).getBoolean("dark_theme", true)
+        val isDark = Look.isDark(this)
         paintWindow(isDark)
         setContent { StrictFocusTheme(isDark) { FullClock(isDark, onClose = ::finish) } }
     }
@@ -503,12 +555,18 @@ private fun FullClock(isDark: Boolean, onClose: () -> Unit) {
             controls = false
         }
     }
+    var ground by remember { mutableIntStateOf(0) }
+    var high by remember { mutableIntStateOf(0) }
     Box(
-        Modifier.fillMaxSize().clickable(
+        Modifier.fillMaxSize().onSizeChanged { high = it.height }.clickable(
             interactionSource = null, indication = null, onClickLabel = "Show or hide the buttons"
         ) { controls = !controls }
     ) {
-        ClockFace(look, isDark, timerText(clock.left), clock.part, Modifier.fillMaxSize())
+        // The hills end above the buttons, which stand on the plain ground.
+        Column(Modifier.fillMaxSize().background(if (look == ClockLook.Sky) backgroundColor(isDark) else androidx.compose.ui.graphics.Color.Transparent)) {
+            ClockFace(look, isDark, timerText(clock.left), clock.part, Modifier.fillMaxWidth().weight(1f))
+            if (look == ClockLook.Sky) Spacer(Modifier.height(with(androidx.compose.ui.platform.LocalDensity.current) { ground.toDp() }))
+        }
         if (over) Confetti(isDark, Modifier.fillMaxSize())
         clock.note?.let {
             Text(
@@ -522,8 +580,8 @@ private fun FullClock(isDark: Boolean, onClose: () -> Unit) {
                 look.ink(isDark, own), onClose
             )
             Surface(
-                modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 420.dp),
-                shape = RoundedCornerShape(16.dp), color = surfaceColor(isDark), border = BorderStroke(1.dp, lineColor(isDark))
+                modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 420.dp).onGloballyPositioned { ground = (high - it.positionInRoot().y.toInt()).coerceAtLeast(0) },
+                shape = RoundedCornerShape(28.dp), color = surfaceColor(isDark)
             ) { Box(Modifier.padding(12.dp)) {
                 Column {
                     if (clock.blocked > 0 && clock.isRunning && !over) {

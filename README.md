@@ -11,7 +11,7 @@ Starter implementation for voluntary app blocking on Android. It persists an abs
 ## Enable
 1. Launch StrictFocus.
 2. Tap Accessibility Service and enable StrictFocus in Android Accessibility settings.
-3. Tap More (at the bottom right), then Settings, and turn on everything under Blocking, above all No battery limits and (on iQOO, vivo, Xiaomi, Oppo, OnePlus, Huawei) Auto-start. Without them the phone can freeze StrictFocus and end a block early.
+3. Tap Settings (at the bottom right) and turn on everything under Blocking, above all No battery limits and (on iQOO, vivo, Xiaomi, Oppo, OnePlus, Huawei) Auto-start. Without them the phone can freeze StrictFocus and end a block early.
 4. Select apps, choose a duration, and slide to block. Hold an app to schedule a block. The sessions at the top (Work, Study, Sleep, or your own) and the round + in the menu also start a block with a slide. Times are set by scrolling.
 
 ## How a block is kept
@@ -21,7 +21,7 @@ Starter implementation for voluntary app blocking on Android. It persists an abs
 
 - Weekly plans, daily limits and focus rounds (`Plans.kt`, `FocusRounds.kt`) become the same kind of block, so a running one can't be ended either. Daily limits need usage access and keep `FocusGuardService` running.
 
-The look is Onedesk's as it is on a phone: colors in `Theme.kt`; buttons, tabs, switches, pop-ups and messages in `Onedesk.kt`; the menu and its hop in `MainActivity.kt`; every section has one of Onedesk's status colors (`Tone` in `Theme.kt`), which its card hands to the buttons in it (`LocalTone`), and actions are green to start, red to stop and amber to pause; icons in `Lucide.kt` (Lucide, ISC License). Fonts: Fraunces and Onest (SIL Open Font License 1.1).
+The look is "Day sky" since 2.0.0: every page begins with a sky, a sun and soft hills (`Sky.kt`), and the height of the sun always means how much time is left. Text stands on the plain sky or on the plain ground, never on the hills. Colors, sizes and the theme (by time of day: dusk from 8 in the evening until 6, or always light or dark) are in `Theme.kt`; buttons, tabs, switches, pop-ups and messages in `Onedesk.kt`; the menu and its hop in `MainActivity.kt`; icons in `Lucide.kt` (Lucide, ISC License). Font: Onest, and Fraunces for the clock called Classic (both SIL Open Font License 1.1).
 
 ## Updates
 StrictFocus looks at this repository's latest GitHub release when it opens (at most twice a day) and from Settings › About StrictFocus. To publish one: raise `versionCode` and `versionName`, build the release APK on the computer whose debug key signed the installed app, then:
@@ -64,24 +64,24 @@ Google Pay and super.money don't accept a running accessibility service. With us
 - Settings › Appearance › Quick Settings button opens a new block from the phone's panel. Code: `FocusTile.kt`.
 
 ## Plant, badges and ideas
-- A plant on the Focus page and in Focus insights grows with today's goal, from a seed to a flower. Tap it to hear how far it is.
-- Blocked › Last five weeks shows every day (tap one), Badges nine medals. Badges earned before 1.10.0 are counted without an announcement. Both count planned focus, not proven focus, and are not part of the backup.
-- The block screen suggests something small to do instead (tap for another idea) and says "Well done" when a block ends while it is open.
-- Timer › Just a timer or Block apps: chosen above the Start button and kept; the full-screen clock follows it. Until it is chosen, ticked apps are blocked.
-- Notifications are cards in the app's theme with the section's color and a live countdown (`Notices.kt`, `res/layout/note_small.xml`, `note_big.xml`). Their text is in the phone's font, as a notification can't use the app's.
-- Timer › Clock theme › Your own: any background and number color and one of nine fonts, kept in the backup. Typewriter, Narrow and Handwritten are the phone's own fonts, so they can look different on another phone. Code: `OwnClock.kt`, `ClockFace.kt`.
+- A plant in Focus insights on the Today page grows with today's goal, from a seed to a flower. Tap it to hear how far it is.
+- Today › Last five weeks shows every day (tap one), Badges nine medals. Badges earned before 1.10.0 are counted without an announcement. Both count planned focus, not proven focus, and are not part of the backup.
+- Without cards the block screen shows the sun going down with the time that is left. It suggests something small to do instead (tap for another idea) and says "Well done" when a block ends while it is open.
+- Timer › Block apps too: a switch above the Start button that is kept; the full-screen clock follows it. Until it is chosen, ticked apps are blocked.
+- Notifications are cards in the app's theme with a live countdown (`Notices.kt`, `res/layout/note_small.xml`, `note_big.xml`). Their text is in the phone's font, as a notification can't use the app's.
+- Timer › Clock theme › Your own: any background and number color and one of the fonts, kept in the backup. Typewriter, Narrow and Handwritten are the phone's own fonts, so they can look different on another phone. Code: `OwnClock.kt`, `ClockFace.kt`.
 - The drawings are drawn in code in the theme's colors, no picture files. Code: `Illustrations.kt`, `Badges.kt`.
 
-## Round timer
-- The Focus page sets the time with a ring: once around is an hour, every further turn adds one, in steps of 5 minutes. A tap on the number opens the usual lengths and the exact time. The last length is remembered.
-- The chosen apps are small icons below it. They, or the plus, open the list with search, favorites, groups and scheduling. Code: `TimeRing.kt`.
+## The sun timer
+- The Focus page sets the time by moving the sun (`SunDial.kt`): in steps of 5 minutes up to two hours, which is most of its way, then in larger ones up to 23 h 55 min. A tap on the number opens the usual lengths and the exact time. The last length is remembered.
+- The chosen apps are small icons below the sessions. They, or the plus, open the list with search, favorites, groups and scheduling. Code: `SunDial.kt`.
 
 ## German flashcards
-- Opening a blocked app shows a German word from Deutschly instead of the timer. Turn the card, then say how well you knew it: Hard brings the word back after 30 minutes, Medium after a day, Easy after 4 days, and each time you know it, it rests longer. The time left stays above the card.
+- Opening a blocked app shows a German word from Deutschly instead of the timer. Turn the card, then say how well you knew it: Hard brings the word back after 30 minutes, Medium after a day, Easy after 4 days, and each time you know it, it rests longer. The time left stays above the card, and the sun goes down behind it.
 - The icons at the top switch between the cards and the timer, which is remembered, and open the categories and the voice. Both choices are also under Settings › Flashcards and in the backup.
 - Needs Deutschly on the same phone, in a version with `FocusCardsProvider`, opened once, and signed with the same key as StrictFocus: only then does it hand over its words. Answers count as reviews in Deutschly. A copy of the words stays in StrictFocus, so cards also work while Deutschly can't start. Without words the timer shows. Code: `Flashcards.kt`, `FlashcardViews.kt`.
 - The speaker on the card says the German word with the phone's own speech (Google's, for example). The last icon at the top, or Settings › Flashcards › Voice, chooses the voice; which ones there are depends on the phone, and some need internet. Code: `Speech.kt`, `SpeechViews.kt`.
-- Swipe a turned card left for Hard, up for Medium or right for Easy; it takes on the color, and the phone vibrates once the swipe counts. A long text scrolls first. While it is swiped, the card says when the word returns. The words Hard, Medium and Easy below the card can be tapped instead. Every answer colors one of the dashes above the card; there is one for each word of the day's goal. Undo stays in the corner of the card for 6 seconds; only then does the answer go to Deutschly.
+- Swipe a turned card left for Hard, up for Medium or right for Easy; it takes on the color, and the phone vibrates once the swipe counts. A long text scrolls first. While it is swiped, the card says when the word returns. The words Hard, Medium and Easy below the card can be tapped instead. Every answer colors one of the dashes below the card; there is one for each word of the day's goal. Undo stays in the corner of the card for 6 seconds; only then does the answer go to Deutschly.
 - Settings › Flashcards: words a day (days in a row count when the goal is reached), English, German or mixed first, and Pronounce by itself. All of it is in the backup.
 - When every word rests, Practise more goes on with the hard ones and those due soonest. Knowing a word early doesn't move its day.
 - Each kind of word has its own moving drawing. Code: `WordScenes.kt`.

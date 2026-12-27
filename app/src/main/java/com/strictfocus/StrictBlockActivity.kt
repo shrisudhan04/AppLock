@@ -1,10 +1,18 @@
 package com.strictfocus
 
+import kotlin.math.cos
+import kotlin.math.PI
+import androidx.compose.animation.core.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.unit.em
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.Crossfade
-import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -15,14 +23,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -56,7 +61,7 @@ class StrictBlockActivity : ComponentActivity() {
     }
 
     private fun readTheme() {
-        isDark = getSharedPreferences("strictfocus_preferences", MODE_PRIVATE).getBoolean("dark_theme", true)
+        isDark = Look.isDark(this)
         val bars = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { isDark }
         enableEdgeToEdge(bars, bars)
         paintWindow(isDark)
@@ -147,108 +152,116 @@ internal fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> U
         }
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = backgroundColor(isDark)) {
-        NightBehind(isDark, 1f - progress, Modifier.fillMaxSize())
-        Column(
-            modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 26.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                val title = if (appLabel != null) "$appLabel is blocked" else "Stay in your zone."
-                val reason = remember { Reason.get(context) }
-                val note = if (showCards && reason.isNotBlank() && source != Plans.LIMIT && source != Plans.OPENS) reason else when (source) {
-                    Plans.LIMIT -> "You've used today's time for this app."
-                    Plans.OPENS -> "You've opened it often enough today."
-                    FocusTimer.SOURCE -> "It opens again when your timer ends."
-                    // No break comes after the last round, nor after stopping them.
-                    FocusRounds.SOURCE -> if ((FocusRounds.phase()?.round ?: Int.MAX_VALUE) < FocusRounds.settings.value.count) "It opens again in the break."
-                    else "It opens again when this round ends."
-                    else -> null
+    val title = if (appLabel != null) "$appLabel is blocked" else "Stay in your zone."
+    val reason = remember { Reason.get(context) }
+    val note = when (source) {
+        Plans.LIMIT -> "You've used today's time for this app."
+        Plans.OPENS -> "You've opened it often enough today."
+        FocusTimer.SOURCE -> "It opens again when your timer ends."
+        // No break comes after the last round, nor after stopping them.
+        FocusRounds.SOURCE -> if ((FocusRounds.phase()?.round ?: Int.MAX_VALUE) < FocusRounds.settings.value.count) "It opens again in the break."
+        else "It opens again when this round ends."
+        else -> null
+    }
+    val minutes = (remaining / 60_000f).coerceAtLeast(0f)
+    val sky = rememberSky(skyOf(isDark, if (showCards) Hour.Dusk else if (minutes >= 40) Hour.Morning else if (minutes >= 5) Hour.Evening else Hour.Dusk))
+    val rise = rememberGrow()
+    val sun by animateFloatAsState(sunDegrees(minutes), tween(900), label = "sun")
+    val leave = @Composable { kind: ButtonKind ->
+        OneButton(
+            isDark, if (packageName == null) "Done" else if (Extras.isExtra(packageName)) "Go back" else "Go to home screen", kind, Modifier.fillMaxWidth(),
+            onClick = onLeave
+        )
+    }
+    val bottom = Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(start = 22.dp, end = 22.dp, bottom = 18.dp)
+    // The icons stay in their place when they are tapped.
+    var choosing by remember { mutableStateOf(false) }
+    val icons = @Composable {
+        if (hasCards) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            TopIcon(isDark, Lucide.Cards, "Flashcards", wantsCards) { Flashcards.setOn(true) }
+            TopIcon(isDark, Lucide.Clock, "Timer", !wantsCards) { Flashcards.setOn(false) }
+            if (showCards) TopIcon(isDark, Lucide.Sliders, "Categories and voice", null) { choosing = true }
+            else Spacer(Modifier.size(38.dp))
+        }
+    }
+    if (choosing) CardOptions(isDark) { choosing = false }
+    Surface(Modifier.fillMaxSize(), color = backgroundColor(isDark)) {
+        if (showCards) {
+            // The sun goes down behind the card, and the hills behind that.
+            var card by remember { mutableFloatStateOf(0f) }
+            var ground by remember { mutableFloatStateOf(0f) }
+            val white = backgroundColor(isDark)
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val step = landStep(maxWidth)
+                val airy = maxHeight >= 640.dp
+                Canvas(Modifier.fillMaxSize()) {
+                    val one = step.toPx()
+                    drawRect(sky.air)
+                    if (airy && card > 0f) drawCircle(sky.sun, 17 * one, Offset(size.width * (0.5f - 0.32f * cos(sun / 180f * PI.toFloat()) * -1f), card + (1f - rise.value) * 20 * one))
+                    if (ground > 0f) land(sky, white, ground, one)
                 }
-                if (hasCards) {
-                    // Small, so that the card gets the room. The icons stay in their place when they are tapped.
-                    var choosing by remember { mutableStateOf(false) }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Column(Modifier.weight(1f).padding(end = 4.dp)) {
-                            LockText(title, mainTextColor(isDark), 17, HeadingWeight, font = DisplayFont, align = TextAlign.Start)
-                            if (showCards) LockText(if (remaining > 0) "${formatRemaining(remaining)} left" else "", mutedColor(isDark), 13, align = TextAlign.Start)
+                Column(Modifier.fillMaxSize().padding(top = statusHeight() + 14.dp).then(bottom)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            LockText(title, mainTextColor(isDark), 17, LabelWeight, align = TextAlign.Start)
+                            LockText(if (remaining > 0) "${timeLeft(remaining)} left" else "", mutedColor(isDark), 13, align = TextAlign.Start)
                         }
-                        TopIcon(isDark, Lucide.Cards, "Flashcards", wantsCards) { Flashcards.setOn(true) }
-                        TopIcon(isDark, Lucide.Clock, "Timer", !wantsCards) { Flashcards.setOn(false) }
-                        if (showCards) TopIcon(isDark, Lucide.Sliders, "Categories and voice", null) { choosing = true }
-                        else Spacer(Modifier.size(36.dp))
+                        icons()
                     }
-                    if (note != null) LockText(note, mutedColor(isDark), 13, modifier = Modifier.fillMaxWidth(), align = TextAlign.Start)
-                    if (choosing) CardOptions(isDark) { choosing = false }
-                } else {
-                    LockText("StrictFocus", accentTextColor(isDark), 22, HeadingWeight, font = DisplayFont)
-                    Spacer(Modifier.height(10.dp))
-                    LockText(title, mainTextColor(isDark), 30, HeadingWeight, font = DisplayFont)
-                    LockText(note ?: "The distractions can wait.", mutedColor(isDark), 13)
+                    val words = note ?: reason
+                    if (words.isNotBlank()) LockText(words, mutedColor(isDark), 13, modifier = Modifier.fillMaxWidth(), align = TextAlign.Start)
+                    WordDeck(isDark, Modifier.weight(1f).padding(top = if (airy) 50.dp else 12.dp, bottom = 8.dp), onCard = { card = it }, onGround = { ground = it })
+                    leave(ButtonKind.Secondary)
                 }
             }
-
-            if (showCards) WordDeck(isDark, Modifier.weight(1f).padding(vertical = 14.dp))
-            // The lock closes first, and the ring draws itself.
-            var locked by rememberSaveable(packageName) { mutableStateOf(false) }
-            LaunchedEffect(packageName) {
-                delay(900)
-                locked = true
-            }
-            val ring = rememberGrow()
-            val part by animateFloatAsState(progress.coerceIn(0f, 1f), tween(900), label = "ring")
-            // Smaller where the phone is small or the text is large; the buttons always stay in sight.
-            if (!showCards) BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { val room = minOf(maxWidth, maxHeight, 270.dp); Box(contentAlignment = Alignment.Center, modifier = Modifier.breathing()) {
-                if (room >= 190.dp) Canvas(Modifier.size(room).padding(8.dp)) {
-                    val stroke = Stroke(width = 15.dp.toPx(), cap = StrokeCap.Round)
-                    drawArc(raisedColor(isDark), -90f, 360f, useCenter = false, style = stroke)
-                    drawArc(accentColor(isDark), -90f, 360f * part * ring.value, useCenter = false, style = stroke)
+        } else BoxWithConstraints(Modifier.fillMaxSize()) {
+            val large = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val head = statusHeight() + 104.dp * large
+            val most = maxHeight * 0.56f
+            // The icons stand beside the time.
+            val size = if (!hasCards) 60 else if (maxWidth < 360.dp) 40 else 48
+            Column(Modifier.fillMaxSize()) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    SunScene(isDark, sky, sunStep(maxWidth, maxHeight - head), { sun * rise.value }, Modifier.fillMaxSize()) {
+                        Column(Modifier.padding(start = 22.dp, end = 22.dp, top = statusHeight() + 14.dp).semantics(mergeDescendants = true) { }) {
+                            BigText(timeLeft(remaining), mainTextColor(isDark), size)
+                            LockText("until the sun is down", mutedColor(isDark), 15, align = TextAlign.Start)
+                        }
+                        Box(Modifier.align(Alignment.TopEnd).padding(top = statusHeight() + 14.dp, end = 22.dp)) { icons() }
+                    }
                 }
-                Crossfade(locked, animationSpec = tween(260), label = "lock") { isLocked -> if (!isLocked) ClosingLock(
-                    accentColor(isDark), Modifier.size(84.dp)
-                ) else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    LockText("Time remaining", mutedColor(isDark), 13)
-                    Spacer(Modifier.height(12.dp))
-                    LockText(formatCountdownHms(remaining), mainTextColor(isDark), 30, HeadingWeight, font = DisplayFont)
-                    Spacer(Modifier.height(8.dp))
-                    LockText("Focus mode active", successColor(isDark), 13, LabelWeight)
-                } }
-            } }
-
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                val reason = remember { Reason.get(context) }
-                if (!showCards) {
-                    if (reason.isNotBlank()) LockText("Your reason", mutedColor(isDark), 13)
-                    else LockText("You chose to protect this time.", mainTextColor(isDark), 15, FontWeight.Medium)
-                    Spacer(Modifier.height(7.dp))
-                    if (reason.isNotBlank()) LockText(reason, mainTextColor(isDark), 17, PanelWeight)
-                    else LockText("Take a breath. One task at a time.", mutedColor(isDark), 13)
-                    Spacer(Modifier.height(18.dp))
+                // Where the phone is small or the text is large, this part scrolls; the button always stays in sight.
+                Column(Modifier.heightIn(max = most).verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 10.dp)) {
+                    LockText(reason.ifBlank { "The distractions can wait." }, mainTextColor(isDark), 22, HeadingWeight, align = TextAlign.Start)
+                    Spacer(Modifier.height(2.dp))
+                    LockText(note ?: if (reason.isBlank()) "You chose to protect this time." else "Your reason", mutedColor(isDark), 13, align = TextAlign.Start)
+                    Spacer(Modifier.height(14.dp))
+                    HorizontalDivider(color = lineColor(isDark))
+                    NumberRow(isDark, title, if (remaining > 0) "until ${formatTime(FocusClock.now() + remaining)}" else "")
                     if (packageName != null) {
                         InsteadButton(isDark)
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(12.dp))
                     }
                 }
-                OneButton(
-                    isDark, if (packageName == null) "Done" else if (Extras.isExtra(packageName)) "Go back" else "Go to home screen", if (showCards) ButtonKind.Secondary else ButtonKind.Primary, Modifier.fillMaxWidth(),
-                    onClick = onLeave
-                )
+                Box(bottom) { leave(ButtonKind.Primary) }
             }
         }
     }
 }
 
+/** The minutes that are left; in the last one the seconds. */
+internal fun timeLeft(millis: Long): String = if (millis in 1..59_999L) "${(millis + 999) / 1000} s" else formatRemaining(millis.coerceAtLeast(0L))
+
 /** Says with its color whether it is [chosen]; null for one that only opens something. */
 @Composable
 private fun TopIcon(isDark: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, chosen: Boolean?, onTap: () -> Unit) = TapSurface(
-    onTap, Modifier.size(36.dp).semantics {
+    onTap, Modifier.size(38.dp).semantics {
         contentDescription = label
         if (chosen != null) selected = chosen
-    }, shape = RoundedCornerShape(8.dp), color = if (chosen == true) toneSoft(isDark, Tone.Blue) else Color.Transparent
+    }, shape = CircleShape, color = if (chosen == true) surfaceColor(isDark).copy(alpha = 0.8f) else Color.Transparent
 ) {
     Box(contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = null, tint = if (chosen == true) toneColor(isDark, Tone.Blue) else mutedColor(isDark), modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, tint = if (chosen == true) mainTextColor(isDark) else mutedColor(isDark), modifier = Modifier.size(18.dp))
     }
 }
 
@@ -257,22 +270,42 @@ private fun TopIcon(isDark: Boolean, icon: androidx.compose.ui.graphics.vector.I
 internal fun WellDone(isDark: Boolean, onDone: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val minutes = remember { FocusStatsStore.minutesOn(context, System.currentTimeMillis()) }
-    val goal = remember { context.getSharedPreferences("strictfocus_favorites", Context.MODE_PRIVATE).getInt("goal_minutes", 120) }
-    Surface(Modifier.fillMaxSize(), color = backgroundColor(isDark)) {
-        Confetti(isDark, Modifier.fillMaxSize())
-        Column(
-            Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 26.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            LockText("StrictFocus", accentTextColor(isDark), 22, HeadingWeight, font = DisplayFont)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Plant(isDark, minutes.toFloat() / goal.coerceAtLeast(1), Modifier.size(200.dp))
-                Spacer(Modifier.height(18.dp))
-                LockText("Well done.", mainTextColor(isDark), 30, HeadingWeight, font = DisplayFont)
-                Spacer(Modifier.height(4.dp))
-                LockText("You saw it through to the end.", mutedColor(isDark), 15)
+    val heldBack = remember { Attempts.report(context).tries.last() }
+    val words by Flashcards.cards.collectAsState()
+    val sky = skyOf(isDark, Hour.Night)
+    val ground = backgroundColor(isDark)
+    val rise = rememberGrow()
+    val twinkle by rememberInfiniteTransition(label = "stars").animateFloat(0f, 1f, infiniteRepeatable(tween(2_600), RepeatMode.Reverse), label = "stars")
+    Surface(Modifier.fillMaxSize(), color = ground) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val step = landStep(maxWidth)
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().drawBehind {
+                    val one = step.toPx()
+                    val low = size.height - 118 * one
+                    drawRect(sky.air)
+                    moon(
+                        sky, Offset(size.width * 0.72f, low + (1f - rise.value) * 60 * one), 17 * one,
+                        listOf(0.17f to -8f, 0.35f to 28f, 0.53f to -4f, 0.9f to 38f, 0.24f to 52f).map { (x, y) -> Offset(size.width * x, low + y * one) }, twinkle
+                    )
+                    land(sky, ground, size.height, one)
+                }) {
+                    Column(Modifier.padding(start = 22.dp, end = 22.dp, top = statusHeight() + 22.dp)) {
+                        LockText("Well done", mainTextColor(isDark), 40, NumberWeight, align = TextAlign.Start)
+                        LockText(if (minutes > 0) "${hoursText(minutes)} of focus today" else "You saw it through to the end.", mutedColor(isDark), 15, align = TextAlign.Start)
+                    }
+                }
+                Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(start = 22.dp, end = 22.dp, top = 14.dp, bottom = 18.dp)) {
+                    if (words.isNotEmpty()) {
+                        NumberRow(isDark, "Words learned", "${Flashcards.today()}")
+                        HorizontalDivider(color = lineColor(isDark))
+                    }
+                    NumberRow(isDark, "Times you held back", "$heldBack")
+                    Spacer(Modifier.height(18.dp))
+                    OneButton(isDark, "Open my apps", ButtonKind.Primary, Modifier.fillMaxWidth().height(56.dp), onClick = onDone)
+                }
             }
-            OneButton(isDark, "Done", ButtonKind.Primary, Modifier.fillMaxWidth(), onClick = onDone)
+            Confetti(isDark, Modifier.fillMaxSize())
         }
     }
 }

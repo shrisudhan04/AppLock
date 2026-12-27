@@ -1,5 +1,7 @@
 package com.strictfocus
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -8,7 +10,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -36,8 +37,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private val KNOB = 46.dp
-private val GAP = 5.dp
+private val KNOB = 44.dp
+private val GAP = 6.dp
 
 /** How far the knob must go; a quick flick needs less. */
 private const val ALL_THE_WAY = 0.85f
@@ -58,14 +59,14 @@ fun SlideToStart(isDark: Boolean, label: String, modifier: Modifier = Modifier, 
     var pulled by remember { mutableFloatStateOf(0f) } // where the finger has it, at once
     var holding by remember { mutableStateOf(false) }
     val at = if (holding) pulled else place.value
-    val shape = RoundedCornerShape(10.dp)
+    val shape = CircleShape
 
     BoxWithConstraints(
         modifier.fillMaxWidth().height(KNOB + GAP * 2)
             // The phone's own "back" swipe starts at the same edge.
             .systemGestureExclusion()
             .clip(shape)
-            .background(if (enabled) accentSoftColor(isDark) else raisedColor(isDark))
+            .background(if (enabled) mainButtonColor(isDark) else fieldColor(isDark))
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 if (enabled) onClick(label) { start(); true } else disabled()
@@ -106,10 +107,10 @@ fun SlideToStart(isDark: Boolean, label: String, modifier: Modifier = Modifier, 
         // What has been pulled over fills up behind the knob.
         if (enabled) Box(
             Modifier.fillMaxHeight().width(GAP * 2 + KNOB + (maxWidth - KNOB - GAP * 2) * at)
-                .graphicsLayer { alpha = (at * 4f).coerceAtMost(1f) }.clip(shape).background(accentColor(isDark))
+                .graphicsLayer { alpha = (at * 4f).coerceAtMost(1f) }.clip(shape).background(sunColor(isDark))
         )
         Text(
-            label, color = if (enabled) accentTextColor(isDark) else mutedColor(isDark), fontSize = 13.sp,
+            label, color = if (enabled) onSunColor(isDark) else mutedColor(isDark), fontSize = 15.sp,
             fontWeight = LabelWeight, fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.Center)
                 .padding(start = if (enabled) KNOB + GAP * 2 else 12.dp, end = 12.dp)
@@ -117,12 +118,12 @@ fun SlideToStart(isDark: Boolean, label: String, modifier: Modifier = Modifier, 
         )
         if (enabled) Box(
             Modifier.padding(GAP).offset { IntOffset((at * way).roundToInt(), 0) }.size(KNOB)
-                .testTag("knob").clip(RoundedCornerShape(6.dp)).background(accentColor(isDark)),
+                .testTag("knob").clip(CircleShape).background(if (isDark) onSunColor(true) else Color.White),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 if (at >= ALL_THE_WAY) Lucide.Lock else Lucide.ChevronsRight, contentDescription = null,
-                tint = onAccentColor(isDark), modifier = Modifier.size(22.dp)
+                tint = if (isDark) mainButtonColor(true) else onSunColor(false), modifier = Modifier.size(22.dp)
             )
         }
         // Over the knob and the text, so a finger anywhere on the bar pulls it.

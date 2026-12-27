@@ -46,7 +46,7 @@ internal fun WordScene(isDark: Boolean, card: WordCard, modifier: Modifier) {
     val t by rememberInfiniteTransition(label = "word").animateFloat(0f, 1f, infiniteRepeatable(tween(4_200, easing = LinearEasing), RepeatMode.Restart), label = "word")
     val grow = rememberGrow()
     val time = remember(card.front) { timeOn(card.front) ?: (10 to 10) }
-    val c = Tone.entries.associateWith { toneColor(isDark, it) }
+    val c = Tone.entries.associateWith { softTone(isDark, it) }
     val ground = raisedColor(isDark)
     val line = strongLineColor(isDark)
     val inside = surfaceColor(isDark)
@@ -190,7 +190,7 @@ internal fun CardsDone(isDark: Boolean, modifier: Modifier) {
             rotate((listOf(-20f, 20f, 0f)[i]) * open.value * (0.94f + 0.06f * breath), foot) {
                 val at = Offset(foot.x - wide / 2, h * 0.14f)
                 drawRoundRect(toneSoft(isDark, tone), at, Size(wide, high), CornerRadius(h * 0.08f))
-                drawRoundRect(toneColor(isDark, tone), at, Size(wide, high), CornerRadius(h * 0.08f), Stroke(h * 0.025f))
+                drawRoundRect(softTone(isDark, tone), at, Size(wide, high), CornerRadius(h * 0.08f), Stroke(h * 0.025f))
             }
         }
         // The tick draws itself on the card in front.
@@ -199,7 +199,7 @@ internal fun CardsDone(isDark: Boolean, modifier: Modifier) {
         val b = c + Offset(-h * 0.03f, 0.09f * h)
         val d = c + Offset(h * 0.12f, -0.09f * h)
         val part = ((open.value - 0.4f) / 0.6f).coerceIn(0f, 1f)
-        val color = toneColor(isDark, Tone.Green)
+        val color = softTone(isDark, Tone.Green)
         if (part > 0f) drawLine(color, a, a + (b - a) * (part * 2.5f).coerceAtMost(1f), h * 0.05f, StrokeCap.Round)
         if (part > 0.4f) drawLine(color, b, b + (d - b) * ((part - 0.4f) / 0.6f), h * 0.05f, StrokeCap.Round)
     }

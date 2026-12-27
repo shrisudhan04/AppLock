@@ -6,11 +6,9 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -54,28 +52,31 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        TimerCard(isDark, Modifier.slideIn(0), tone = 1) {
-            CardHead(isDark, "Weekly schedule", "Blocks apps at the same times every week", Lucide.CalendarClock, 1) {
+        TimerCard(isDark, Modifier.slideIn(0)) {
+            CardHead(isDark, "Weekly schedule", "Blocks apps at the same times every week", Lucide.CalendarClock) {
                 plan = WeeklyPlan(Plans.newId(), "", emptySet(), setOf(2, 3, 4, 5, 6), 9 * 60, 13 * 60)
             }
             data.weekly.forEachIndexed { i, item ->
                 val until = item.runningUntil(now)
                 PlanRow(isDark, first = i == 0, onClick = { item.runningUntil(FocusClock.now())?.let(locked) ?: run { plan = item } }) {
-                    // Onedesk's reminder row: the time, what it is, and its switch.
+                    // The time, what it is, and its switch.
                     val quiet = !item.on && until == null
-                    Text(
-                        clock(item.start), color = if (quiet) faintColor(isDark) else mainTextColor(isDark), fontSize = 15.sp,
-                        fontWeight = HeadingWeight, fontFamily = DisplayFont, maxLines = 1, modifier = Modifier.widthIn(min = 66.dp)
-                    )
-                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                item.name, color = if (quiet) faintColor(isDark) else mainTextColor(isDark), fontSize = 15.sp, fontWeight = LabelWeight,
+                                fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).alignByBaseline()
+                            )
+                            Text(
+                                "${clock(item.start)} to ${clock(item.end)}", color = if (quiet) faintColor(isDark) else mainTextColor(isDark), fontSize = 13.sp,
+                                fontFamily = UiFont, maxLines = 1, modifier = Modifier.alignByBaseline()
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        DayDots(isDark, item.days, toneOf(i + 1), quiet)
+                        Spacer(Modifier.height(6.dp))
                         Text(
-                            item.name, color = if (quiet) faintColor(isDark) else mainTextColor(isDark), fontSize = 13.sp,
-                            fontWeight = FontWeight(600), fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            "${describeDays(item.days)}, until ${clock(item.end)} · " +
-                                    if (until != null) "blocking now" else if (item.on) appCount(item.packages) else "off",
+                            "${describeDays(item.days)} · " + if (until != null) "blocking now" else if (item.on) appCount(item.packages) else "off",
                             color = if (until != null) successColor(isDark) else mutedColor(isDark), fontSize = 12.sp, lineHeight = 1.35.em,
                             fontFamily = UiFont
                         )
@@ -100,8 +101,8 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
             }
         }
 
-        TimerCard(isDark, Modifier.slideIn(1), tone = 4) {
-            CardHead(isDark, "Daily limits", "Closes an app when its time or its opens are used up", Lucide.Hourglass, 4) {
+        TimerCard(isDark, Modifier.slideIn(1)) {
+            CardHead(isDark, "Daily limits", "Closes an app when its time or its opens are used up", Lucide.Hourglass) {
                 limitOpens = false
                 limitApps = emptySet()
             }
@@ -139,7 +140,7 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
                         Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(raisedColor(isDark))) {
                             Box(
                                 Modifier.fillMaxWidth((spent.toFloat() / minutes).coerceIn(0f, 1f) * grow.value).fillMaxHeight()
-                                    .clip(CircleShape).background(if (full) dangerColor(isDark) else toneColor(isDark, LocalTone.current))
+                                    .clip(CircleShape).background(if (full) dangerColor(isDark) else sunColor(isDark))
                             )
                         }
                     }
@@ -147,8 +148,8 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
             }
         }
 
-        TimerCard(isDark, Modifier.slideIn(2), tone = 2) {
-            CardHead(isDark, "Pause before opening", "A moment to breathe before a distracting app opens", Lucide.Wind, 2) { pausing = true }
+        TimerCard(isDark, Modifier.slideIn(2)) {
+            CardHead(isDark, "Pause before opening", "A moment to breathe before a distracting app opens", Lucide.Wind) { pausing = true }
             if (data.pauses.isNotEmpty()) PlanRow(isDark, first = true, onClick = { pausing = true }) {
                 Column(Modifier.weight(1f)) {
                     RowTitle(isDark, appCount(data.pauses.size))
@@ -164,8 +165,8 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
             }
         }
 
-        TimerCard(isDark, Modifier.slideIn(3), tone = 5) {
-            CardHead(isDark, "Websites", "Add one, then choose it in any list of apps to block it", Lucide.Globe, 5) { addingSite = true }
+        TimerCard(isDark, Modifier.slideIn(3)) {
+            CardHead(isDark, "Websites", "Add one, then choose it in any list of apps to block it", Lucide.Globe) { addingSite = true }
             sites.forEachIndexed { i, site ->
                 if (i > 0) HorizontalDivider(color = lineColor(isDark))
                 Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -180,8 +181,8 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
             }
         }
 
-        TimerCard(isDark, Modifier.slideIn(4), tone = 3) {
-            CardHead(isDark, "App groups", "Pick several apps with one tap", Lucide.Folder, 3) { group = AppGroup(Plans.newId(), "", emptySet()) }
+        TimerCard(isDark, Modifier.slideIn(4)) {
+            CardHead(isDark, "App groups", "Pick several apps with one tap", Lucide.Folder) { group = AppGroup(Plans.newId(), "", emptySet()) }
             data.groups.forEachIndexed { i, item ->
                 PlanRow(isDark, first = i == 0, onClick = { group = item }) {
                     Box(Modifier.weight(1f)) { RowTitle(isDark, item.name) }
@@ -234,18 +235,23 @@ internal fun describeDays(days: Set<Int>): String = when (days) {
 }
 
 @Composable
-private fun CardHead(isDark: Boolean, title: String, text: String, icon: ImageVector, tone: Int, onAdd: () -> Unit) {
+private fun CardHead(isDark: Boolean, title: String, text: String, icon: ImageVector, onAdd: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        CardTitle(isDark, title, icon, tone, Modifier.weight(1f))
+        CardTitle(isDark, title, icon, Modifier.weight(1f))
         Spacer(Modifier.width(10.dp))
-        OneButton(
-            isDark, "Add", ButtonKind.Secondary, Modifier.semantics { contentDescription = "Add to $title" }, icon = Lucide.Plus, small = true,
-            onClick = onAdd
-        )
+        OneIconButton(isDark, Lucide.Plus, "Add to $title", Modifier.background(fieldColor(isDark), CircleShape), 18.dp, mainTextColor(isDark), onAdd)
     }
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(4.dp))
     Note(isDark, text)
     Spacer(Modifier.height(4.dp))
+}
+
+/** The week as dots; the days of the schedule have its color. */
+@Composable
+private fun DayDots(isDark: Boolean, days: Set<Int>, tone: Tone, quiet: Boolean) = Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    weekDays().forEach { day ->
+        Box(Modifier.size(16.dp).clip(CircleShape).background(if (day !in days) fieldColor(isDark) else if (quiet) raisedColor(isDark) else toneFill(isDark, tone)))
+    }
 }
 
 /** A flat row of a panel, with a thin line between it and the one before. */
@@ -303,8 +309,8 @@ internal fun AppsButton(
     blocked: Map<String, Long> = emptyMap(), onChange: (Set<String>) -> Unit
 ) {
     var choosing by remember { mutableStateOf(false) }
-    TapSurface({ choosing = true }, Modifier.fillMaxWidth(), color = toneSoft(isDark, LocalTone.current), line = toneLine(isDark, LocalTone.current)) {
-        Row(Modifier.heightIn(min = 38.dp).padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    TapSurface({ choosing = true }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = fieldColor(isDark)) {
+        Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 RowTitle(isDark, if (chosen.isEmpty()) empty else appCount(chosen))
                 if (chosen.isNotEmpty()) {
@@ -316,7 +322,7 @@ internal fun AppsButton(
                 }
             }
             Text(
-                if (chosen.isEmpty()) "Choose" else "Change", color = toneColor(isDark, LocalTone.current),
+                if (chosen.isEmpty()) "Choose" else "Change", color = mutedColor(isDark),
                 fontSize = 13.sp, fontWeight = LabelWeight, fontFamily = UiFont
             )
         }
@@ -435,13 +441,12 @@ private fun PlanDialog(isDark: Boolean, plan: WeeklyPlan, apps: List<InstalledAp
                         contentDescription = names.weekdays[day]
                         toggleableState = if (on) ToggleableState.On else ToggleableState.Off
                     },
-                    color = if (on) toneColor(isDark, LocalTone.current) else toneSoft(isDark, LocalTone.current),
-                    line = if (on) toneColor(isDark, LocalTone.current) else toneLine(isDark, LocalTone.current)
+                    shape = CircleShape, color = if (on) mainButtonColor(isDark) else fieldColor(isDark)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
-                            names.shortWeekdays[day].take(2), color = if (on) onAccentColor(isDark) else toneColor(isDark, LocalTone.current),
-                            fontSize = 13.sp, fontWeight = FontWeight(600), fontFamily = UiFont, maxLines = 1
+                            names.shortWeekdays[day].take(2), color = if (on) onSunColor(isDark) else mutedColor(isDark),
+                            fontSize = 13.sp, fontWeight = LabelWeight, fontFamily = UiFont, maxLines = 1
                         )
                     }
                 }
@@ -473,7 +478,7 @@ private fun PlanDialog(isDark: Boolean, plan: WeeklyPlan, apps: List<InstalledAp
 
 @Composable
 internal fun TimeButton(isDark: Boolean, label: String, minutes: Int, modifier: Modifier, onClick: () -> Unit) = TapSurface(
-    onClick, modifier, color = surfaceColor(isDark), line = strongLineColor(isDark)
+    onClick, modifier, shape = RoundedCornerShape(18.dp), color = fieldColor(isDark)
 ) {
     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Lucide.Clock, null, tint = faintColor(isDark), modifier = Modifier.size(16.dp))
@@ -615,8 +620,8 @@ private fun LimitDialog(
 
 /** How the last seven days went, next to the seven before. */
 @Composable
-fun WeekReportCard(isDark: Boolean, report: WeekReport, labels: Map<String, String>) = TimerCard(isDark, tone = 6) {
-    CardTitle(isDark, "This week", Lucide.ChartColumn, 6)
+fun WeekReportCard(isDark: Boolean, report: WeekReport, labels: Map<String, String>) = TimerCard(isDark) {
+    CardTitle(isDark, "This week", Lucide.ChartColumn)
     Spacer(Modifier.height(8.dp))
     Note(isDark, "The last 7 days, compared with the 7 before")
     Spacer(Modifier.height(12.dp))
@@ -648,8 +653,8 @@ fun WeekReportCard(isDark: Boolean, report: WeekReport, labels: Map<String, Stri
                     if (count > 0) Note(isDark, "$count")
                     Box(
                         Modifier.fillMaxWidth(0.7f).height((40f * count / most * grow.value).coerceAtLeast(3f).dp)
-                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                            .background(if (count == 0) raisedColor(isDark) else if (chosen == null || chosen == i) toneColor(isDark, LocalTone.current) else toneColor(isDark, LocalTone.current).copy(alpha = 0.35f))
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (count == 0) raisedColor(isDark) else if (chosen == null || chosen == i) sunColor(isDark) else sunColor(isDark).copy(alpha = 0.4f))
                     )
                     Note(isDark, java.text.SimpleDateFormat("EE", java.util.Locale.getDefault()).format(report.days[i]).take(1))
                 }
@@ -683,12 +688,12 @@ private fun change(now: Int, before: Int, unit: String): String = when {
 
 @Composable
 private fun Figure(isDark: Boolean, value: String, label: String, change: String, modifier: Modifier) = Surface(
-    modifier = modifier, shape = RoundedCornerShape(10.dp), color = fieldColor(isDark)
+    modifier = modifier, shape = RoundedCornerShape(20.dp), color = fieldColor(isDark)
 ) {
-    Column(Modifier.padding(12.dp)) {
-        Text(value, color = mainTextColor(isDark), fontSize = 22.sp, lineHeight = 1.2.em, letterSpacing = (-0.01).em, fontWeight = HeadingWeight, fontFamily = DisplayFont)
+    Column(Modifier.padding(16.dp)) {
+        Text(value, color = mainTextColor(isDark), fontSize = 22.sp, lineHeight = 1.2.em, letterSpacing = (-0.01).em, fontWeight = HeadingWeight, fontFamily = UiFont)
         Note(isDark, label)
-        Note(isDark, change, toneColor(isDark, LocalTone.current))
+        Note(isDark, change)
     }
 }
 

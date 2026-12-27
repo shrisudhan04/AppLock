@@ -61,7 +61,7 @@ object FocusTimer {
     private val current = MutableStateFlow(TimerState())
     val state: StateFlow<TimerState> = current
 
-    private val look = MutableStateFlow(ClockLook.Daybook)
+    private val look = MutableStateFlow(ClockLook.Sky)
     val clockLook: StateFlow<ClockLook> = look
     private val wantsBlock = MutableStateFlow<Boolean?>(null)
     /** Whether the timer blocks apps too, or null as long as nobody has chosen. */
@@ -83,7 +83,7 @@ object FocusTimer {
             total, end, prefs.getLong("paused", 0L).takeIf { it > 0L && end == null },
             if (end == null) emptySet() else prefs.getStringSet("blocked", emptySet()).orEmpty().toSet()
         )
-        look.value = ClockLook.entries.find { it.name == prefs.getString("look", null) } ?: ClockLook.Daybook
+        look.value = ClockLook.entries.find { it.name == prefs.getString("look", null) } ?: ClockLook.Sky
         wantsBlock.value = if (prefs.contains("blocks")) prefs.getBoolean("blocks", false) else null
         own.value = ClockStyle.read(prefs.getString("own_clock", null)) ?: ClockStyle.START
     }
@@ -177,7 +177,7 @@ object FocusTimer {
             DONE,
             Notices.dress(
                 app, DONE_CHANNEL, title, text, tone, R.drawable.ic_note_check,
-                button = stop?.let { Notices.Button("Stop", Tone.Red, action(it)) }
+                button = stop?.let { Notices.Button("Stop", action(it)) }
             )
                 .setAutoCancel(!untilStopped)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)

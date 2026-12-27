@@ -8,10 +8,9 @@ import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 
-/** Gives every notification the look of the app: a card in its theme, with its fonts and the section's color. */
+/** Gives every notification the look of the app: a card in its theme, with its font and a soft badge. */
 internal object Notices {
-    /** A button in the notification, in the color of what it does. */
-    class Button(val label: String, val tone: Tone, val action: PendingIntent)
+    class Button(val label: String, val action: PendingIntent)
 
     /** [left] counts down in the notification. The plain title and text stay in it, for watches and screen readers. */
     fun dress(
@@ -21,24 +20,24 @@ internal object Notices {
         val until = left?.let { SystemClock.elapsedRealtime() + it }
         fun views(layout: Int) = RemoteViews(context.packageName, layout).apply {
             setInt(R.id.note, "setBackgroundResource", if (dark) R.drawable.note_dark else R.drawable.note_light)
-            setInt(R.id.note_badge, "setColorFilter", toneColor(dark, tone).toArgb())
+            setInt(R.id.note_badge, "setColorFilter", toneFill(dark, tone).toArgb())
             setImageViewResource(R.id.note_icon, icon)
-            setInt(R.id.note_icon, "setColorFilter", onAccentColor(dark).toArgb())
+            setInt(R.id.note_icon, "setColorFilter", toneOn(dark, tone).toArgb())
             setTextViewText(R.id.note_title, title)
             setTextColor(R.id.note_title, mainTextColor(dark).toArgb())
             setTextViewText(R.id.note_text, text)
             setTextColor(R.id.note_text, mutedColor(dark).toArgb())
             if (until != null) {
                 setViewVisibility(R.id.note_time, View.VISIBLE)
-                setTextColor(R.id.note_time, toneColor(dark, tone).toArgb())
+                setTextColor(R.id.note_time, mainTextColor(dark).toArgb())
                 setChronometerCountDown(R.id.note_time, true)
                 setChronometer(R.id.note_time, until, null, true)
             }
             if (button != null) {
                 setViewVisibility(R.id.note_button, View.VISIBLE)
-                setInt(R.id.note_button_fill, "setColorFilter", toneColor(dark, button.tone).toArgb())
+                setInt(R.id.note_button_fill, "setColorFilter", mainButtonColor(dark).toArgb())
                 setTextViewText(R.id.note_button_text, button.label)
-                setTextColor(R.id.note_button_text, onAccentColor(dark).toArgb())
+                setTextColor(R.id.note_button_text, onSunColor(dark).toArgb())
                 setOnClickPendingIntent(R.id.note_button, button.action)
             }
         }
@@ -52,7 +51,7 @@ internal object Notices {
             .setCustomBigContentView(views(R.layout.note_big))
     }
 
-    fun isDark(context: Context) = context.getSharedPreferences("strictfocus_preferences", Context.MODE_PRIVATE).getBoolean("dark_theme", true)
+    fun isDark(context: Context) = Look.isDark(context)
 
     /** What is shown now follows the theme, or comes back. The guard looks by itself. */
     fun showAgain(context: Context) {

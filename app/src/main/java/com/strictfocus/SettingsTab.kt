@@ -37,16 +37,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private class PhoneSetting(val title: String, val why: String, val isOn: Boolean, val open: () -> Unit)
 
-/** Onedesk's Settings page: panels that open one at a time. */
+/** The Settings page: parts that open one at a time. */
 @Composable
 fun SettingsTab(
-    isDark: Boolean, access: PhoneAccess, update: UpdateState, installed: List<InstalledApp>, onTheme: (Boolean) -> Unit,
+    isDark: Boolean, look: Look, access: PhoneAccess, update: UpdateState, installed: List<InstalledApp>, onTheme: (Look) -> Unit,
     onRestored: () -> Unit, onAccessChanged: () -> Unit
 ) {
     val context = LocalContext.current
@@ -89,8 +88,8 @@ fun SettingsTab(
     if (history) HistoryDialog(isDark) { history = false }
     val toggle = { id: String -> open = if (open == id) null else id }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        FoldPanel(isDark, "Blocking", Lucide.ShieldCheck, 1, open == "blocking", Modifier.slideIn(0), { toggle("blocking") }) {
+    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+        FoldPanel(isDark, "Blocking", Lucide.ShieldCheck, open == "blocking", Modifier.slideIn(0), { toggle("blocking") }) {
             SetupState(isDark, settings.count { it.isOn }, settings.size)
             settings.forEachIndexed { i, setting ->
                 if (i > 0) HorizontalDivider(color = lineColor(isDark))
@@ -111,11 +110,11 @@ fun SettingsTab(
             }
         }
 
-        FoldPanel(isDark, "Payment apps", Lucide.Wallet, 2, open == "payment", Modifier.slideIn(1), { toggle("payment") }) {
+        FoldPanel(isDark, "Payment apps", Lucide.Wallet, open == "payment", Modifier.slideIn(1), { toggle("payment") }) {
             PaymentSettings(isDark, installed)
         }
 
-        FoldPanel(isDark, "Uninstall protection", Lucide.Lock, 5, open == "uninstall", Modifier.slideIn(2), { toggle("uninstall") }) {
+        FoldPanel(isDark, "Uninstall protection", Lucide.Lock, open == "uninstall", Modifier.slideIn(2), { toggle("uninstall") }) {
             SettingLine(
                 isDark, "Prevent uninstall",
                 when {
@@ -159,11 +158,11 @@ fun SettingsTab(
             }
         }
 
-        FoldPanel(isDark, "Flashcards", Lucide.BookOpen, 3, open == "flashcards", Modifier.slideIn(3), { toggle("flashcards") }) {
+        FoldPanel(isDark, "Flashcards", Lucide.BookOpen, open == "flashcards", Modifier.slideIn(3), { toggle("flashcards") }) {
             FlashcardSettings(isDark)
         }
 
-        FoldPanel(isDark, "Your reason", Lucide.Quote, 4, open == "reason", Modifier.slideIn(3), { toggle("reason") }) {
+        FoldPanel(isDark, "Your reason", Lucide.Quote, open == "reason", Modifier.slideIn(3), { toggle("reason") }) {
             var reason by remember { mutableStateOf(Reason.get(context)) }
             Note(isDark, "Shown in your own words when you open a blocked app, and during a pause.")
             OneField(isDark, reason, "I want to finish my course", "Your reason") {
@@ -172,10 +171,11 @@ fun SettingsTab(
             }
         }
 
-        FoldPanel(isDark, "Appearance", Lucide.Palette, 7, open == "appearance", Modifier.slideIn(4), { toggle("appearance") }) {
+        FoldPanel(isDark, "Appearance", Lucide.Palette, open == "appearance", Modifier.slideIn(4), { toggle("appearance") }) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FieldLabel(isDark, "Theme")
-                Segmented(isDark, listOf(Segment(false, "Light"), Segment(true, "Dark")), isDark, fill = true, onChange = onTheme)
+                Segmented(isDark, Look.entries.map { Segment(it, it.label) }, look, fill = true, onChange = onTheme)
+                if (look == Look.Auto) Note(isDark, "Light during the day, dusk from 8 in the evening until 6.")
             }
             HorizontalDivider(color = lineColor(isDark))
             GrayLine(isDark)
@@ -183,11 +183,11 @@ fun SettingsTab(
             TileLine(isDark)
         }
 
-        FoldPanel(isDark, "Backup", Lucide.Save, 6, open == "backup", Modifier.slideIn(5), { toggle("backup") }) {
+        FoldPanel(isDark, "Backup", Lucide.Save, open == "backup", Modifier.slideIn(5), { toggle("backup") }) {
             BackupSettings(isDark, onRestored)
         }
 
-        FoldPanel(isDark, "About StrictFocus", Lucide.Info, 1, open == "about", Modifier.slideIn(6), { toggle("about") }) {
+        FoldPanel(isDark, "About StrictFocus", Lucide.Info, open == "about", Modifier.slideIn(6), { toggle("about") }) {
             VersionRow(isDark, update)
         }
     }
@@ -357,16 +357,16 @@ internal fun RestoreDialog(isDark: Boolean, copy: SavedCopy, onClose: () -> Unit
 /** A panel whose whole head opens and closes it. */
 @Composable
 private fun FoldPanel(
-    isDark: Boolean, title: String, icon: ImageVector, tone: Int, open: Boolean, modifier: Modifier, onToggle: () -> Unit,
+    isDark: Boolean, title: String, icon: ImageVector, open: Boolean, modifier: Modifier, onToggle: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
-) = TimerCard(isDark, modifier, vertical = if (open) 20.dp else 12.dp, tone = tone) {
+) = TimerCard(isDark, modifier, vertical = 10.dp) {
     val turn by animateFloatAsState(if (open) 180f else 0f, tween(250, easing = DaybookEase), label = "chevron")
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onToggle).heightIn(min = 36.dp)
             .semantics { stateDescription = if (open) "Open" else "Closed" },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CardTitle(isDark, title, icon, tone, Modifier.weight(1f))
+        CardTitle(isDark, title, icon, Modifier.weight(1f))
         Icon(Lucide.ChevronDown, contentDescription = null, tint = faintColor(isDark), modifier = Modifier.size(18.dp).rotate(turn))
     }
     if (open) {
@@ -380,8 +380,8 @@ private fun FoldPanel(
 private fun SetupState(isDark: Boolean, on: Int, all: Int) {
     val done = on == all
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-            .background(if (done) successSoftColor(isDark) else accentSoftColor(isDark)).padding(horizontal = 16.dp, vertical = 12.dp)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(if (done) successSoftColor(isDark) else warningSoftColor(isDark)).padding(horizontal = 18.dp, vertical = 14.dp)
     ) {
         Text(
             if (done) "Your blocks are protected. Everything needed is turned on."
@@ -392,7 +392,7 @@ private fun SetupState(isDark: Boolean, on: Int, all: Int) {
         Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(surfaceColor(isDark))) {
             Box(
                 Modifier.fillMaxHeight().fillMaxWidth(on.toFloat() / all).clip(CircleShape)
-                    .background(if (done) successColor(isDark) else accentColor(isDark))
+                    .background(if (done) toneFill(isDark, Tone.Green) else sunColor(isDark))
             )
         }
     }
@@ -407,7 +407,7 @@ internal fun SettingLine(
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
 ) {
     Column(Modifier.weight(1f)) {
-        Text(title, color = mainTextColor(isDark), fontSize = 15.sp, fontWeight = FontWeight(600), fontFamily = UiFont)
+        Text(title, color = mainTextColor(isDark), fontSize = 15.sp, fontWeight = LabelWeight, fontFamily = UiFont)
         Text(note, color = noteColor, fontSize = 13.sp, fontFamily = UiFont)
     }
     end()

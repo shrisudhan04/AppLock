@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -80,18 +79,18 @@ object Badges {
 
 @Composable
 private fun Medal(isDark: Boolean, badge: Badge, earned: Boolean, modifier: Modifier, icon: Int) = Box(modifier, contentAlignment = Alignment.Center) {
-    val color = if (earned) sectionColor(isDark, badge.tone) else raisedColor(isDark)
-    val inside = if (earned) onAccentColor(isDark).copy(alpha = 0.55f) else strongLineColor(isDark)
+    val color = if (earned) toneFill(isDark, toneOf(badge.tone)) else fieldColor(isDark)
+    val inside = if (earned) toneOn(isDark, toneOf(badge.tone)).copy(alpha = 0.3f) else raisedColor(isDark)
     Canvas(Modifier.matchParentSize()) { medal(color, inside) }
-    Icon(badge.icon, contentDescription = null, tint = if (earned) onAccentColor(isDark) else faintColor(isDark), modifier = Modifier.size(icon.dp))
+    Icon(badge.icon, contentDescription = null, tint = if (earned) toneOn(isDark, toneOf(badge.tone)) else faintColor(isDark), modifier = Modifier.size(icon.dp))
 }
 
 @Composable
-fun BadgesCard(isDark: Boolean, progress: Progress) = TimerCard(isDark, tone = 4) {
+fun BadgesCard(isDark: Boolean, progress: Progress) = TimerCard(isDark) {
     var open by remember { mutableStateOf<Badge?>(null) }
     val earned = Badge.entries.count { it.isEarned(progress) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        CardTitle(isDark, "Badges", Lucide.Medal, 4, Modifier.weight(1f))
+        CardTitle(isDark, "Badges", Lucide.Medal, Modifier.weight(1f))
         Note(isDark, "$earned of ${Badge.entries.size}")
     }
     Spacer(Modifier.height(12.dp))
@@ -146,7 +145,7 @@ fun BadgeDialog(isDark: Boolean, badge: Badge, progress: Progress, isNew: Boolea
             if (earned) Note(isDark, "Earned", successColor(isDark))
             else {
                 Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(raisedColor(isDark))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(has.toFloat() / badge.need * grow.value).clip(CircleShape).background(sectionColor(isDark, badge.tone)))
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(has.toFloat() / badge.need * grow.value).clip(CircleShape).background(sunColor(isDark)))
                 }
                 Note(isDark, "$has of ${badge.need} ${badge.unit}")
             }
@@ -156,8 +155,8 @@ fun BadgeDialog(isDark: Boolean, badge: Badge, progress: Progress, isNew: Boolea
 
 /** The last five weeks, darker the more was planned. A tap shows the day. */
 @Composable
-fun DaysCard(isDark: Boolean, goal: Int, days: Map<String, Int>) = TimerCard(isDark, tone = 3) {
-    CardTitle(isDark, "Last five weeks", Lucide.CalendarDays, 3)
+fun DaysCard(isDark: Boolean, goal: Int, days: Map<String, Int>) = TimerCard(isDark) {
+    CardTitle(isDark, "Last five weeks", Lucide.CalendarDays)
     Spacer(Modifier.height(12.dp))
     val today = remember(days, dayKey(rememberNow())) { Calendar.getInstance() } // also right after midnight
     val first = remember(today) {
@@ -187,13 +186,13 @@ fun DaysCard(isDark: Boolean, goal: Int, days: Map<String, Int>) = TimerCard(isD
                     val minutes = days[key] ?: 0
                     val part = (minutes.toFloat() / goal.coerceAtLeast(1)).coerceIn(0f, 1f)
                     val grow = rememberGrow(w)
-                    val shape = RoundedCornerShape(8.dp)
+                    val shape = RoundedCornerShape(10.dp)
                     val isChosen = key == chosen
                     if (key > now) Spacer(Modifier.weight(1f).height(30.dp))
                     else Box(
-                        Modifier.weight(1f).height(30.dp).clip(shape).background(raisedColor(isDark))
-                            .background(toneColor(isDark, LocalTone.current).copy(alpha = if (minutes == 0) 0f else (0.25f + 0.75f * part) * grow.value))
-                            .border(if (isChosen) 2.dp else 0.dp, if (isChosen) toneColor(isDark, LocalTone.current) else androidx.compose.ui.graphics.Color.Transparent, shape)
+                        Modifier.weight(1f).height(30.dp).clip(shape).background(fieldColor(isDark))
+                            .background(sunColor(isDark).copy(alpha = if (minutes == 0) 0f else (0.25f + 0.75f * part) * grow.value))
+                            .border(if (isChosen) 2.dp else 0.dp, if (isChosen) mainTextColor(isDark) else androidx.compose.ui.graphics.Color.Transparent, shape)
                             .clickable { chosen = key }
                             .semantics { contentDescription = dayText(key, minutes); selected = isChosen }
                     )
@@ -220,14 +219,14 @@ internal val INSTEAD = listOf(
 @Composable
 fun InsteadButton(isDark: Boolean) {
     var at by remember { mutableIntStateOf(kotlin.random.Random.nextInt(INSTEAD.size)) }
-    TapSurface({ at = (at + 1) % INSTEAD.size }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), color = toneSoft(isDark, Tone.Amber), line = toneLine(isDark, Tone.Amber)) {
-        Row(Modifier.padding(horizontal = 14.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    TapSurface({ at = (at + 1) % INSTEAD.size }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = fieldColor(isDark)) {
+        Row(Modifier.padding(horizontal = 18.dp).height(58.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(Lucide.Lightbulb, contentDescription = null, tint = warningColor(isDark), modifier = Modifier.size(18.dp).pop(at))
             Column(Modifier.weight(1f)) {
                 Text("Do this instead", color = mutedColor(isDark), fontSize = 12.sp, fontFamily = UiFont)
                 androidx.compose.animation.Crossfade(at, animationSpec = tween(220), label = "idea") { RowTitle(isDark, INSTEAD[it]) }
             }
-            Icon(Lucide.Repeat, contentDescription = "Another idea", tint = toneColor(isDark, Tone.Amber), modifier = Modifier.size(16.dp))
+            Icon(Lucide.Repeat, contentDescription = "Another idea", tint = faintColor(isDark), modifier = Modifier.size(16.dp))
         }
     }
 }

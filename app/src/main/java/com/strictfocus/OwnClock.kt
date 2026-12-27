@@ -83,6 +83,7 @@ fun OwnClockDialog(isDark: Boolean, saved: ClockStyle, onDismiss: () -> Unit, on
                 ClockFont.entries.chunked(3).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         row.forEach { font -> FontTile(isDark, style.copy(font = font), font == style.font, Modifier.weight(1f)) { style = style.copy(font = font) } }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -96,7 +97,7 @@ private fun FontTile(isDark: Boolean, style: ClockStyle, chosen: Boolean, modifi
     Column(modifier.clip(shape).selectable(chosen, role = Role.RadioButton, onClick = onChoose), horizontalAlignment = Alignment.CenterHorizontally) {
         ClockFace(
             ClockLook.Own, isDark, "25", 0.7f,
-            Modifier.fillMaxWidth().height(60.dp).clip(shape).border(if (chosen) 2.dp else 1.dp, if (chosen) accentColor(isDark) else lineColor(isDark), shape), style
+            Modifier.fillMaxWidth().height(60.dp).clip(shape).border(if (chosen) 2.dp else 1.dp, if (chosen) sunColor(isDark) else lineColor(isDark), shape), style
         )
         Text(
             style.font.label, color = if (chosen) accentTextColor(isDark) else mutedColor(isDark), fontSize = 13.sp,

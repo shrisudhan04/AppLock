@@ -13,7 +13,9 @@ data class SavedCopy(
     val sites: List<String>, val dark: Boolean, val reason: String, val look: String?, val payment: Set<String>,
     val own: ClockStyle? = null, val cards: Boolean? = null, val hiddenCards: Set<String> = emptySet(),
     /** Null in a copy from before there was a choice, empty for the phone's usual voice. */
-    val voice: String? = null, val words: WordOptions? = null
+    val voice: String? = null, val words: WordOptions? = null,
+    /** Null in a copy from before the theme could follow the time of day. */
+    val theme: Look? = null
 )
 
 object Backup {
@@ -29,7 +31,7 @@ object Backup {
             .put("favorites", JSONArray(favorites.getStringSet("favorite_packages", emptySet()).orEmpty()))
             .put("goal", favorites.getInt("goal_minutes", 120))
             .put("sites", JSONArray(Extras.sites.value))
-            .put("dark", context.getSharedPreferences("strictfocus_preferences", Context.MODE_PRIVATE).getBoolean("dark_theme", true))
+            .put("dark", Look.isDark(context)).put("theme", Look.chosen(context).name)
             .put("reason", Reason.get(context))
             .put("look", FocusTimer.clockLook.value.name).put("own_clock", FocusTimer.ownClock.value.write())
             .put("payment", JSONArray(PaymentPause.apps))
@@ -58,6 +60,7 @@ object Backup {
             own = ClockStyle.read(all.optString("own_clock")),
             cards = if (all.has("flashcards")) all.getBoolean("flashcards") else null,
             hiddenCards = if (all.has("hidden_flashcards")) apps("hidden_flashcards") else emptySet(),
+            theme = Look.entries.find { it.name == all.optString("theme") },
             voice = if (all.has("voice")) all.getString("voice") else null,
             words = all.optJSONObject("words")?.let { words ->
                 WordOptions(words.getInt("goal").coerceIn(Flashcards.GOALS.first(), Flashcards.GOALS.last()), FirstSide.valueOf(words.getString("first")), words.getBoolean("say"))
@@ -72,7 +75,7 @@ object Backup {
         Extras.setSites(copy.sites)
         context.getSharedPreferences("strictfocus_favorites", Context.MODE_PRIVATE).edit()
             .putStringSet("favorite_packages", copy.favorites).putInt("goal_minutes", copy.goal).commit()
-        context.getSharedPreferences("strictfocus_preferences", Context.MODE_PRIVATE).edit().putBoolean("dark_theme", copy.dark).commit()
+        Look.choose(context, copy.theme ?: if (copy.dark) Look.Dark else Look.Light)
         Reason.set(context, copy.reason)
         copy.own?.let { FocusTimer.setOwnClock(it) }
         copy.cards?.let {

@@ -34,11 +34,11 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /*
- * Daybook's movements (its src/styles/motion.css). All of them run once, except the soft beat and the
+ * The movements of the app. All of them run once, except the soft beat and the
  * breathing ring. Android's "Remove animations" setting switches them all off.
  */
 
-/** Daybook's --ease. */
+/** How everything moves: quickly off, softly to rest. */
 val DaybookEase = CubicBezierEasing(0.2f, 0.7f, 0.2f, 1f)
 
 /** When the open page was shown: what is scrolled to later doesn't slide in. */
@@ -146,7 +146,7 @@ fun Confetti(isDark: Boolean, modifier: Modifier) {
     val pieces = remember { Random(7).let { random -> List(46) { Piece(random) } } }
     val time = remember { Animatable(0f) }
     LaunchedEffect(Unit) { time.animateTo(1f, tween(1_700, easing = LinearEasing)) }
-    val colors = listOf(accentColor(isDark), accentTextColor(isDark), successColor(isDark), warningColor(isDark))
+    val colors = listOf(Tone.Amber, Tone.Pink, Tone.Purple, Tone.Green).map { softTone(isDark, it) }
     Canvas(modifier) {
         val t = time.value
         if (t >= 1f) return@Canvas

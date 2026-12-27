@@ -6,7 +6,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.clickable
-import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.ui.unit.em
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -98,37 +97,21 @@ fun FocusAnalyticsCard(
 ) {
     val text = mainTextColor(isDark)
     val muted = mutedColor(isDark)
-    val accent = toneColor(isDark, toneOf(2))
+    val accent = sunColor(isDark)
     val progress = (stats.todayMinutes.toFloat() / goalMinutes.coerceAtLeast(1)).coerceIn(0f, 1f)
     val shownProgress by animateFloatAsState(progress, tween(400, easing = DaybookEase), label = "goal")
     val fill = rememberGrow()
-    // Green once the day's goal is reached, like Daybook's day.
-    val barColor = if (progress >= 1f) successColor(isDark) else accent
-    TimerCard(isDark, tone = 2) {
+    TimerCard(isDark) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CardTitle(isDark, "Focus insights", Lucide.TrendingUp, 2, Modifier.weight(1f))
-                if (stats.streakDays > 0) Row(
-                    Modifier.clip(CircleShape).background(warningSoftColor(isDark)).padding(horizontal = 8.dp).height(22.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(Lucide.Flame, contentDescription = null, tint = warningColor(isDark), modifier = Modifier.size(12.dp))
-                    Text("${stats.streakDays} day streak", color = warningColor(isDark), fontSize = 12.sp, fontWeight = LabelWeight, fontFamily = UiFont)
-                }
-            }
+            CardTitle(isDark, "Focus insights", Lucide.TrendingUp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                // Counts up when the page opens and when more is planned.
-                val shown by animateIntAsState((stats.todayMinutes * fill.value).toInt(), tween(200), label = "today")
-                Text(hoursText(if (fill.value < 1f) shown else stats.todayMinutes), color = text, fontSize = 30.sp, lineHeight = 1.2.em, letterSpacing = (-0.01).em, fontFamily = DisplayFont, fontWeight = HeadingWeight)
-                Text("planned today", color = muted, fontSize = 13.sp)
-                Spacer(Modifier.height(4.dp))
-                Text(plantText(progress), color = if (progress >= 1f) successColor(isDark) else faintColor(isDark), fontSize = 12.sp)
+                    Text(plantText(progress), color = text, fontSize = 17.sp, lineHeight = 1.35.em, fontFamily = UiFont)
                 }
                 TapPlant(isDark, stats.todayMinutes, goalMinutes, 104)
             }
             Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(raisedColor(isDark))) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth((shownProgress * fill.value).coerceIn(0f, 1f)).clip(CircleShape).background(barColor))
+                Box(Modifier.fillMaxHeight().fillMaxWidth((shownProgress * fill.value).coerceIn(0f, 1f)).clip(CircleShape).background(accent))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${(progress * 100).toInt()}% of daily goal", color = muted, fontSize = 12.sp)
@@ -150,7 +133,7 @@ fun FocusAnalyticsCard(
                             overflow = androidx.compose.ui.text.style.TextOverflow.Visible
                         )
                         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.BottomCenter) {
-                            Box(Modifier.fillMaxWidth(0.68f).height((minutes.toFloat() / max * 52f * grow.value).coerceAtLeast(4f).dp).clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp)).background(if (minutes == 0) raisedColor(isDark) else if (index == day) accent else accent.copy(alpha = 0.45f)))
+                            Box(Modifier.fillMaxWidth(0.68f).height((minutes.toFloat() / max * 52f * grow.value).coerceAtLeast(4f).dp).clip(RoundedCornerShape(8.dp)).background(if (minutes == 0) raisedColor(isDark) else if (index == day) accent else accent.copy(alpha = 0.5f)))
                         }
                         Text(stats.weeklyLabels.getOrElse(index) { "·" }, color = muted, fontSize = 12.sp)
                     }

@@ -1,5 +1,7 @@
 package com.strictfocus
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -75,12 +77,12 @@ fun Plant(isDark: Boolean, part: Float, modifier: Modifier, shake: Int = 0) {
         touch.snapTo(1f)
         touch.animateTo(0f, tween(1_100))
     }
-    val green = successColor(isDark)
-    val pot = accentColor(isDark)
-    val rim = accentTextColor(isDark)
+    val green = if (isDark) Color(0xFF7DBB8D) else Color(0xFF9CCFA6)
+    val pot = if (isDark) Color(0xFFD58F6E) else Color(0xFFFBC7AE)
+    val rim = if (isDark) Color(0xFFE5A587) else Color(0xFFF5B396)
     val soil = warningColor(isDark)
-    val petal = sectionColor(isDark, 3)
-    val middle = warningColor(isDark)
+    val petal = toneFill(isDark, Tone.Pink)
+    val middle = sunColor(isDark)
     val light = surfaceColor(isDark)
     Canvas(modifier) {
         val w = size.minDimension
@@ -126,70 +128,19 @@ fun Plant(isDark: Boolean, part: Float, modifier: Modifier, shake: Int = 0) {
     }
 }
 
-/** The moon over sleeping hills: nothing is blocked. */
+/** The young moon over the hills: nothing is blocked. */
 @Composable
 fun NightScene(isDark: Boolean, modifier: Modifier) {
-    val slow = rememberInfiniteTransition(label = "night")
-    val twinkle by slow.animateFloat(0f, 1f, infiniteRepeatable(tween(2_600), RepeatMode.Reverse), label = "stars")
+    val twinkle by rememberInfiniteTransition(label = "night").animateFloat(0f, 1f, infiniteRepeatable(tween(2_600), RepeatMode.Reverse), label = "stars")
     val rise = rememberGrow()
-    val sky = accentSoftColor(isDark)
-    val moon = accentColor(isDark)
-    val far = raisedColor(isDark)
-    val near = strongLineColor(isDark)
-    val star = accentTextColor(isDark)
-    Canvas(modifier) {
+    val sky = skyOf(isDark, Hour.Night)
+    val ground = backgroundColor(isDark)
+    Canvas(modifier.clip(RoundedCornerShape(24.dp))) {
         val w = size.width
         val h = size.height
-        drawRoundRect(sky, cornerRadius = CornerRadius(16.dp.toPx()))
-        val at = Offset(w * 0.68f, h * (0.62f - 0.26f * rise.value))
-        drawCircle(moon, h * 0.15f, at)
-        drawCircle(sky, h * 0.13f, at + Offset(-h * 0.075f, -h * 0.035f))
-        listOf(0.14f to 0.24f, 0.3f to 0.38f, 0.44f to 0.16f, 0.86f to 0.2f, 0.54f to 0.42f).forEachIndexed { i, (x, y) ->
-            drawCircle(star, h * 0.014f, Offset(w * x, h * y), alpha = if (i % 2 == 0) 0.35f + 0.65f * twinkle else 1f - 0.65f * twinkle)
-        }
-        hills(far, 0.7f, 0f)
-        hills(near, 0.82f, 0.4f)
-    }
-}
-
-/** One line of hills, from [top] of the height down, cut to the panel's round corners. */
-private fun DrawScope.hills(color: Color, top: Float, shift: Float) {
-    val round = 16.dp.toPx()
-    val w = size.width
-    val h = size.height
-    drawPath(Path().apply {
-        moveTo(0f, h * top)
-        cubicTo(w * (0.18f + shift * 0.2f), h * (top - 0.16f), w * (0.3f + shift * 0.2f), h * (top - 0.1f), w * 0.5f, h * (top + 0.02f))
-        cubicTo(w * (0.65f - shift * 0.15f), h * (top + 0.11f), w * (0.78f - shift * 0.1f), h * (top - 0.12f), w, h * (top - 0.02f))
-        lineTo(w, h - round)
-        quadraticTo(w, h, w - round, h)
-        lineTo(round, h)
-        quadraticTo(0f, h, 0f, h - round)
-        close()
-    }, color)
-}
-
-/** Hills along the bottom of a whole screen, behind its text. The moon goes over them while [part] runs from 0 to 1. */
-@Composable
-fun NightBehind(isDark: Boolean, part: Float, modifier: Modifier) {
-    val far = raisedColor(isDark)
-    val near = accentSoftColor(isDark)
-    val moon = accentSoftColor(isDark)
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val round = part.coerceIn(0f, 1f)
-        drawCircle(moon, w * 0.055f, Offset(w * (0.1f + 0.8f * round), h * (0.745f - 0.035f * sin(round * PI.toFloat()))))
-        listOf(Triple(far, 0.79f, 0.03f), Triple(near, 0.85f, -0.025f)).forEach { (color, top, wave) ->
-            drawPath(Path().apply {
-                moveTo(0f, h * top)
-                cubicTo(w * 0.25f, h * (top - wave), w * 0.35f, h * (top - wave), w * 0.55f, h * top)
-                cubicTo(w * 0.75f, h * (top + wave), w * 0.85f, h * (top + wave), w, h * (top - wave))
-                lineTo(w, h)
-                lineTo(0f, h)
-                close()
-            }, color)
-        }
+        drawRect(sky.air)
+        moon(sky, Offset(w * 0.72f, h * (0.62f - 0.28f * rise.value)), h * 0.13f, listOf(0.14f to 0.24f, 0.3f to 0.38f, 0.44f to 0.16f, 0.9f to 0.2f, 0.54f to 0.42f).map { (x, y) -> Offset(w * x, h * y) }, twinkle)
+        land(sky, ground, h * 0.97f, h / 130f)
     }
 }
 
@@ -200,8 +151,8 @@ fun SearchScene(isDark: Boolean, modifier: Modifier) {
         0f, 1f, infiniteRepeatable(tween(2_800, easing = DaybookEase), RepeatMode.Reverse), label = "look"
     )
     val row = raisedColor(isDark)
-    val glass = accentColor(isDark)
-    val inside = accentSoftColor(isDark)
+    val glass = mutedColor(isDark)
+    val inside = mainButtonColor(isDark)
     Canvas(modifier) {
         val w = size.width
         val h = size.height
@@ -214,16 +165,6 @@ fun SearchScene(isDark: Boolean, modifier: Modifier) {
         drawLine(glass, at + Offset(h * 0.15f, h * 0.15f), at + Offset(h * 0.3f, h * 0.3f), h * 0.075f, StrokeCap.Round)
         drawCircle(inside, h * 0.2f, at, alpha = 0.85f)
         drawCircle(glass, h * 0.2f, at, style = Stroke(h * 0.05f))
-    }
-}
-
-/** Circles that open and close with the breath; [breath] is 0 (out) to 1 (in). */
-@Composable
-fun BreathRings(isDark: Boolean, breath: () -> Float, modifier: Modifier) {
-    val color = accentColor(isDark)
-    Canvas(modifier) {
-        val most = size.minDimension / 2
-        for (i in 3 downTo 1) drawCircle(color, most * (0.62f + 0.13f * i * breath()), alpha = 0.05f + 0.03f * (3 - i))
     }
 }
 

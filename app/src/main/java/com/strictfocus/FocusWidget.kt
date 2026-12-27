@@ -1,5 +1,6 @@
 package com.strictfocus
 
+import androidx.compose.ui.graphics.toArgb
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -46,7 +47,7 @@ class FocusWidget : AppWidgetProvider() {
         }
 
         internal fun views(context: Context): RemoteViews {
-            val isDark = context.getSharedPreferences("strictfocus_preferences", Context.MODE_PRIVATE).getBoolean("dark_theme", true)
+            val isDark = Look.isDark(context)
             val views = RemoteViews(context.packageName, if (isDark) R.layout.widget_dark else R.layout.widget_light)
             val now = FocusClock.now()
             val clock = SystemClock.elapsedRealtime()
@@ -71,13 +72,13 @@ class FocusWidget : AppWidgetProvider() {
                     (if (next == null) "StrictFocus" else "Next block ${formatDay(next)}, ${formatTime(next)}") to null
                 }
             }
-            val strong = if (isDark) 0xFFE5E9F3.toInt() else 0xFF182034.toInt()
+            val strong = mainTextColor(isDark).toArgb()
             views.setImageViewBitmap(
-                R.id.widget_title, words(context, title, R.font.onest, 500, 13f, if (isDark) 0xFFA8B1C5.toInt() else 0xFF4A5468.toInt())
+                R.id.widget_title, words(context, title, R.font.onest, 500, 13f, mutedColor(isDark).toArgb())
             )
             views.setContentDescription(R.id.widget_title, title)
             val main = if (left == null) context.getString(R.string.widget_idle) else formatTime(now + left)
-            views.setImageViewBitmap(R.id.widget_text, words(context, main, R.font.fraunces, 560, if (left == null) 22f else 30f, strong))
+            views.setImageViewBitmap(R.id.widget_text, words(context, main, R.font.onest, if (left == null) 400 else 300, if (left == null) 20f else 34f, strong))
             views.setContentDescription(R.id.widget_text, main)
 
             val open = PendingIntent.getActivity(

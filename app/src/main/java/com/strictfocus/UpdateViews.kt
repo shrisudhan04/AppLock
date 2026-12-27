@@ -54,14 +54,14 @@ fun UpdateDialog(isDark: Boolean, update: UpdateState) {
         Note(isDark, "You have $version. ${size}Your blocks and settings stay as they are.")
         if (release.notes.isNotEmpty()) Text(
             release.notes, color = mutedColor(isDark), fontSize = 13.sp, fontFamily = UiFont,
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(fieldColor(isDark)).heightIn(max = 200.dp)
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(fieldColor(isDark)).heightIn(max = 200.dp)
                 .verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp)
         )
         if (downloading) Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(raisedColor(isDark))) {
             val known = update.percent >= 0
             Box(
                 Modifier.fillMaxHeight().fillMaxWidth(if (known) update.percent / 100f else 1f)
-                    .background(accentColor(isDark).copy(alpha = if (known) 1f else 0.5f))
+                    .background(sunColor(isDark).copy(alpha = if (known) 1f else 0.5f))
             )
         }
         if (update.status == UpdateStatus.Installing) Note(isDark, "Android will ask you to confirm. If it asks, allow StrictFocus to install apps.")

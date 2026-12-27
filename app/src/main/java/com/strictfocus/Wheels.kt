@@ -1,10 +1,9 @@
 package com.strictfocus
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -87,8 +86,7 @@ private fun Wheel(isDark: Boolean, label: String, value: Long, min: Long, max: L
     LaunchedEffect(at) { if (!list.isScrollInProgress && middle != at) list.scrollToItem(at) }
 
     Box(
-        Modifier.fillMaxWidth().height(row * 3).clip(RoundedCornerShape(10.dp)).background(fieldColor(isDark))
-            .border(BorderStroke(1.dp, strongLineColor(isDark)), RoundedCornerShape(10.dp))
+        Modifier.fillMaxWidth().height(row * 3).clip(RoundedCornerShape(20.dp)).background(fieldColor(isDark))
             .clearAndSetSemantics {
                 contentDescription = label
                 stateDescription = text(value)
@@ -99,8 +97,8 @@ private fun Wheel(isDark: Boolean, label: String, value: Long, min: Long, max: L
     ) {
         // The chosen row.
         Box(
-            Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(row).clip(RoundedCornerShape(8.dp))
-                .background(toneSoft(isDark, LocalTone.current))
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(row).clip(CircleShape)
+                .background(surfaceColor(isDark))
         )
         LazyColumn(
             state = list, flingBehavior = rememberSnapFlingBehavior(list),
@@ -120,7 +118,7 @@ private fun Wheel(isDark: Boolean, label: String, value: Long, min: Long, max: L
                 ) {
                     if (here) Text(
                         text(min + i), color = mainTextColor(isDark), fontSize = 22.sp, lineHeight = 1.2.em,
-                        letterSpacing = (-0.01).em, fontWeight = HeadingWeight, fontFamily = DisplayFont, maxLines = 1
+                        letterSpacing = (-0.01).em, fontWeight = HeadingWeight, fontFamily = UiFont, maxLines = 1
                     ) else Text(
                         text(min + i), color = mutedColor(isDark), fontSize = 15.sp, fontWeight = FontWeight.Medium,
                         fontFamily = UiFont, maxLines = 1

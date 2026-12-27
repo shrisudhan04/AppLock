@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
-/** The icons Onedesk uses: Lucide 1.90.0 (lucide.dev, ISC License, Copyright (c) Lucide Icons and Contributors). */
+/** The icons: Lucide 1.90.0 (lucide.dev, ISC License, Copyright (c) Lucide Icons and Contributors). */
 object Lucide {
     val Volume by lazy { icon("Volume2",
         "M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z",

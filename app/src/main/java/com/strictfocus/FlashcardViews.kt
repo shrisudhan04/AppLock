@@ -1,5 +1,12 @@
 package com.strictfocus
 
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -29,7 +36,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -58,15 +64,19 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 
-/** The words of the chosen categories, one after another. Every answer decides when that word returns. */
+/**
+ * The words of the chosen categories, one after another. Every answer decides when that word returns.
+ * [onCard] gets to know where the card begins and [onGround] where the plain ground does, both from the top of the screen.
+ */
 @Composable
-internal fun WordDeck(isDark: Boolean, modifier: Modifier) {
+internal fun WordDeck(isDark: Boolean, modifier: Modifier, onCard: (Float) -> Unit = {}, onGround: (Float) -> Unit = {}) {
     val hidden by Flashcards.hidden.collectAsState()
     var round by rememberSaveable { mutableIntStateOf(0) }
     var kept by rememberSaveable { mutableStateOf<String?>(null) }
-    var card by remember { mutableStateOf(Flashcards.chosen().find { it.id == kept }) }
+    // Chosen before the first picture, so that no empty card is seen.
+    var card by remember { mutableStateOf(Flashcards.chosen().find { it.id == kept } ?: Flashcards.next()) }
     kept = card?.id // the same word after the phone was turned
-    var wait by remember { mutableStateOf<Long?>(null) }
+    var wait by remember { mutableStateOf(Flashcards.nextAt()) }
     var done by remember { mutableIntStateOf(Flashcards.today()) }
     var goesOn by remember { mutableStateOf(false) } // more practice while every word rests
     var reached by remember { mutableStateOf(false) }
@@ -96,12 +106,11 @@ internal fun WordDeck(isDark: Boolean, modifier: Modifier) {
         }
     }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        DayDashes(isDark, done)
-        Spacer(Modifier.height(12.dp))
         val shown = card
-        Box(Modifier.weight(1f, fill = false)) {
-            if (party) DeckPanel(isDark, Tone.Green, Modifier) { roomy -> GoalReached(isDark, roomy, done) { party = false } }
-            else if (shown == null) DeckPanel(isDark, null, Modifier) { roomy ->
+        val panel = party || shown == null
+        Box(Modifier.weight(1f).onGloballyPositioned { onCard(it.positionInRoot().y); if (panel) onGround(it.positionInRoot().y + it.size.height) }) {
+            if (party) DeckPanel(isDark, Modifier) { roomy -> GoalReached(isDark, roomy, done) { party = false } }
+            else if (shown == null) DeckPanel(isDark, Modifier) { roomy ->
                 EmptyState(
                     isDark, Lucide.CircleCheck, "All caught up",
                     wait?.let { "The next word comes back ${comesBack(it)}." } ?: "These categories have no words left. Choose others, or add words in Deutschly.",
@@ -113,7 +122,7 @@ internal fun WordDeck(isDark: Boolean, modifier: Modifier) {
                     }
                 }
             } else key(shown.id, round) {
-                FlipWord(isDark, shown, isBack, Modifier, onAnswer = { grade ->
+                FlipWord(isDark, shown!!, isBack, Modifier, onGround, onAnswer = { grade ->
                     reached = Flashcards.answer(shown, grade)
                     done = Flashcards.today()
                 }) {
@@ -125,7 +134,7 @@ internal fun WordDeck(isDark: Boolean, modifier: Modifier) {
                 }
             }
             // In the corner of the cards, so that nothing moves when it comes and goes.
-            if (undoable) OneIconButton(isDark, Lucide.RotateCcw, "Undo", Modifier.align(Alignment.TopEnd).padding(4.dp), tint = accentTextColor(isDark)) {
+            if (undoable) OneIconButton(isDark, Lucide.RotateCcw, "Undo", Modifier.align(Alignment.TopEnd).padding(6.dp), tint = mutedColor(isDark)) {
                 Flashcards.undo()?.let {
                     card = it
                     done = Flashcards.today()
@@ -136,6 +145,9 @@ internal fun WordDeck(isDark: Boolean, modifier: Modifier) {
                 }
             }
         }
+        Spacer(Modifier.height(10.dp))
+        DayDashes(isDark, done)
+        Spacer(Modifier.height(6.dp))
     }
 }
 
@@ -162,7 +174,7 @@ private fun DayDashes(isDark: Boolean, done: Int) {
     Row(Modifier.fillMaxWidth().semantics { contentDescription = said }, horizontalArrangement = Arrangement.spacedBy(if (count <= 25) 3.dp else 1.5.dp)) {
         repeat(count) { i ->
             val color by animateColorAsState(
-                if (i >= shown.size) lineColor(isDark) else toneColor(isDark, shown[i]?.let(::gradeTone) ?: Tone.Blue), tween(400, easing = DaybookEase), label = "dash"
+                if (i >= shown.size) raisedColor(isDark) else toneFill(isDark, shown[i]?.let(::gradeTone) ?: Tone.Blue), tween(400, easing = DaybookEase), label = "dash"
             )
             Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(color))
         }
@@ -171,9 +183,8 @@ private fun DayDashes(isDark: Boolean, done: Int) {
 
 /** What stands in the place of a card. It gets to know whether there is room for a drawing. */
 @Composable
-private fun DeckPanel(isDark: Boolean, tone: Tone?, modifier: Modifier, content: @Composable (Boolean) -> Unit) = Surface(
-    modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = surfaceColor(isDark),
-    border = androidx.compose.foundation.BorderStroke(1.dp, if (tone == null) lineColor(isDark) else toneLine(isDark, tone))
+private fun DeckPanel(isDark: Boolean, modifier: Modifier, content: @Composable (Boolean) -> Unit) = Surface(
+    modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = surfaceColor(isDark)
 ) {
     BoxWithConstraints(contentAlignment = Alignment.Center) {
         val roomy = maxHeight >= 300.dp
@@ -189,7 +200,7 @@ private fun GoalReached(isDark: Boolean, roomy: Boolean, done: Int, onOn: () -> 
             Plant(isDark, 1f, Modifier.size(130.dp))
             Spacer(Modifier.height(10.dp))
         }
-        CardText("Goal reached", mainTextColor(isDark), 22, HeadingWeight, DisplayFont)
+        CardText("Goal reached", mainTextColor(isDark), 22, HeadingWeight)
         Spacer(Modifier.height(4.dp))
         val streak = remember { Flashcards.streak() }
         CardText("$done words today" + if (streak > 1) ", and $streak days in a row." else ".", mutedColor(isDark), 15)
@@ -202,7 +213,7 @@ private fun GoalReached(isDark: Boolean, roomy: Boolean, done: Int, onOn: () -> 
 private val SWIPE = 96.dp
 
 @Composable
-private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, modifier: Modifier, onAnswer: (Grade) -> Unit, onGone: () -> Unit) = Column(modifier) {
+private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, modifier: Modifier, onGround: (Float) -> Unit, onAnswer: (Grade) -> Unit, onGone: () -> Unit) = Column(modifier) {
     val tone = wordTone(card.category)
     val side by Flashcards.first.collectAsState()
     val state = remember { Flashcards.stateOf(card) }
@@ -302,7 +313,7 @@ private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, mod
         }
     }
     Box(
-        Modifier.fillMaxWidth().weight(1f, fill = false).height(560.dp).cardsBelow(isDark).padding(bottom = 10.dp).onSizeChanged { size = it }
+        Modifier.fillMaxWidth().weight(1f).cardsBelow(isDark).padding(bottom = 10.dp).onSizeChanged { size = it }
     ) {
         val now = remember { System.currentTimeMillis() }
         Box(
@@ -326,33 +337,45 @@ private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, mod
                 onDragStopped = { letGo(Orientation.Vertical, it) }
             ).nestedScroll(lifts)
         ) {
-            WordFace(isDark, card, faces, tone, turn.value, german, problem, { way()?.let { toneColor(isDark, gradeTone(it)) to sure() } }) { if (given == null) turned = !turned }
+            WordFace(isDark, card, faces, tone, turn.value, german, problem, { way()?.let { toneFill(isDark, gradeTone(it)) to sure() } }) { if (given == null) turned = !turned }
             val grade by remember { derivedStateOf { way() } }
             grade?.let {
                 Box(
                     Modifier.align(if (it == Grade.Easy) Alignment.TopStart else if (it == Grade.Hard) Alignment.TopEnd else Alignment.BottomCenter).padding(14.dp)
                         .graphicsLayer { alpha = sure(); rotationZ = if (it == Grade.Easy) -8f else if (it == Grade.Hard) 8f else 0f }
-                        .clip(RoundedCornerShape(6.dp)).background(toneColor(isDark, gradeTone(it))).padding(horizontal = 12.dp, vertical = 5.dp)
-                ) { CardText("${it.label} · ${WordPlan.returns(state, it, now)}", onAccentColor(isDark), 15, LabelWeight) }
+                        .clip(CircleShape).background(toneFill(isDark, gradeTone(it))).padding(horizontal = 12.dp, vertical = 5.dp)
+                ) { CardText("${it.label} · ${WordPlan.returns(state, it, now)}", toneOn(isDark, gradeTone(it)), 15, LabelWeight) }
             }
         }
     }
     // Small words instead of buttons: the arrows say which way to swipe, and a tap does the same.
     val roomy = density.fontScale < 1.5f
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        if (!turned) TapSurface({ turned = true }, Modifier.weight(1f).heightIn(min = 44.dp)) {
-            Box(contentAlignment = Alignment.Center) { CardText("Show the answer", toneColor(isDark, tone), 15, LabelWeight) }
+    Spacer(Modifier.height(if (size.height > with(density) { 260.dp.toPx() }) 34.dp else 8.dp))
+    val today = remember { System.currentTimeMillis() }
+    Row(Modifier.fillMaxWidth().onGloballyPositioned { onGround(it.positionInRoot().y) }.heightIn(min = 54.dp).height(IntrinsicSize.Min)) {
+        if (!turned) TapSurface({ turned = true }, Modifier.weight(1f).fillMaxHeight(), shape = CircleShape) {
+            Box(contentAlignment = Alignment.Center) { CardText("Show the answer", mainTextColor(isDark), 15, LabelWeight) }
         } else Grade.entries.forEach { grade ->
-            TapSurface({ give(grade) }, Modifier.weight(if (grade != Grade.Medium) 1f else if (roomy) 1.3f else 1.5f).heightIn(min = 44.dp)) {
-                Row(
-                    Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, if (grade == Grade.Hard) Alignment.Start else if (grade == Grade.Easy) Alignment.End else Alignment.CenterHorizontally)
+            TapSurface(
+                { give(grade) }, Modifier.weight(if (grade != Grade.Medium) 1f else if (roomy) 1.3f else 1.5f).fillMaxHeight().clearAndSetSemantics {
+                    text = AnnotatedString(grade.label)
+                    stateDescription = "comes back " + WordPlan.returns(state, grade, today)
+                    role = Role.Button
+                    onClick { give(grade); true }
+                }
+            ) {
+                Column(
+                    Modifier.padding(horizontal = if (roomy) 4.dp else 0.dp), verticalArrangement = if (roomy) Arrangement.Center else Arrangement.Top,
+                    horizontalAlignment = if (grade == Grade.Hard) Alignment.Start else if (grade == Grade.Easy) Alignment.End else Alignment.CenterHorizontally
                 ) {
-                    val color = toneColor(isDark, gradeTone(grade))
-                    val arrow = @Composable { icon: androidx.compose.ui.graphics.vector.ImageVector -> if (roomy) Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(16.dp)) }
-                    if (grade == Grade.Hard) arrow(Lucide.ArrowLeft) else if (grade == Grade.Medium) arrow(Lucide.ArrowUp)
-                    CardText(grade.label, color, 15, LabelWeight)
-                    if (grade == Grade.Easy) arrow(Lucide.ArrowRight)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        val color = toneColor(isDark, gradeTone(grade))
+                        val arrow = @Composable { icon: androidx.compose.ui.graphics.vector.ImageVector -> if (roomy) Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(15.dp)) }
+                        if (grade == Grade.Hard) arrow(Lucide.ArrowLeft) else if (grade == Grade.Medium) arrow(Lucide.ArrowUp)
+                        CardText(grade.label, color, 15, LabelWeight)
+                        if (grade == Grade.Easy) arrow(Lucide.ArrowRight)
+                    }
+                    CardText(WordPlan.returns(state, grade, today), mutedColor(isDark), 12)
                 }
             }
         }
@@ -362,13 +385,12 @@ private fun FlipWord(isDark: Boolean, card: WordCard, startsTurned: Boolean, mod
 /** Two more cards look out below the one on top. */
 private fun Modifier.cardsBelow(isDark: Boolean) = drawBehind {
     val high = size.height - 10.dp.toPx()
-    val round = CornerRadius(16.dp.toPx())
+    val round = CornerRadius(28.dp.toPx())
     for (i in 2 downTo 1) {
         val inset = 9.dp.toPx() * i
         val at = Offset(inset, 5.dp.toPx() * i)
         val wide = Size(size.width - inset * 2, high)
-        drawRoundRect(if (i == 2) raisedColor(isDark) else surfaceColor(isDark), at, wide, round)
-        drawRoundRect(lineColor(isDark), at, wide, round, Stroke(1.dp.toPx()))
+        drawRoundRect(surfaceColor(isDark), at, wide, round, alpha = if (i == 2) 0.35f else 0.6f)
     }
 }
 
@@ -402,12 +424,11 @@ private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, 
             val small = 1f - 0.05f * sin(angle / 180f * PI.toFloat())
             scaleX = small
             scaleY = small
-        }.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Turn the card", onClick = onTurn),
-        shape = RoundedCornerShape(16.dp), color = surfaceColor(isDark), border = androidx.compose.foundation.BorderStroke(1.dp, toneLine(isDark, tone))
+        }.clip(RoundedCornerShape(28.dp)).clickable(onClickLabel = "Turn the card", onClick = onTurn),
+        shape = RoundedCornerShape(28.dp), color = surfaceColor(isDark)
     ) { BoxWithConstraints(Modifier.drawBehind {
         wash()?.let { (color, much) ->
-            drawRect(color, alpha = 0.2f * much)
-            drawRoundRect(color, cornerRadius = CornerRadius(16.dp.toPx()), style = Stroke(5.dp.toPx()), alpha = much)
+            drawRect(color, alpha = (if (isDark) 0.3f else 0.55f) * much)
         }
     }) {
         // On a small phone the word matters more than what stands around it.
@@ -428,7 +449,7 @@ private fun WordFace(isDark: Boolean, card: WordCard, faces: Faces, tone: Tone, 
                     Spacer(Modifier.height(18.dp))
                 }
                 val text = if (back) faces.back else faces.front
-                CardText(inArticleColors(isDark, card.category, text, back != faces.germanFirst), mainTextColor(isDark), if (text.length <= (if (short) 12 else 22)) 30 else if (text.length <= 60) 22 else 17, HeadingWeight, DisplayFont)
+                CardText(inArticleColors(isDark, card.category, text, back != faces.germanFirst), mainTextColor(isDark), if (text.length <= (if (short) 12 else 22)) 30 else if (text.length <= 60) 22 else 17, HeadingWeight)
                 if (back) {
                     if (card.category != "Patterns" && card.category != "Prepositions") {
                         Spacer(Modifier.height(8.dp))
@@ -513,7 +534,7 @@ private fun Categories(isDark: Boolean) {
             ) {
                 Box(Modifier.weight(1f)) { RowTitle(isDark, category) }
                 Note(isDark, if (count == 1) "1 word" else "$count words")
-                CompositionLocalProvider(LocalTone provides wordTone(category)) { TickBox(isDark, on) }
+                TickBox(isDark, on)
             }
         }
     }

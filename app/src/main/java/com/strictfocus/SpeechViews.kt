@@ -30,10 +30,10 @@ internal fun SpeakButton(isDark: Boolean, text: String, tone: Tone) {
     val now = speaking == WORD
     TapSurface(
         { Speech.say(text, WORD) }, Modifier.speaking(now).size(44.dp).semantics { contentDescription = "Pronounce" }, shape = CircleShape,
-        color = if (now) toneColor(isDark, tone) else toneSoft(isDark, tone)
+        color = if (now) toneFill(isDark, tone) else toneSoft(isDark, tone)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(Lucide.Volume, contentDescription = null, tint = if (now) onAccentColor(isDark) else toneColor(isDark, tone), modifier = Modifier.size(20.dp))
+            Icon(Lucide.Volume, contentDescription = null, tint = if (now) toneOn(isDark, tone) else toneColor(isDark, tone), modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -101,12 +101,12 @@ private fun VoiceRow(isDark: Boolean, title: String, note: String, on: Boolean, 
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
 ) {
     Icon(
-        Lucide.Volume, contentDescription = null, tint = if (speaking || on) toneColor(isDark, LocalTone.current) else faintColor(isDark),
+        Lucide.Volume, contentDescription = null, tint = if (speaking || on) mainTextColor(isDark) else faintColor(isDark),
         modifier = Modifier.size(18.dp).speaking(speaking)
     )
     Column(Modifier.weight(1f)) {
         RowTitle(isDark, title)
         if (note.isNotEmpty()) Note(isDark, note)
     }
-    if (on) Icon(Lucide.Check, contentDescription = null, tint = toneColor(isDark, LocalTone.current), modifier = Modifier.size(18.dp))
+    if (on) Icon(Lucide.Check, contentDescription = null, tint = mainTextColor(isDark), modifier = Modifier.size(18.dp))
 }
