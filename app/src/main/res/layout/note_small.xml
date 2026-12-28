@@ -18,22 +18,22 @@
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:layout_marginEnd="8dp" android:orientation="vertical">
                 <TextView android:id="@+id/note_title" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:fontFamily="@font/outfit" android:fontVariationSettings="'wght' 500" android:includeFontPadding="false"
+                android:fontFamily="@font/figtree" android:fontVariationSettings="'wght' 590" android:includeFontPadding="false"
                 android:maxLines="1" android:ellipsize="end" android:textSize="14sp"/>
                 <TextView android:id="@+id/note_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp"
-                android:fontFamily="@font/outfit" android:fontVariationSettings="'wght' 400" android:includeFontPadding="false"
+                android:fontFamily="@font/figtree" android:fontVariationSettings="'wght' 440" android:includeFontPadding="false"
                 android:maxLines="1" android:ellipsize="end" android:textSize="12sp"/>
             </LinearLayout>
             <Chronometer android:id="@+id/note_time" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:fontFamily="@font/outfit" android:fontVariationSettings="'wght' 300" android:includeFontPadding="false"
+                android:fontFamily="@font/figtree" android:fontVariationSettings="'wght' 320" android:includeFontPadding="false"
                 android:maxLines="1" android:textSize="22sp" android:visibility="gone"/>
             <FrameLayout android:id="@+id/note_button" android:layout_width="wrap_content" android:layout_height="32dp"
                 android:visibility="gone">
                 <ImageView android:id="@+id/note_button_fill" android:layout_width="match_parent" android:layout_height="match_parent"
                     android:scaleType="fitXY" android:src="@drawable/note_button" android:importantForAccessibility="no"/>
                 <TextView android:id="@+id/note_button_text" android:layout_width="wrap_content" android:layout_height="match_parent"
-                    android:gravity="center" android:paddingStart="16dp" android:paddingEnd="16dp" android:fontFamily="@font/outfit"
-                    android:fontVariationSettings="'wght' 500" android:includeFontPadding="false" android:maxLines="1" android:textSize="13sp"/>
+                    android:gravity="center" android:paddingStart="16dp" android:paddingEnd="16dp" android:fontFamily="@font/figtree"
+                    android:fontVariationSettings="'wght' 590" android:includeFontPadding="false" android:maxLines="1" android:textSize="13sp"/>
             </FrameLayout>
         </LinearLayout>
     </LinearLayout>

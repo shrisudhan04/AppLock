@@ -56,12 +56,12 @@ class ScreenWidget : AppWidgetProvider() {
             val isDark = Look.isDark(context)
             val (main, more) = texts(context)
             val title = "Screen time today"
-            fun small(text: String) = FocusWidget.words(context, text, R.font.outfit, 500, 13f, mutedColor(isDark).toArgb())
+            fun small(text: String) = FocusWidget.words(context, text, R.font.figtree, 500, 13f, mutedColor(isDark).toArgb())
             return RemoteViews(context.packageName, if (isDark) R.layout.screen_widget_dark else R.layout.screen_widget_light).apply {
                 setInt(R.id.widget, "setBackgroundResource", Blend.now.widget(isDark))
                 setImageViewBitmap(R.id.widget_title, small(title))
                 setContentDescription(R.id.widget_title, title)
-                setImageViewBitmap(R.id.widget_text, FocusWidget.words(context, main, R.font.outfit, 300, 34f, mainTextColor(isDark).toArgb()))
+                setImageViewBitmap(R.id.widget_text, FocusWidget.words(context, main, R.font.figtree, 300, 34f, mainTextColor(isDark).toArgb()))
                 setContentDescription(R.id.widget_text, main)
                 setViewVisibility(R.id.widget_more, if (more == null) View.GONE else View.VISIBLE)
                 if (more != null) {

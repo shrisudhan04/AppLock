@@ -36,7 +36,7 @@ class FocusWidget : AppWidgetProvider() {
             val scale = context.resources.displayMetrics
             val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 typeface = context.resources.getFont(font)
-                fontVariationSettings = "'wght' $weight"
+                fontVariationSettings = "'wght' ${figtreeWeight(weight)}"
                 textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, scale)
                 this.color = color
             }
@@ -75,11 +75,11 @@ class FocusWidget : AppWidgetProvider() {
             }
             val strong = mainTextColor(isDark).toArgb()
             views.setImageViewBitmap(
-                R.id.widget_title, words(context, title, R.font.outfit, 500, 13f, mutedColor(isDark).toArgb())
+                R.id.widget_title, words(context, title, R.font.figtree, 500, 13f, mutedColor(isDark).toArgb())
             )
             views.setContentDescription(R.id.widget_title, title)
             val main = if (left == null) context.getString(R.string.widget_idle) else formatTime(now + left)
-            views.setImageViewBitmap(R.id.widget_text, words(context, main, R.font.outfit, if (left == null) 400 else 300, if (left == null) 20f else 34f, strong))
+            views.setImageViewBitmap(R.id.widget_text, words(context, main, R.font.figtree, if (left == null) 400 else 300, if (left == null) 20f else 34f, strong))
             views.setContentDescription(R.id.widget_text, main)
 
             val open = PendingIntent.getActivity(
