@@ -82,6 +82,15 @@ Google Pay and super.money don't accept a running accessibility service. With us
 - The slider under the hills sets the length of a block (`LengthSlider` in `SunDial.kt`): in steps of 5 minutes up to two hours, which is most of the slider, then in larger ones up to 23 h 55 min. A tap on the number opens the usual lengths and the exact time. The last length is remembered.
 - The chosen apps are small icons below the sessions. They, or the plus, open the list with search, favorites, groups and scheduling. Code: `SunDial.kt`.
 
+## Play
+- Holding the app icon offers the first four sessions; each opens its slide to start (`Shortcuts.kt`).
+- Focus page: pull the sun down and let go to block the chosen apps. The further down, the longer; less than a short pull does nothing. With Living sky on, the sky moves as the phone is tilted and its two clouds can be popped.
+- Today: "Your day" (three rings: focus, screen time, cards), "Your hill" (plant, rabbit, bird; asleep during a block), and a faint second sun for where your best day was at this hour. The race counts only days from this version on (`YourDay.kt`, `FocusStatsStore.bestByNow`).
+- Block screen: the blocked app first rises as a bubble to flick away, and a shake drops a card with something else to do (`BlockPlay.kt`).
+- Pauses: before the open buttons, a German noun is traced with a finger (`Trace.kt`). Without words from Deutschly there is nothing to trace.
+- Today > Words > Say it aloud: English is shown, German is spoken. It uses the phone's speech recognition and microphone, may need internet, and doesn't change when a word comes back (`SayIt.kt`).
+- Settings > Play switches the bubble, tracing, shaking and the living sky off (`Play.kt`). These four switches are not part of the backup.
+
 ## German flashcards
 - Opening a blocked app shows a German word from Deutschly instead of the timer. Turn the card, then say how well you knew it: Hard brings the word back after 30 minutes, Medium after a day, Easy after 4 days, and each time you know it, it rests longer. A word answered Hard was forgotten: after that it starts again with 1 day, then 3, and Deutschly is told so too. At most 10 new words a day are started, counting those from Deutschly. The time left stays above the card, and the sun goes down behind it.
 - A noun, or a rule about endings, first asks for its article: tap der, die or das. A wrong one, or "I don't know", counts as forgotten at once (Undo takes a slip back); after the right one you still say how well you knew the word. Settings › Flashcards › Ask for the article turns it off. It is not asked where German is shown or heard first.

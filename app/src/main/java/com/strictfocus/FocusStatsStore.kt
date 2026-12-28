@@ -39,6 +39,7 @@ data class FocusStats(
 object FocusStatsStore {
     private const val PREFS = "strictfocus_stats"
     private const val PREFIX = "day_"
+    private const val AT = "at_"
 
     private fun dayKey(millis: Long = System.currentTimeMillis()): String = com.strictfocus.dayKey(millis)
 
@@ -53,10 +54,21 @@ object FocusStatsStore {
         if (minutes <= 0 || appCount <= 0) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val key = PREFIX + dayKey()
+        val at = AT + dayKey()
         prefs.edit()
             .putInt(key, prefs.getInt(key, 0) + minutes)
+            .putString(at, listOfNotNull(prefs.getString(at, null), "${minuteOfDay()}:$minutes").joinToString(","))
             .putInt("total_sessions", prefs.getInt("total_sessions", 0) + if (isNew) 1 else 0)
             .apply()
+    }
+
+    /** The best other day that has its times kept: what it had by this [minute] of the day, and in all. Null before there is one. */
+    fun bestByNow(context: Context, minute: Int = minuteOfDay(), today: String = dayKey()): Pair<Int, Int>? {
+        val all = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all
+        val best = all.keys.filter { it.startsWith(AT) && it != AT + today }
+            .maxByOrNull { all[PREFIX + it.removePrefix(AT)] as? Int ?: 0 } ?: return null
+        val times = (all[best] as String).split(',').map { it.substringBefore(':').toInt() to it.substringAfter(':').toInt() }
+        return times.filter { it.first <= minute }.sumOf { it.second } to times.sumOf { it.second }
     }
 
     fun load(context: Context): FocusStats {

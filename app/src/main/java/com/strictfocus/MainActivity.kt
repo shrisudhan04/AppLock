@@ -73,8 +73,12 @@ class MainActivity : ComponentActivity() {
     /** Set when the button in the phone's Quick Settings was tapped. */
     internal var openNew by mutableStateOf(false)
 
+    /** Set when one of the icon's shortcuts was tapped: the session it starts. */
+    internal var openSession by mutableStateOf<String?>(null)
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        intent.getStringExtra(Shortcuts.SESSION)?.let { openSession = it }
         if (intent.getBooleanExtra(OPEN_TIMER, false)) openTimer = true
         if (intent.getBooleanExtra(OPEN_NEW, false)) openNew = true
     }
@@ -83,6 +87,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         openTimer = savedInstanceState == null && intent.getBooleanExtra(OPEN_TIMER, false)
         openNew = savedInstanceState == null && intent.getBooleanExtra(OPEN_NEW, false)
+        openSession = if (savedInstanceState == null) intent.getStringExtra(Shortcuts.SESSION) else null
 
         paintWindow(Look.isDark(this))
         Notices.showAgain(this) // back again after an update of the app, which takes the notifications and can take the alarm
@@ -184,6 +189,13 @@ private fun Dashboard(
     var choosing by rememberSaveable { mutableStateOf(false) } // the list of apps, in the place of the timer
     var exact by rememberSaveable { mutableStateOf(false) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0 = focus, 1 = blocked apps, 2 = timer, 3 = plans, 4 = settings
+    LaunchedEffect(activity.openSession, sessions) {
+        val asked = sessions.find { it.id == activity.openSession } ?: return@LaunchedEffect
+        selectedTab = 0
+        choosing = false
+        starting = asked
+        activity.openSession = null
+    }
     LaunchedEffect(activity.openTimer) {
         if (activity.openTimer) {
             selectedTab = 2
@@ -381,9 +393,34 @@ private fun Dashboard(
                     0 -> {
                         val until by remember(durationMinutes) { derivedStateOf { formatTime(nowMillis.longValue + durationMinutes * 60_000L) } }
                         val minute by remember { derivedStateOf { nowMillis.longValue; minuteOfDay() } } // looks every second
-                        SunDial(isDark, minute, durationMinutes, until, Modifier.fillMaxWidth(), onExact = { exact = true }, onNew = { adding = true }) { durationMinutes = it }
+                        val facts = remember(stats, report, seen) {
+                            listOf(
+                                if (stats.todayMinutes > 0) "${hoursText(stats.todayMinutes)} of focus planned today" else "No focus planned yet today",
+                                "Times you held back today: ${report.tries.last()}",
+                                "Days in a row: ${stats.streakDays}",
+                                "Urges let go in all: ${Play.beatenAll(context)}"
+                            )
+                        }
+                        SunDial(
+                            isDark, minute, durationMinutes, until, Modifier.fillMaxWidth(), onExact = { exact = true }, onNew = { adding = true },
+                            onPulled = { length ->
+                                if (toBlock.isEmpty()) Toasts.show("Choose apps first, then pull the sun down.", isError = true)
+                                else {
+                                    durationMinutes = length
+                                    block(toBlock, length * 60_000L)
+                                }
+                            }, facts = facts
+                        ) { durationMinutes = it }
                     }
-                    1 -> SkyHeader(isDark, Hour.Noon, hoursText(stats.todayMinutes), dayText(stats), big = true, sunny = stats.todayMinutes.toFloat() / goalMinutes.coerceAtLeast(1))
+                    1 -> {
+                        val minute by remember { derivedStateOf { nowMillis.longValue; minuteOfDay() } }
+                        val best = remember(stats, minute) { FocusStatsStore.bestByNow(context, minute) }
+                        val aim = goalMinutes.coerceAtLeast(1).toFloat()
+                        SkyHeader(
+                            isDark, Hour.Noon, hoursText(stats.todayMinutes), dayText(stats) + (best?.let { "\n" + raceText(stats.todayMinutes, it.first) } ?: ""),
+                            big = true, sunny = stats.todayMinutes / aim, ghost = best?.let { it.first / aim }
+                        )
+                    }
                     2 -> TimerHead(isDark)
                     3 -> SkyHeader(isDark, Hour.Morning, "Plans")
                     else -> SkyHeader(isDark, Hour.Calm, "Settings")
@@ -516,6 +553,25 @@ private fun Dashboard(
                             }
                         }
                     }
+                    part("yourday", "yourday") {
+                        val today by ScreenTime.today.collectAsState()
+                        val screen by ScreenTime.rules.collectAsState()
+                        val wordGoal by Flashcards.goal.collectAsState()
+                        val words by Flashcards.cards.collectAsState()
+                        val cards = remember(seen, words) { Flashcards.today() }
+                        val used = ((today?.total ?: 0L) / 60_000L).toInt()
+                        val most = screen.goal.takeIf { it > 0 } ?: 240
+                        Box(Modifier.slideIn(0)) {
+                            YourDayCard(isDark, listOfNotNull(
+                                DayRing("Focus", hoursText(stats.todayMinutes), stats.todayMinutes / goalMinutes.coerceAtLeast(1).toFloat(), Tone.Green, "of ${hoursText(goalMinutes)}"),
+                                DayRing("Screen", hoursText(used), used / most.toFloat(), Tone.Orange, if (access.usage) "of ${hoursText(most)}" else "needs usage access"),
+                                if (words.isEmpty()) null else DayRing("Words", "$cards", cards / wordGoal.coerceAtLeast(1).toFloat(), Tone.Purple, "of $wordGoal cards")
+                            ))
+                        }
+                    }
+                    part("hill", "hill") {
+                        Box(Modifier.slideIn(1)) { HillCard(isDark, activeRules.isNotEmpty(), stats.todayMinutes > 0, stats.todayMinutes, goalMinutes) }
+                    }
                     part("screen", "screen") {
                         val today by ScreenTime.today.collectAsState()
                         val days by ScreenTime.days.collectAsState()
@@ -534,7 +590,7 @@ private fun Dashboard(
                         val hidden by Flashcards.hidden.collectAsState()
                         val (ready, next) = remember(minute, seen, words, hidden) { Flashcards.ready() to Flashcards.nextAt() }
                         Box(Modifier.slideIn(1)) {
-                            WordsCard(isDark, remember(minute, seen) { Flashcards.today() }, goal, ready, next, remember(seen, words, hidden) { Flashcards.difficult().size }, onDifficult = { context.startActivity(WordsActivity.intent(context, difficult = true)) }) { context.startActivity(WordsActivity.intent(context)) }
+                            WordsCard(isDark, remember(minute, seen) { Flashcards.today() }, goal, ready, next, remember(seen, words, hidden) { Flashcards.difficult().size }, onDifficult = { context.startActivity(WordsActivity.intent(context, difficult = true)) }, onSay = { context.startActivity(WordsActivity.intent(context, say = true)) }) { context.startActivity(WordsActivity.intent(context)) }
                         }
                     }
                     part("stats", "stats") {
@@ -694,6 +750,13 @@ private fun dayText(stats: FocusStats): String {
     }
 }
 
+/** Today next to the best other day, at this time of day. */
+internal fun raceText(today: Int, best: Int): String = when {
+    today == best -> "level with your best day at this hour"
+    today > best -> "${hoursText(today - best)} ahead of your best day"
+    else -> "${hoursText(best - today)} behind your best day"
+}
+
 /** What is blocked right now; a tap shows it. */
 @Composable
 private fun RunningLine(isDark: Boolean, activeRules: List<BlockRule>, now: LongState, onBlocked: () -> Unit) {
@@ -715,7 +778,7 @@ private fun RunningLine(isDark: Boolean, activeRules: List<BlockRule>, now: Long
 /** The small numbers of the day, one under the other. [words] is null without word cards. */
 @Composable
 private fun DayNumbers(isDark: Boolean, words: Int?, heldBack: Int, streak: Int) = Column {
-    listOfNotNull(words?.let { "Words" to "$it" }, "Times you held back" to "$heldBack", "Days in a row" to "$streak").forEach { (name, value) ->
+    listOfNotNull(words?.let { "Words" to "$it" }, "Times you held back" to "$heldBack", "Urges let go" to "${Play.beaten(androidx.compose.ui.platform.LocalContext.current)}", "Days in a row" to "$streak").forEach { (name, value) ->
         NumberRow(isDark, name, value)
         HorizontalDivider(color = lineColor(isDark))
     }

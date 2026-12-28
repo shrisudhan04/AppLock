@@ -110,6 +110,19 @@ fun SettingsTab(
             }
         }
 
+        FoldPanel(isDark, "Play", Lucide.Lightbulb, Tone.Pink, open == "play", Modifier.slideIn(1), { toggle("play") }) {
+            Play.Part.entries.forEachIndexed { i, part ->
+                var on by remember { mutableStateOf(Play.isOn(context, part)) }
+                if (i > 0) HorizontalDivider(color = lineColor(isDark))
+                SettingLine(isDark, part.title, part.why) {
+                    OneSwitch(isDark, on, part.title) {
+                        on = it
+                        Play.set(context, part, it)
+                    }
+                }
+            }
+        }
+
         FoldPanel(isDark, "Payment apps", Lucide.Wallet, Tone.Teal, open == "payment", Modifier.slideIn(1), { toggle("payment") }) {
             PaymentSettings(isDark, installed)
         }

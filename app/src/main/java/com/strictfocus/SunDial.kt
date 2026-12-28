@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -81,11 +82,19 @@ internal fun minuteOfDay(): Int = Calendar.getInstance().run { get(Calendar.HOUR
  */
 @Composable
 internal fun SunDial(
-    isDark: Boolean, minute: Int, minutes: Int, until: String, modifier: Modifier = Modifier, onExact: () -> Unit, onNew: (() -> Unit)? = null, onMinutes: (Int) -> Unit
+    isDark: Boolean, minute: Int, minutes: Int, until: String, modifier: Modifier = Modifier, onExact: () -> Unit, onNew: (() -> Unit)? = null, onPulled: ((Int) -> Unit)? = null, facts: List<String> = emptyList(), onMinutes: (Int) -> Unit
 ) = Column(modifier) {
     val rise = rememberGrow()
     val time = skyTime(minute)
-    val sky = rememberSky(skyOf(isDark, time.hour))
+    var pull by remember { mutableFloatStateOf(0f) } // how far the finger has drawn the sun down, in pixels
+    val pulled = with(LocalDensity.current) { pulledMinutes(pull.toDp().value) }
+    val sky = rememberSky(skyOf(isDark, if (pull == 0f) time.hour else if (pulled == null) Hour.Evening else Hour.Dusk))
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val living = remember { Play.isOn(context, Play.Part.Tilt) }
+    val tilt = rememberTilt(living)
+    val touch = LocalHapticFeedback.current
+    val give by rememberUpdatedState(onPulled)
+    val now by rememberUpdatedState(time.degrees)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val screen = LocalConfiguration.current.screenHeightDp.dp
         val step = sunStep(maxWidth, screen * 0.44f)
@@ -94,21 +103,96 @@ internal fun SunDial(
         SunScene(
             // It comes up on the left and goes to its place.
             isDark, sky, step, { 180f - (180f - time.degrees) * rise.value },
-            Modifier.fillMaxWidth().height(statusHeight() + 96.dp * large + (if (screen > 760.dp) 34.dp else 8.dp) + step * 131), time.isNight
+            Modifier.fillMaxWidth().height(statusHeight() + 96.dp * large + (if (screen > 760.dp) 34.dp else 8.dp) + step * 131).pointerInput(step) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (give == null) return@awaitEachGesture
+                    val one = step.toPx()
+                    val area = androidx.compose.ui.geometry.Size(size.width.toFloat(), size.height.toFloat())
+                    val sun = onWay(sunCenter(area, one), sunFar(one), sunFar(one), now)
+                    if ((down.position - sun).getDistance() > 40.dp.toPx()) return@awaitEachGesture
+                    down.consume()
+                    var last: Int? = null
+                    try {
+                        while (true) {
+                            val finger = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            finger.consume()
+                            pull = (finger.position.y - down.position.y).coerceAtLeast(0f)
+                            val minutes = pulledMinutes(pull.toDp().value)
+                            if (minutes != last) touch.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            last = minutes
+                            if (!finger.pressed) {
+                                if (minutes != null) give?.invoke(minutes)
+                                break
+                            }
+                        }
+                    } finally {
+                        pull = 0f
+                    }
+                }
+            }, time.isNight, drop = { pull }, tilt = { tilt.value }
         ) {
             Column(
                 Modifier.padding(start = 12.dp, end = 60.dp, top = statusHeight() + 14.dp).clip(RoundedCornerShape(22.dp))
                     .clickable(onClickLabel = "Set the exact time", onClick = onExact).padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
-                BigText(formatDuration(minutes * 60_000L), mainTextColor(isDark), if (narrow) 48 else 60)
-                Text("until $until", color = mutedColor(isDark), fontSize = 15.sp, fontFamily = UiFont)
+                BigText(formatDuration((pulled ?: minutes) * 60_000L), mainTextColor(isDark), if (narrow) 48 else 60)
+                Text(
+                    if (pull == 0f) "until $until" else if (pulled == null) "Pull further to block" else "Let go to block",
+                    color = mutedColor(isDark), fontSize = 15.sp, fontFamily = UiFont
+                )
             }
             if (onNew != null) OneIconButton(
                 isDark, Lucide.Plus, "New block", Modifier.align(Alignment.TopEnd).padding(top = statusHeight() + 18.dp, end = 14.dp).size(44.dp), 22.dp, mainTextColor(isDark), onNew
             )
+            if (living && pull == 0f) SkyClouds(isDark, facts) { tilt.value }
         }
     }
     LengthSlider(isDark, minutes, Modifier.padding(horizontal = 20.dp), onMinutes)
+}
+
+/** So far down the sun has to be pulled, in dp, before letting go starts a block, and so far for the longest one. */
+private const val PULL_LEAST = 64f
+private const val PULL_MOST = 240f
+
+/** The length for a pull of so many dp; null while letting go would do nothing. */
+internal fun pulledMinutes(down: Float): Int? = if (down < PULL_LEAST) null else sliderMinutes((down - PULL_LEAST) / (PULL_MOST - PULL_LEAST))
+
+/** Two clouds; a tap pops one and tells something about the day. It comes back after a while. */
+@Composable
+private fun BoxScope.SkyClouds(isDark: Boolean, facts: List<String>, tilt: () -> Offset) {
+    if (facts.isEmpty()) return
+    var told by remember { mutableIntStateOf(0) }
+    val color = if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.85f)
+    listOf(Alignment.TopEnd to (-34), Alignment.CenterStart to 8).forEachIndexed { i, (place, x) ->
+        var popped by remember { mutableStateOf(false) }
+        LaunchedEffect(popped) {
+            if (popped) {
+                kotlinx.coroutines.delay(20_000)
+                popped = false
+            }
+        }
+        val size by animateFloatAsState(if (popped) 1.5f else 1f, tween(180), label = "pop")
+        val seen by animateFloatAsState(if (popped) 0f else 1f, tween(180), label = "cloud")
+        androidx.compose.foundation.Canvas(
+            Modifier.align(place).offset(x = x.dp, y = if (i == 0) statusHeight() + 76.dp else 14.dp)
+                .offset { val lean = tilt(); androidx.compose.ui.unit.IntOffset((lean.x * (18 + 8 * i).dp.toPx()).toInt(), (lean.y * 10.dp.toPx()).toInt()) }
+                .size(58.dp, 34.dp).semantics { contentDescription = "Cloud" }
+                .clickable(enabled = !popped, interactionSource = null, indication = null) {
+                    popped = true
+                    Toasts.show(facts[told++ % facts.size])
+                }
+        ) {
+            val w = this.size.width
+            val h = this.size.height
+            val puff = androidx.compose.ui.graphics.Path().apply {
+                addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, h * 0.5f, w, h, h * 0.25f, h * 0.25f))
+                addOval(androidx.compose.ui.geometry.Rect(Offset(w * 0.34f, h * 0.52f), h * 0.42f))
+                addOval(androidx.compose.ui.geometry.Rect(Offset(w * 0.62f, h * 0.5f), h * 0.5f))
+            }
+            if (seen > 0f) scale(size) { drawPath(puff, color, alpha = seen) }
+        }
+    }
 }
 
 private val SLIDER_KNOB = 28.dp

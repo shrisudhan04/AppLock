@@ -43,18 +43,27 @@ class StrictBlockActivity : ComponentActivity() {
 
     private var blockedPackage by mutableStateOf<String?>(null)
     private var isDark by mutableStateOf(true)
+    private var bubble by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         blockedPackage = intent.getStringExtra(EXTRA_PACKAGE)
-        if (savedInstanceState == null) countTry()
+        if (savedInstanceState == null) {
+            countTry()
+            bubble = wantsBubble()
+        }
 
         readTheme()
 
         setContent {
             BackHandler { leave() }
             StrictFocusTheme(isDark) {
-                BlockScreen(isDark, blockedPackage, onLeave = ::leave, onEnded = ::finish)
+                val pkg = blockedPackage
+                if (bubble && pkg != null) UrgeBubble(isDark, pkg, onBeaten = { Play.beat(this); leave() }, onStay = { bubble = false })
+                else androidx.compose.foundation.layout.Box {
+                    BlockScreen(isDark, pkg, onLeave = ::leave, onEnded = ::finish)
+                    ShakeTask(isDark)
+                }
             }
         }
     }
@@ -72,7 +81,10 @@ class StrictBlockActivity : ComponentActivity() {
         readTheme()
         blockedPackage = intent.getStringExtra(EXTRA_PACKAGE)
         countTry()
+        bubble = wantsBubble()
     }
+
+    private fun wantsBubble() = blockedPackage != null && Play.isOn(this, Play.Part.Bubble)
 
     private fun countTry() = blockedPackage?.let { Attempts.record(this, it) }
 

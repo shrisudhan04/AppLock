@@ -133,6 +133,12 @@ internal fun PauseScreen(isDark: Boolean, packageName: String, seconds: Int, onO
             }
         }
     }
+    // With words from Deutschly, one of them is traced before the app can be opened.
+    val words by Flashcards.cards.collectAsState()
+    val tracing = remember { Play.isOn(context, Play.Part.Trace) }
+    val word = remember(words.isNotEmpty()) { if (tracing) traceWord(Flashcards.chosen()) else null }
+    var drawn by remember { mutableStateOf(false) }
+    if (word != null && !drawn && left <= 0) return TraceWord(isDark, word, onDone = { drawn = true }, onLeave = onLeave)
     val sky = skyOf(isDark, Hour.Calm)
     val ground = backgroundColor(isDark)
     val breath by rememberInfiniteTransition(label = "breath").animateFloat(

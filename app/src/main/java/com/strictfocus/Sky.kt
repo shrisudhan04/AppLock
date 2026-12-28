@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -176,7 +177,7 @@ private val STARS = listOf(-92f to -72f, -34f to -40f, -6f to -52f, 30f to -34f,
 /** The sky with the sun on its way over the hills, or the moon at night; the plain ground begins at its lower edge. [content] is for the sky above the way. */
 @Composable
 internal fun SunScene(
-    isDark: Boolean, sky: Sky, step: Dp, degrees: () -> Float, modifier: Modifier, isNight: Boolean = false, content: @Composable BoxScope.() -> Unit
+    isDark: Boolean, sky: Sky, step: Dp, degrees: () -> Float, modifier: Modifier, isNight: Boolean = false, drop: () -> Float = { 0f }, tilt: () -> Offset = { Offset.Zero }, content: @Composable BoxScope.() -> Unit
 ) {
     val ground = backgroundColor(isDark)
     val twinkle = if (isNight) rememberInfiniteTransition(label = "stars").animateFloat(0f, 1f, infiniteRepeatable(tween(2_600), RepeatMode.Reverse), label = "stars") else null
@@ -185,10 +186,14 @@ internal fun SunScene(
         val center = sunCenter(size, one)
         air(sky)
         way(sky, center, sunFar(one), sunFar(one))
-        val at = onWay(center, sunFar(one), sunFar(one), degrees())
+        // The far things move more than the near ones.
+        val lean = tilt()
+        val at = onWay(center, sunFar(one), sunFar(one), degrees()) + Offset(lean.x * 9 * one, lean.y * 6 * one + drop())
         if (twinkle != null) moon(sky, at, 17 * one, STARS.map { (x, y) -> center + Offset(x, y) * one }, twinkle.value)
         else drawCircle(sky.sun, 21 * one, at)
-        land(sky, ground, size.height, one)
+        // A little wider than the page, so no edge shows when it moves.
+        if (lean == Offset.Zero) land(sky, ground, size.height, one)
+        else withTransform({ scale(1.08f, 1f, Offset(size.width / 2, size.height)); translate(-lean.x * size.width * 0.025f, 0f) }) { land(sky, ground, size.height, one) }
     }, content = content)
 }
 
@@ -210,7 +215,7 @@ internal fun statusHeight(): Dp = WindowInsets.statusBars.asPaddingValues().calc
 /** The top of a page: its name in the sky, and the sun that comes up beside it. [sunny] says how high it stands, 0 to 1. */
 @Composable
 internal fun SkyHeader(
-    isDark: Boolean, hour: Hour, title: String, text: String? = null, big: Boolean = false, sunny: Float = 1f, end: (@Composable BoxScope.() -> Unit)? = null
+    isDark: Boolean, hour: Hour, title: String, text: String? = null, big: Boolean = false, sunny: Float = 1f, ghost: Float? = null, end: (@Composable BoxScope.() -> Unit)? = null
 ) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val sky = skyOf(isDark, hour)
     val ground = backgroundColor(isDark)
@@ -221,6 +226,7 @@ internal fun SkyHeader(
         air(sky)
         val low = size.height - 24 * one
         val top = size.height - 63 * one
+        if (ghost != null) drawCircle(sky.sun, 16.5f * one, Offset(size.width - 42 * one, low + (top - low) * rise.value * ghost.coerceIn(0f, 1f)), alpha = 0.4f)
         drawCircle(sky.sun, 16.5f * one, Offset(size.width - 42 * one, low + (top - low) * rise.value * sunny.coerceIn(0f, 1f)))
         land(sky, ground, size.height, one)
     }) {

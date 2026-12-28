@@ -74,6 +74,7 @@ object Sessions {
             Session("study", "Study", SessionIcon.Study, SessionKind.Rounds, 4),
             Session("sleep", "Sleep", SessionIcon.Sleep, SessionKind.Until, 7 * 60)
         )
+        Shortcuts.publish(app, current.value)
     }
 
     fun save(session: Session) = store(
@@ -88,6 +89,7 @@ object Sessions {
     private fun store(next: List<Session>) {
         current.value = next
         prefs().edit().putString("sessions", writeSessions(next)).apply()
+        Shortcuts.publish(app, next)
     }
 }
 

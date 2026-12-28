@@ -36,7 +36,8 @@ class WordsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         readTheme()
         val difficult = intent.getBooleanExtra(DIFFICULT, false)
-        setContent { StrictFocusTheme(isDark) { if (difficult) DifficultWords(isDark, ::finish) else WordsPage(isDark, onDone = ::finish) } }
+        val say = intent.getBooleanExtra(SAY, false)
+        setContent { StrictFocusTheme(isDark) { if (say) SayPage(isDark, ::finish) else if (difficult) DifficultWords(isDark, ::finish) else WordsPage(isDark, onDone = ::finish) } }
     }
 
     override fun onResume() {
@@ -54,7 +55,10 @@ class WordsActivity : ComponentActivity() {
     companion object {
         private const val DIFFICULT = "difficult"
 
-        fun intent(context: Context, difficult: Boolean = false): Intent = Intent(context, WordsActivity::class.java).putExtra(DIFFICULT, difficult)
+        private const val SAY = "say"
+
+        fun intent(context: Context, difficult: Boolean = false, say: Boolean = false): Intent =
+            Intent(context, WordsActivity::class.java).putExtra(DIFFICULT, difficult).putExtra(SAY, say)
     }
 }
 
@@ -155,7 +159,7 @@ private fun DifficultWord(isDark: Boolean, card: WordCard, state: WordState) = R
 
 /** The part on the Today page that opens them. */
 @Composable
-internal fun WordsCard(isDark: Boolean, done: Int, goal: Int, ready: Int, next: Long?, difficult: Int, onDifficult: () -> Unit, onOpen: () -> Unit) = TimerCard(isDark) {
+internal fun WordsCard(isDark: Boolean, done: Int, goal: Int, ready: Int, next: Long?, difficult: Int, onDifficult: () -> Unit, onSay: () -> Unit = {}, onOpen: () -> Unit) = TimerCard(isDark) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             CardTitle(isDark, "Words", Lucide.Cards, Tone.Purple)
@@ -169,6 +173,13 @@ internal fun WordsCard(isDark: Boolean, done: Int, goal: Int, ready: Int, next: 
     ) {
         Box(Modifier.weight(1f)) { RowTitle(isDark, "Difficult words") }
         Note(isDark, if (difficult == 0) "None" else "$difficult")
+        Icon(Lucide.ChevronRight, contentDescription = null, tint = faintColor(isDark), modifier = Modifier.size(18.dp))
+    }
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onSay).heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(Modifier.weight(1f)) { RowTitle(isDark, "Say it aloud") }
         Icon(Lucide.ChevronRight, contentDescription = null, tint = faintColor(isDark), modifier = Modifier.size(18.dp))
     }
 }
