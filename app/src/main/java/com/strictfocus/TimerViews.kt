@@ -62,8 +62,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** The time of day for the clock: "7:05:09", or "19:05:09" on a phone that counts to 24. */
-internal fun clockText(millis: Long, is24: Boolean): String = java.text.SimpleDateFormat(if (is24) "HH:mm:ss" else "h:mm:ss", java.util.Locale.ROOT).format(millis)
+/** The time of day for the clock: "7:05:09", or "19:05" with 24 hours and no seconds. */
+internal fun clockText(millis: Long, is24: Boolean, seconds: Boolean = true): String =
+    java.text.SimpleDateFormat((if (is24) "HH:mm" else "h:mm") + (if (seconds) ":ss" else ""), java.util.Locale.ROOT).format(millis)
 
 /** Stands with it, as a clock has no letters: "PM, Monday 28 December". */
 internal fun clockNote(millis: Long, is24: Boolean): String = java.text.SimpleDateFormat(if (is24) "EEEE d MMMM" else "a, EEEE d MMMM", java.util.Locale.getDefault()).format(millis)
@@ -90,7 +91,8 @@ private fun clockNow(): ClockNow {
     val started by FocusRounds.startedAt.collectAsState()
     val showRounds by FocusRounds.isShown.collectAsState()
     val showsTime by FocusTimer.showsTime.collectAsState()
-    val is24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
+    val format by FocusTimer.clockFormat.collectAsState()
+    val is24 = format.is24 ?: android.text.format.DateFormat.is24HourFormat(LocalContext.current)
     var now by remember(timer, started, showsTime) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
 
     val since = started
@@ -106,7 +108,7 @@ private fun clockNow(): ClockNow {
         // Read again whenever [now] changes, every second. The phone's own clock, which a countdown never goes by.
         showsTime && !timer.isRunning && !timer.isPaused -> remember(now, is24) { System.currentTimeMillis() }.let {
             ClockNow(
-                0L, 0L, isRunning = false, isPaused = false, isRounds = false, note = clockNote(it, is24), time = it, text = clockText(it, is24),
+                0L, 0L, isRunning = false, isPaused = false, isRounds = false, note = clockNote(it, is24), time = it, text = clockText(it, is24, format.seconds),
                 says = "It is " + java.text.SimpleDateFormat(if (is24) "HH:mm" else "h:mm a", java.util.Locale.getDefault()).format(it)
             )
         }
@@ -222,6 +224,18 @@ fun TimerTab(isDark: Boolean, apps: List<InstalledApp>, selected: Set<String>, o
                     }
                 }
             }
+        }
+
+        if (clock.isTime) TimerCard(isDark, Modifier.slideIn(1)) {
+            val format by FocusTimer.clockFormat.collectAsState()
+            CardTitle(isDark, "Time format", Lucide.Clock, Tone.Blue)
+            Spacer(Modifier.height(12.dp))
+            Segmented(
+                isDark, listOf(Segment(false, "12 hours"), Segment(true, "24 hours")),
+                format.is24 ?: android.text.format.DateFormat.is24HourFormat(context), fill = true
+            ) { FocusTimer.setClockFormat(format.copy(is24 = it)) }
+            Spacer(Modifier.height(10.dp))
+            Segmented(isDark, listOf(Segment(true, "HH:MM:SS"), Segment(false, "HH:MM")), format.seconds, fill = true) { FocusTimer.setClockFormat(format.copy(seconds = it)) }
         }
 
         TimerCard(isDark, Modifier.slideIn(2)) {

@@ -48,6 +48,18 @@ internal fun timerText(left: Long): String {
     return if (seconds >= 3600) "${seconds / 3600}:$minutes" else minutes
 }
 
+/** How the time of day is written. [is24] is null as long as nobody has chosen: then it goes by the phone. */
+data class ClockFormat(val is24: Boolean? = null, val seconds: Boolean = true) {
+    fun write() = "${is24 ?: "phone"} $seconds"
+
+    companion object {
+        fun read(text: String?): ClockFormat? {
+            val (hours, seconds) = text?.split(" ")?.takeIf { it.size == 2 } ?: return null
+            return ClockFormat(hours.toBooleanStrictOrNull(), seconds.toBooleanStrictOrNull() ?: return null)
+        }
+    }
+}
+
 object FocusTimer {
     const val SOURCE = "timer"
     const val MAX = 12 * 3_600_000L
@@ -72,6 +84,8 @@ object FocusTimer {
     private val time = MutableStateFlow(false)
     /** The Timer page shows the time of day while nothing is counting down. */
     val showsTime: StateFlow<Boolean> = time
+    private val format = MutableStateFlow(ClockFormat())
+    val clockFormat: StateFlow<ClockFormat> = format
 
     private val prefs get() = app.getSharedPreferences("strictfocus_timer", Context.MODE_PRIVATE)
     private val notifications get() = app.getSystemService(NotificationManager::class.java)
@@ -91,6 +105,12 @@ object FocusTimer {
         wantsBlock.value = if (prefs.contains("blocks")) prefs.getBoolean("blocks", false) else null
         own.value = ClockStyle.read(prefs.getString("own_clock", null)) ?: ClockStyle.START
         time.value = prefs.getBoolean("shows_time", false)
+        format.value = ClockFormat.read(prefs.getString("clock_format", null)) ?: ClockFormat()
+    }
+
+    fun setClockFormat(next: ClockFormat) {
+        format.value = next
+        prefs.edit().putString("clock_format", next.write()).apply()
     }
 
     fun showTime(show: Boolean) {

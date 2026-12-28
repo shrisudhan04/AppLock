@@ -19,7 +19,9 @@ data class SavedCopy(
     /** Null in a copy from before there was screen time. */
     val screen: ScreenRules? = null,
     /** Null in a copy from before there were blends. */
-    val blend: Blend? = null
+    val blend: Blend? = null,
+    /** Null in a copy from before the clock showed the time of day. */
+    val format: ClockFormat? = null
 )
 
 object Backup {
@@ -38,7 +40,7 @@ object Backup {
             .put("sites", JSONArray(Extras.sites.value))
             .put("dark", Look.isDark(context)).put("theme", Look.chosen(context).name).put("blend", Blend.now.name)
             .put("reason", Reason.get(context))
-            .put("look", FocusTimer.clockLook.value.name).put("own_clock", FocusTimer.ownClock.value.write())
+            .put("look", FocusTimer.clockLook.value.name).put("own_clock", FocusTimer.ownClock.value.write()).put("clock_format", FocusTimer.clockFormat.value.write())
             .put("payment", JSONArray(PaymentPause.apps))
             .put("flashcards", Flashcards.on.value).put("hidden_flashcards", JSONArray(Flashcards.hidden.value))
             .put("voice", Speech.chosen.value.orEmpty())
@@ -63,7 +65,7 @@ object Backup {
             sessions = readSessions(all.getJSONArray("sessions").toString()).filter { it.amount in 0..1440 },
             favorites = apps("favorites"), sites = if (all.has("sites")) apps("sites").toList() else emptyList(), goal = all.getInt("goal").coerceIn(60, 240), dark = all.getBoolean("dark"),
             reason = all.optString("reason").take(Reason.LENGTH), look = all.optString("look"), payment = apps("payment"),
-            own = ClockStyle.read(all.optString("own_clock")),
+            own = ClockStyle.read(all.optString("own_clock")), format = ClockFormat.read(all.optString("clock_format")),
             cards = if (all.has("flashcards")) all.getBoolean("flashcards") else null,
             hiddenCards = if (all.has("hidden_flashcards")) apps("hidden_flashcards") else emptySet(),
             theme = Look.entries.find { it.name == all.optString("theme") },
@@ -93,6 +95,7 @@ object Backup {
         copy.blend?.let { Blend.choose(context, it) }
         Reason.set(context, copy.reason)
         copy.own?.let { FocusTimer.setOwnClock(it) }
+        copy.format?.let { FocusTimer.setClockFormat(it) }
         copy.cards?.let {
             Flashcards.setOn(it)
             Flashcards.hide(copy.hiddenCards)
