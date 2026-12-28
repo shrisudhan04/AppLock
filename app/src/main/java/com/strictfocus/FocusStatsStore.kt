@@ -50,8 +50,9 @@ object FocusStatsStore {
     fun allDays(context: Context): Map<String, Int> = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all
         .filterKeys { it.startsWith(PREFIX) }.map { (key, value) -> key.removePrefix(PREFIX) to (value as? Int ?: 0) }.toMap()
 
-    fun recordPlannedSession(context: Context, minutes: Int, appCount: Int, isNew: Boolean = true) {
+    fun recordPlannedSession(context: Context, minutes: Int, appCount: Int, isNew: Boolean = true, from: Long = System.currentTimeMillis()) {
         if (minutes <= 0 || appCount <= 0) return
+        Rewards.record(context, from, minutes, isNew)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val key = PREFIX + dayKey()
         val at = AT + dayKey()

@@ -133,12 +133,16 @@ internal fun PauseScreen(isDark: Boolean, packageName: String, seconds: Int, onO
             }
         }
     }
-    // With words from Deutschly, one of them is traced before the app can be opened.
-    val words by Flashcards.cards.collectAsState()
-    val tracing = remember { Play.isOn(context, Play.Part.Trace) }
-    val word = remember(words.isNotEmpty()) { if (tracing) traceWord(Flashcards.chosen()) else null }
+        val words by Flashcards.cards.collectAsState()
+    val nouns = remember(words.isNotEmpty()) { fallingWords(Flashcards.chosen()).isNotEmpty() }
+    // One of the tasks that are switched on stands before the app, another one from visit to visit.
+    val turn = remember { kotlin.random.Random.nextInt(1_000) }
+    val tasks = listOfNotNull(Play.Part.Catch.takeIf { nouns }, Play.Part.Blow).filter { Play.isOn(context, it) }
     var drawn by remember { mutableStateOf(false) }
-    if (word != null && !drawn && left <= 0) return TraceWord(isDark, word, onDone = { drawn = true }, onLeave = onLeave)
+    if (tasks.isNotEmpty() && !drawn && left <= 0) when (tasks[turn % tasks.size]) {
+        Play.Part.Catch -> return FallingWords(isDark, onWon = { drawn = true }, onDone = onLeave)
+        else -> return BlowClouds(isDark, onDone = { drawn = true }, onLeave = onLeave)
+    }
     val sky = skyOf(isDark, Hour.Calm)
     val ground = backgroundColor(isDark)
     val breath by rememberInfiniteTransition(label = "breath").animateFloat(

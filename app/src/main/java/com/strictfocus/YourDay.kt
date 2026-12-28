@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -86,7 +87,12 @@ private enum class Animal(val label: String) { Rabbit("Rabbit"), Bird("Bird") }
 
 /** The plant and two animals on their own hill. They sleep while a block runs and are lively once one is done. */
 @Composable
-internal fun HillCard(isDark: Boolean, asleep: Boolean, lively: Boolean, minutes: Int, goal: Int) = TimerCard(isDark) {
+internal fun HillCard(isDark: Boolean, asleep: Boolean, lively: Boolean, minutes: Int, goal: Int, seen: Int = 0) = TimerCard(isDark) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var fed by remember { mutableIntStateOf(0) }
+    val found = remember(seen) { Rewards.opened(context) }
+    val eaten = remember(seen, fed) { Rewards.eaten(context) }
+    val carrots = remember(seen, fed) { Rewards.earned(context).minutes / 60 - eaten }
     CardTitle(isDark, "Your hill", Lucide.Leaf, Tone.Green)
     Note(isDark, if (asleep) "Everyone sleeps while your block runs." else if (lively) "They are up and happy: you saw a block through today." else "Quiet so far. Finish a block to wake them up properly.")
     val sky = skyOf(isDark, if (asleep) Hour.Night else Hour.Morning)
@@ -94,9 +100,17 @@ internal fun HillCard(isDark: Boolean, asleep: Boolean, lively: Boolean, minutes
         Canvas(Modifier.fillMaxSize()) {
             drawCircle(sky.sun, 16.dp.toPx(), Offset(size.width - 34.dp.toPx(), 32.dp.toPx()))
             drawOval(sky.hill, Offset(-size.width * 0.2f, size.height * 0.55f), Size(size.width * 1.4f, size.height))
+            // What the scratch cards gave, along the hill.
+            found.takeLast(FINDS.size).forEachIndexed { i, item ->
+                val s = 26.dp.toPx()
+                find(item, Offset(size.width * (0.05f + 0.125f * ((i * 3) % FINDS.size)), size.height - s * if (i % 2 == 0) 1.15f else 2.1f), s)
+            }
         }
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp)) { TapPlant(isDark, minutes, goal, 96) }
-        AnimalView(isDark, Animal.Rabbit, asleep, lively, Modifier.align(Alignment.BottomStart).padding(start = 26.dp, bottom = 22.dp))
+        // It grows with every carrot, up to half as big again.
+        val big = 1f + eaten.coerceAtMost(25) * 0.02f
+        AnimalView(isDark, Animal.Rabbit, asleep, lively, Modifier.align(Alignment.BottomStart).padding(start = 26.dp, bottom = 22.dp).graphicsLayer { scaleX = big; scaleY = big; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) })
+        if (!asleep) Carrot(isDark, carrots, onFed = { Rewards.eat(context); fed++ }, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 96.dp, bottom = 10.dp))
         AnimalView(isDark, Animal.Bird, asleep, lively, Modifier.align(Alignment.BottomEnd).padding(end = 26.dp, bottom = 46.dp))
     }
 }

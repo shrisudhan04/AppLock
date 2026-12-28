@@ -569,8 +569,13 @@ private fun Dashboard(
                             ))
                         }
                     }
+                    part("scratch", "scratch") { Box(Modifier.slideIn(1)) { ScratchSection(isDark, seen) { seen++ } } }
+                    part("tower", "tower") {
+                        val minute by remember { derivedStateOf { nowMillis.longValue / 60_000 } }
+                        Box(Modifier.slideIn(1)) { TowerCard(isDark, seen, minute, activeRules.isNotEmpty() && report.tries.last() > 0) }
+                    }
                     part("hill", "hill") {
-                        Box(Modifier.slideIn(1)) { HillCard(isDark, activeRules.isNotEmpty(), stats.todayMinutes > 0, stats.todayMinutes, goalMinutes) }
+                        Box(Modifier.slideIn(1)) { HillCard(isDark, activeRules.isNotEmpty(), stats.todayMinutes > 0, stats.todayMinutes, goalMinutes, seen) }
                     }
                     part("screen", "screen") {
                         val today by ScreenTime.today.collectAsState()
@@ -712,7 +717,7 @@ private fun Dashboard(
                             StrictLockManager.addRules(context, listOf(app.packageName), start, end)
                         }.onSuccess {
                             nowMillis.longValue = FocusClock.now()
-                            FocusStatsStore.recordPlannedSession(context, ((end - start) / 60_000L).toInt(), 1)
+                            FocusStatsStore.recordPlannedSession(context, ((end - start) / 60_000L).toInt(), 1, from = System.currentTimeMillis() + (start - FocusClock.now()).coerceAtLeast(0L))
                             stats = FocusStatsStore.load(context)
                             Toasts.show(
                                 if (start <= FocusClock.now()) "${app.label} is blocked"

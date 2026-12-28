@@ -57,7 +57,7 @@ internal fun SayPage(isDark: Boolean, onDone: () -> Unit) {
     var problem by remember { mutableStateOf<String?>(null) }
     var right by remember { mutableIntStateOf(0) }
     val card = words.getOrNull(at)
-    val wanted = card?.let(::traceText).orEmpty()
+    val wanted = card?.let(::germanWord).orEmpty()
     val now by rememberUpdatedState(wanted)
 
     val ears = remember { if (SpeechRecognizer.isRecognitionAvailable(context)) SpeechRecognizer.createSpeechRecognizer(context) else null }

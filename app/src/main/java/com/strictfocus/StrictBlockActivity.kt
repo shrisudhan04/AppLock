@@ -188,8 +188,14 @@ internal fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> U
     val bottom = Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(start = 22.dp, end = 22.dp, bottom = 18.dp)
     // The icons stay in their place when they are tapped.
     var choosing by remember { mutableStateOf(false) }
+    var matching by remember { mutableStateOf(false) }
+    if (matching) {
+        BackHandler { matching = false }
+        return WordMatch(isDark) { matching = false }
+    }
     val icons = @Composable {
         if (hasCards) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (showCards) TopIcon(isDark, Lucide.Repeat, "Word match", null) { matching = true }
             TopIcon(isDark, Lucide.Cards, "Flashcards", wantsCards) { Flashcards.setOn(true) }
             TopIcon(isDark, Lucide.Clock, "Timer", !wantsCards) { Flashcards.setOn(false) }
             if (showCards) TopIcon(isDark, Lucide.Sliders, "Categories and voice", null) { choosing = true }

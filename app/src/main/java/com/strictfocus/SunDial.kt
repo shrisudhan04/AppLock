@@ -282,6 +282,7 @@ internal fun BigText(text: String, color: Color, size: Int, modifier: Modifier =
 @Composable
 internal fun LengthDialog(isDark: Boolean, minutes: Int, onMinutes: (Int) -> Unit, onClose: () -> Unit) =
     OneDialog(isDark, "How long", onClose, footer = { OneButton(isDark, "Done", ButtonKind.Primary, onClick = onClose) }) {
+        WindDial(isDark, minutes, onMinutes)
         listOf(25 to "25 min", 50 to "50 min", 90 to "90 min", 120 to "2 hours", 180 to "3 hours", 240 to "4 hours").chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { (length, label) -> FilterButton(isDark, label, minutes == length, modifier = Modifier.weight(1f), side = 0.dp) { onMinutes(length) } }
@@ -292,6 +293,56 @@ internal fun LengthDialog(isDark: Boolean, minutes: Int, onMinutes: (Int) -> Uni
             NumberField(isDark, "Minutes", minutes % 60L, 59, Modifier.weight(1f)) { onMinutes(maxOf(1, minutes / 60 * 60 + it.toInt())) }
         }
     }
+
+/** The length after the finger went round by [degrees]: a step for every 30, one turn is an hour. */
+internal fun wound(minutes: Int, degrees: Float): Int = (minutes + (degrees / 30f).toInt() * SUN_STEP).coerceIn(SUN_STEP, SUN_MAX)
+
+/** Wound like a watch: round to the right for longer, to the left for shorter. */
+@Composable
+internal fun WindDial(isDark: Boolean, minutes: Int, onMinutes: (Int) -> Unit) = Box(Modifier.fillMaxWidth(), Alignment.Center) {
+    val now by rememberUpdatedState(minutes)
+    val set by rememberUpdatedState(onMinutes)
+    var turned by remember { mutableFloatStateOf(0f) }
+    val touch = LocalHapticFeedback.current
+    val face = fieldColor(isDark)
+    val hand = sunColor(isDark)
+    androidx.compose.foundation.Canvas(
+        Modifier.size(150.dp).semantics { contentDescription = "Wind the clock" }.pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                down.consume()
+                fun angle(at: Offset) = Math.toDegrees(kotlin.math.atan2((at.y - size.height / 2f).toDouble(), (at.x - size.width / 2f).toDouble())).toFloat()
+                var last = angle(down.position)
+                var kept = 0f
+                while (true) {
+                    val finger = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    finger.consume()
+                    if (!finger.pressed) break
+                    val here = angle(finger.position)
+                    val by = (here - last + 540f) % 360f - 180f
+                    last = here
+                    kept += by
+                    turned += by
+                    val next = wound(now, kept)
+                    if (kotlin.math.abs(kept) >= 30f) {
+                        kept %= 30f
+                        if (next != now) { touch.performHapticFeedback(HapticFeedbackType.TextHandleMove); set(next) }
+                    }
+                }
+            }
+        }
+    ) {
+        val r = size.width / 2
+        drawCircle(face, r)
+        repeat(12) { i ->
+            val a = Math.toRadians(i * 30.0)
+            drawCircle(hand, 2.5.dp.toPx(), center + Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat()) * (r * 0.86f))
+        }
+        val a = Math.toRadians(turned - 90.0)
+        drawLine(hand, center, center + Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat()) * (r * 0.68f), 6.dp.toPx(), StrokeCap.Round)
+        drawCircle(hand, 10.dp.toPx())
+    }
+}
 
 /** What will be blocked, as small icons. A tap on any of them, or on the plus, opens the list. */
 @Composable

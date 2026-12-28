@@ -37,7 +37,8 @@ class WordsActivity : ComponentActivity() {
         readTheme()
         val difficult = intent.getBooleanExtra(DIFFICULT, false)
         val say = intent.getBooleanExtra(SAY, false)
-        setContent { StrictFocusTheme(isDark) { if (say) SayPage(isDark, ::finish) else if (difficult) DifficultWords(isDark, ::finish) else WordsPage(isDark, onDone = ::finish) } }
+        val game = Game.entries.find { it.name == intent.getStringExtra(GAME) }
+        setContent { StrictFocusTheme(isDark) { if (game != null) GameScreen(isDark, game, ::finish) else if (say) SayPage(isDark, ::finish) else if (difficult) DifficultWords(isDark, ::finish) else WordsPage(isDark, onDone = ::finish) } }
     }
 
     override fun onResume() {
@@ -56,6 +57,9 @@ class WordsActivity : ComponentActivity() {
         private const val DIFFICULT = "difficult"
 
         private const val SAY = "say"
+        private const val GAME = "game"
+
+        fun game(context: Context, game: Game): Intent = Intent(context, WordsActivity::class.java).putExtra(GAME, game.name)
 
         fun intent(context: Context, difficult: Boolean = false, say: Boolean = false): Intent =
             Intent(context, WordsActivity::class.java).putExtra(DIFFICULT, difficult).putExtra(SAY, say)
@@ -181,5 +185,15 @@ internal fun WordsCard(isDark: Boolean, done: Int, goal: Int, ready: Int, next: 
     ) {
         Box(Modifier.weight(1f)) { RowTitle(isDark, "Say it aloud") }
         Icon(Lucide.ChevronRight, contentDescription = null, tint = faintColor(isDark), modifier = Modifier.size(18.dp))
+    }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Game.entries.forEach { game ->
+        Row(
+            Modifier.fillMaxWidth().clickable(role = Role.Button) { context.startActivity(WordsActivity.game(context, game)) }.heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(Modifier.weight(1f)) { RowTitle(isDark, game.title) }
+            Icon(Lucide.ChevronRight, contentDescription = null, tint = faintColor(isDark), modifier = Modifier.size(18.dp))
+        }
     }
 }

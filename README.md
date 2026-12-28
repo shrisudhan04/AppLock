@@ -87,9 +87,12 @@ Google Pay and super.money don't accept a running accessibility service. With us
 - Focus page: pull the sun down and let go to block the chosen apps. The further down, the longer; less than a short pull does nothing. With Living sky on, the sky moves as the phone is tilted and its two clouds can be popped.
 - Today: "Your day" (three rings: focus, screen time, cards), "Your hill" (plant, rabbit, bird; asleep during a block), and a faint second sun for where your best day was at this hour. The race counts only days from this version on (`YourDay.kt`, `FocusStatsStore.bestByNow`).
 - Block screen: the cards or timer come first; on Go to home screen the blocked app rises as a bubble to flick away. A shake drops a card with something else to do (`BlockPlay.kt`).
-- Pauses: before the open buttons, a German noun is traced with a finger (`Trace.kt`). Without words from Deutschly there is nothing to trace.
 - Today > Words > Say it aloud: English is shown, German is spoken. It uses the phone's speech recognition and microphone, may need internet, and doesn't change when a word comes back (`SayIt.kt`).
-- Settings > Play switches the bubble, tracing, shaking and the living sky off (`Play.kt`). These four switches are not part of the backup.
+- Games with your own words, from Today > Words: word match (also an icon on the block screen), build a sentence from an example, and falling words into der, die and das (`Games.kt`). Practice only.
+- After a pause one of the switched-on tasks comes first: catch three falling words, or blow or wipe clouds away (`Blow.kt`; the microphone is only used if it was already allowed, and nothing is recorded).
+- "How long" has a dial that is wound with the finger, 5 minutes for every twelfth of a turn.
+- Finished blocks give scratch cards with things for the hill, a carrot per focused hour that grows the rabbit, and a stone per 5 focused minutes of today for the tower (`Rewards.kt`). Counting starts with this version.
+- Settings > Play switches the bubble, the pause tasks, shaking and the living sky off (`Play.kt`). These switches are not part of the backup.
 
 ## German flashcards
 - Opening a blocked app shows a German word from Deutschly instead of the timer. Turn the card, then say how well you knew it: Hard brings the word back after 30 minutes, Medium after a day, Easy after 4 days, and each time you know it, it rests longer. A word answered Hard was forgotten: after that it starts again with 1 day, then 3, and Deutschly is told so too. At most 10 new words a day are started, counting those from Deutschly. The time left stays above the card, and the sun goes down behind it.
