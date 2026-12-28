@@ -103,7 +103,7 @@ fun FocusAnalyticsCard(
     val fill = rememberGrow()
     TimerCard(isDark) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            CardTitle(isDark, "Focus insights", Lucide.TrendingUp)
+            CardTitle(isDark, "Focus insights", Lucide.TrendingUp, Tone.Green)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(plantText(progress), color = text, fontSize = 17.sp, lineHeight = 1.35.em, fontFamily = UiFont)

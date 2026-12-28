@@ -12,16 +12,20 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -33,8 +37,9 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Calendar
+import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.roundToInt
 
 /** Set from outside it goes in these steps; the exact time can be any minute. */
@@ -43,7 +48,7 @@ internal const val SUN_MAX = 23 * 60 + 55
 
 internal fun sunMinutes(raw: Float) = ((raw / SUN_STEP).roundToInt() * SUN_STEP).coerceIn(SUN_STEP, SUN_MAX)
 
-/** Where the sun can stand. Up to two hours, which is what a block usually is, take most of its way. */
+/** The lengths to choose from. Up to two hours, which is what a block usually is, take most of the way. */
 internal val STOPS = (5..120 step 5) + (150..240 step 30) + (300..720 step 60) + (840..1320 step 120) + SUN_MAX
 
 private const val LOW = 18f
@@ -55,7 +60,7 @@ private fun stopDegrees(i: Int): Float {
     return if (i <= usual) LOW + (HIGH - LOW) * i / usual else HIGH + (END - HIGH) * (i - usual) / (STOPS.lastIndex - usual)
 }
 
-/** The higher the sun, the longer it is until it is down. After noon has passed the other way, it is a long day. */
+/** On the block screen: the higher the sun, the longer it is until it is down. */
 internal fun sunDegrees(minutes: Float): Float {
     if (minutes <= STOPS.first()) return LOW * (minutes / STOPS.first()).coerceAtLeast(0f)
     val next = STOPS.indexOfFirst { it >= minutes }
@@ -67,77 +72,29 @@ internal fun sunDegrees(minutes: Float): Float {
 /** The stop that is nearest to [degrees]. */
 internal fun minutesAt(degrees: Float): Int = STOPS[STOPS.indices.minBy { abs(stopDegrees(it) - degrees) }]
 
+/** The minute of the day, by the phone's own clock. */
+internal fun minuteOfDay(): Int = Calendar.getInstance().run { get(Calendar.HOUR_OF_DAY) * 60 + get(Calendar.MINUTE) }
+
 /**
- * How long, set by moving the sun. Only the sun and its way take the finger, so the page can still be scrolled from
- * beside them. A tap on the number opens the exact time.
+ * The top of the first page: the sun or the moon where it stands at this time of day ([minute] counts from midnight),
+ * and under the hills how long to block. A tap on the number opens the exact time.
  */
 @Composable
-internal fun SunDial(isDark: Boolean, minutes: Int, until: String, modifier: Modifier = Modifier, onExact: () -> Unit, onNew: (() -> Unit)? = null, onMinutes: (Int) -> Unit) {
-    val touch = LocalHapticFeedback.current
-    val now by rememberUpdatedState(minutes)
-    val set by rememberUpdatedState(onMinutes)
+internal fun SunDial(
+    isDark: Boolean, minute: Int, minutes: Int, until: String, modifier: Modifier = Modifier, onExact: () -> Unit, onNew: (() -> Unit)? = null, onMinutes: (Int) -> Unit
+) = Column(modifier) {
     val rise = rememberGrow()
-    val rest = remember { Animatable(sunDegrees(minutes.toFloat())) }
-    var pulled by remember { mutableFloatStateOf(0f) } // where the finger has it
-    var holding by remember { mutableStateOf(false) }
-    LaunchedEffect(minutes, holding) {
-        if (holding) return@LaunchedEffect
-        if (pulled > 0f) rest.snapTo(pulled) // let go: from there back to a stop
-        pulled = 0f
-        rest.animateTo(sunDegrees(minutes.toFloat()), tween(420, easing = DaybookEase))
-    }
-    val grown by animateFloatAsState(if (holding) 1.12f else 1f, tween(160, easing = DaybookEase), label = "sun")
-    val sky = rememberSky(skyOf(isDark, hourFor(minutes)))
-    val change = { to: Int ->
-        if (to != now) {
-            touch.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            set(to)
-        }
-    }
-    BoxWithConstraints(modifier) {
+    val time = skyTime(minute)
+    val sky = rememberSky(skyOf(isDark, time.hour))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
         val screen = LocalConfiguration.current.screenHeightDp.dp
         val step = sunStep(maxWidth, screen * 0.44f)
         val large = LocalDensity.current.fontScale.coerceAtLeast(1f)
         val narrow = maxWidth < 360.dp
         SunScene(
-            isDark, sky, step, { if (pulled > 0f) pulled else rest.value * rise.value },
-            Modifier.fillMaxWidth().height(statusHeight() + 116.dp * large + (if (screen > 760.dp) 34.dp else 8.dp) + step * 131).semantics {
-                contentDescription = "How long"
-                stateDescription = formatDuration(minutes * 60_000L)
-                progressBarRangeInfo = ProgressBarRangeInfo(minutes.toFloat(), SUN_STEP.toFloat()..SUN_MAX.toFloat(), SUN_MAX / SUN_STEP - 2)
-                setProgress { change(sunMinutes(it)); true }
-            }.pointerInput(step) {
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    val one = step.toPx()
-                    val center = sunCenter(Size(size.width.toFloat(), size.height.toFloat()), one)
-                    val far = sunFar(one)
-                    fun angle(at: Offset) = Math.toDegrees(atan2(center.y - at.y, at.x - center.x).toDouble()).toFloat().let { if (it < 0f) (if (at.x < center.x) 180f else 0f) else it }
-                    val sun = rest.value
-                    val onSun = (down.position - onWay(center, far, far, sun)).getDistance() < 34 * one
-                    val beside = abs((down.position - center).getDistance() - far) > 26 * one || down.position.y > center.y + 6 * one
-                    if (!onSun && beside) return@awaitEachGesture
-                    down.consume()
-                    // Taken at its edge, the sun doesn't jump under the finger.
-                    val by = if (onSun) sun - angle(down.position) else 0f
-                    try {
-                        while (true) {
-                            val finger = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                            finger.consume()
-                            if (!finger.pressed) {
-                                if (!holding && !onSun) change(minutesAt(angle(finger.position)))
-                                break
-                            }
-                            if (!holding && (finger.position - down.position).getDistance() < 3.dp.toPx()) continue
-                            pulled = (angle(finger.position) + by).coerceIn(LOW, END)
-                            holding = true
-                            change(minutesAt(pulled))
-                        }
-                    } finally {
-                        holding = false
-                    }
-                }
-            }, { grown }
+            // It comes up on the left and goes to its place.
+            isDark, sky, step, { 180f - (180f - time.degrees) * rise.value },
+            Modifier.fillMaxWidth().height(statusHeight() + 96.dp * large + (if (screen > 760.dp) 34.dp else 8.dp) + step * 131), time.isNight
         ) {
             Column(
                 Modifier.padding(start = 12.dp, end = 60.dp, top = statusHeight() + 14.dp).clip(RoundedCornerShape(22.dp))
@@ -145,13 +102,89 @@ internal fun SunDial(isDark: Boolean, minutes: Int, until: String, modifier: Mod
             ) {
                 BigText(formatDuration(minutes * 60_000L), mainTextColor(isDark), if (narrow) 48 else 60)
                 Text("until $until", color = mutedColor(isDark), fontSize = 15.sp, fontFamily = UiFont)
-                Text("drag the sun", color = mutedColor(isDark), fontSize = 13.sp, fontFamily = UiFont)
             }
             if (onNew != null) OneIconButton(
                 isDark, Lucide.Plus, "New block", Modifier.align(Alignment.TopEnd).padding(top = statusHeight() + 18.dp, end = 14.dp).size(44.dp), 22.dp, mainTextColor(isDark), onNew
             )
         }
     }
+    LengthSlider(isDark, minutes, Modifier.padding(horizontal = 20.dp), onMinutes)
+}
+
+private val SLIDER_KNOB = 28.dp
+
+/** How far along the slider so many minutes are, 0 to 1. */
+internal fun sliderPart(minutes: Int): Float = ((sunDegrees(minutes.toFloat()) - LOW) / (END - LOW)).coerceIn(0f, 1f)
+internal fun sliderMinutes(part: Float): Int = minutesAt(LOW + (END - LOW) * part.coerceIn(0f, 1f))
+
+/** How long, by moving the knob or tapping beside it. A finger that goes up or down still scrolls the page. */
+@Composable
+internal fun LengthSlider(isDark: Boolean, minutes: Int, modifier: Modifier = Modifier, onMinutes: (Int) -> Unit) {
+    val touch = LocalHapticFeedback.current
+    val now by rememberUpdatedState(minutes)
+    val set by rememberUpdatedState(onMinutes)
+    val rest = remember { Animatable(sliderPart(minutes)) }
+    var pulled by remember { mutableFloatStateOf(0f) } // where the finger has it
+    var holding by remember { mutableStateOf(false) }
+    LaunchedEffect(minutes, holding) {
+        if (holding) return@LaunchedEffect
+        rest.animateTo(sliderPart(minutes), tween(260, easing = DaybookEase))
+    }
+    val scope = rememberCoroutineScope()
+    val grown by animateFloatAsState(if (holding) 1.14f else 1f, tween(160, easing = DaybookEase), label = "knob")
+    val change = { to: Int ->
+        if (to != now) {
+            touch.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            set(to)
+        }
+    }
+    val full = sunColor(isDark)
+    val empty = fieldColor(isDark)
+    Box(
+        // The phone's own "back" swipe starts at the same edge.
+        modifier.fillMaxWidth().height(48.dp).systemGestureExclusion().semantics {
+            contentDescription = "How long"
+            stateDescription = formatDuration(minutes * 60_000L)
+            progressBarRangeInfo = ProgressBarRangeInfo(minutes.toFloat(), SUN_STEP.toFloat()..SUN_MAX.toFloat(), SUN_MAX / SUN_STEP - 2)
+            setProgress { change(sunMinutes(it)); true }
+        }.pointerInput(Unit) {
+            val half = SLIDER_KNOB.toPx() / 2
+            fun part(x: Float) = ((x - half) / (size.width - 2 * half)).coerceIn(0f, 1f)
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                var over = 0f
+                val first = awaitHorizontalTouchSlopOrCancellation(down.id) { finger, by -> finger.consume(); over = by }
+                if (first == null) {
+                    // Lifted where it came down: a tap. Otherwise the page took it to scroll.
+                    val last = currentEvent.changes.firstOrNull { it.id == down.id }
+                    if (last != null && !last.pressed && !last.isConsumed) change(sliderMinutes(part(down.position.x)))
+                    return@awaitEachGesture
+                }
+                // Taken at its edge, the knob doesn't jump under the finger.
+                val from = part(down.position.x)
+                val by = (rest.value - from).takeIf { abs(it) * (size.width - 2 * half) < 24.dp.toPx() } ?: 0f
+                fun move(x: Float) {
+                    pulled = (part(x) + by).coerceIn(0f, 1f)
+                    change(sliderMinutes(pulled))
+                }
+                try {
+                    move(first.position.x)
+                    holding = true
+                    horizontalDrag(first.id) { it.consume(); move(it.position.x) }
+                } finally {
+                    val end = pulled
+                    scope.launch { rest.snapTo(end); holding = false } // let go: from there to its stop
+                }
+            }
+        }.drawBehind {
+            val half = SLIDER_KNOB.toPx() / 2
+            val x = half + (size.width - 2 * half) * if (holding) pulled else rest.value
+            val line = 8.dp.toPx()
+            drawLine(empty, Offset(line / 2, center.y), Offset(size.width - line / 2, center.y), line, StrokeCap.Round)
+            drawLine(full, Offset(line / 2, center.y), Offset(x, center.y), line, StrokeCap.Round)
+            drawCircle(full, half * grown, Offset(x, center.y))
+        }
+    )
 }
 
 /** The one number a page is about, thin and large. It never gets wider than its place. */

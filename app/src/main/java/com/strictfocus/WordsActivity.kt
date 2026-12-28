@@ -158,7 +158,7 @@ private fun DifficultWord(isDark: Boolean, card: WordCard, state: WordState) = R
 internal fun WordsCard(isDark: Boolean, done: Int, goal: Int, ready: Int, next: Long?, difficult: Int, onDifficult: () -> Unit, onOpen: () -> Unit) = TimerCard(isDark) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            CardTitle(isDark, "Words", Lucide.Cards)
+            CardTitle(isDark, "Words", Lucide.Cards, Tone.Purple)
             Note(isDark, cardsToday(done, goal) + ". " + if (ready > 1) "$ready words are ready." else if (ready == 1) "1 word is ready." else next?.let { "The next one comes back ${comesBack(it)}." } ?: "All of them rest.")
         }
         OneButton(isDark, "Practise", ButtonKind.Primary, onClick = onOpen)

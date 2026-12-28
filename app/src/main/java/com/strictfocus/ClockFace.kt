@@ -109,9 +109,11 @@ enum class ClockFont(val label: String, val family: FontFamily = UiFont, val wei
     Flip("Flip")
 }
 
-/** Draws [text] ("25:00" or "1:05:00") as large as fits. [progress] is the part that is left, [own] the user's clock while it is changed. */
+/** Draws [text] ("25:00" or "1:05:00") as large as fits. [progress] is the part that is left, [own] the user's clock while it is changed, [says] is for a screen reader. */
 @Composable
-fun ClockFace(look: ClockLook, isDark: Boolean, text: String, progress: Float, modifier: Modifier = Modifier, own: ClockStyle? = null) {
+fun ClockFace(
+    look: ClockLook, isDark: Boolean, text: String, progress: Float, modifier: Modifier = Modifier, own: ClockStyle? = null, says: String = "$text left"
+) {
     val saved by FocusTimer.ownClock.collectAsState()
     val mine = own ?: saved
     val font = look.font(mine)
@@ -119,7 +121,7 @@ fun ClockFace(look: ClockLook, isDark: Boolean, text: String, progress: Float, m
     BoxWithConstraints(
         modifier = modifier
             .background(back)
-            .clearAndSetSemantics { contentDescription = "$text left" },
+            .clearAndSetSemantics { contentDescription = says },
         contentAlignment = Alignment.Center
     ) {
         val color = look.digits(isDark, mine)

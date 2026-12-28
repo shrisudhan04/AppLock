@@ -1,6 +1,10 @@
 package com.strictfocus
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
@@ -74,6 +78,21 @@ internal fun plainSky(isDark: Boolean, hour: Hour): Sky = if (isDark) when (hour
     Hour.Dusk -> Sky(Color(0xFFFFE9E4), Color(0xFFF8D0D6), Color(0xFFEDB4BE), Color(0xFFFFB59C))
     Hour.Calm -> Sky(Color(0xFFE6F4F4), Color(0xFFCFE6E4), Color(0xFFA9CFCC), Color(0xFFFFE3A8))
     Hour.Night -> Sky(Color(0xFFE4E1F7), Color(0xFFCFC9EE), Color(0xFFB4ACE0), Color(0xFFFFFFFF))
+}
+
+/** What stands in the sky at a time of day, and where on its way, in the degrees of [onWay]. */
+internal class SkyTime(val hour: Hour, val degrees: Float) { val isNight get() = hour == Hour.Night }
+
+/** The sun goes from the left at 6 in the morning over the top at noon to the right at 6 in the evening, and the moon the same way at night. [minute] counts from midnight. */
+internal fun skyTime(minute: Int): SkyTime {
+    val since = (minute - 6 * 60).mod(24 * 60)
+    val hour = when {
+        since >= 12 * 60 -> Hour.Night
+        since < 10 * 60 -> Hour.Morning // the chosen blend as it is
+        since < 11 * 60 -> Hour.Evening
+        else -> Hour.Dusk
+    }
+    return SkyTime(hour, 180f - since % (12 * 60) / 4f)
 }
 
 /** What the sky is like with so many minutes to go: a blue day, a warm evening, and dusk just before the sun is down. */
@@ -151,18 +170,24 @@ internal fun sunStep(width: Dp, high: Dp): Dp = min(landStep(width), high / 131f
 internal fun sunCenter(size: Size, step: Float) = Offset(size.width / 2, size.height - 30 * step)
 internal fun sunFar(step: Float) = 80 * step
 
-/** The sky with the sun on its way over the hills; the plain ground begins at its lower edge. [content] is for the sky above the way. */
+/** The stars around the way, in steps from its middle; the moon passes between them. */
+private val STARS = listOf(-92f to -72f, -34f to -40f, -6f to -52f, 30f to -34f, 91f to -78f)
+
+/** The sky with the sun on its way over the hills, or the moon at night; the plain ground begins at its lower edge. [content] is for the sky above the way. */
 @Composable
 internal fun SunScene(
-    isDark: Boolean, sky: Sky, step: Dp, degrees: () -> Float, modifier: Modifier, bigger: () -> Float = { 1f }, content: @Composable BoxScope.() -> Unit
+    isDark: Boolean, sky: Sky, step: Dp, degrees: () -> Float, modifier: Modifier, isNight: Boolean = false, content: @Composable BoxScope.() -> Unit
 ) {
     val ground = backgroundColor(isDark)
+    val twinkle = if (isNight) rememberInfiniteTransition(label = "stars").animateFloat(0f, 1f, infiniteRepeatable(tween(2_600), RepeatMode.Reverse), label = "stars") else null
     Box(modifier.clipToBounds().drawBehind {
         val one = step.toPx()
         val center = sunCenter(size, one)
         air(sky)
         way(sky, center, sunFar(one), sunFar(one))
-        drawCircle(sky.sun, 21 * one * bigger(), onWay(center, sunFar(one), sunFar(one), degrees()))
+        val at = onWay(center, sunFar(one), sunFar(one), degrees())
+        if (twinkle != null) moon(sky, at, 17 * one, STARS.map { (x, y) -> center + Offset(x, y) * one }, twinkle.value)
+        else drawCircle(sky.sun, 21 * one, at)
         land(sky, ground, size.height, one)
     }, content = content)
 }

@@ -380,7 +380,8 @@ private fun Dashboard(
                     -1 -> SkyHeader(isDark, Hour.Morning, "Apps to block", "Tap to choose. Hold an app to schedule a block.")
                     0 -> {
                         val until by remember(durationMinutes) { derivedStateOf { formatTime(nowMillis.longValue + durationMinutes * 60_000L) } }
-                        SunDial(isDark, durationMinutes, until, Modifier.fillMaxWidth(), onExact = { exact = true }, onNew = { adding = true }) { durationMinutes = it }
+                        val minute by remember { derivedStateOf { nowMillis.longValue; minuteOfDay() } } // looks every second
+                        SunDial(isDark, minute, durationMinutes, until, Modifier.fillMaxWidth(), onExact = { exact = true }, onNew = { adding = true }) { durationMinutes = it }
                     }
                     1 -> SkyHeader(isDark, Hour.Noon, hoursText(stats.todayMinutes), dayText(stats), big = true, sunny = stats.todayMinutes.toFloat() / goalMinutes.coerceAtLeast(1))
                     2 -> TimerHead(isDark)
@@ -493,7 +494,7 @@ private fun Dashboard(
                     part("blocked", "card") {
                         TimerCard(isDark, Modifier.slideIn(0)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                CardTitle(isDark, "Blocked apps", Lucide.Lock, Modifier.weight(1f))
+                                CardTitle(isDark, "Blocked apps", Lucide.Lock, Tone.Purple, Modifier.weight(1f))
                                 if (blocks.isNotEmpty()) OneIconButton(isDark, Lucide.Plus, "New block", size = 20.dp, tint = mainTextColor(isDark)) { adding = true }
                             }
                             if (blocks.isEmpty()) EmptyState(

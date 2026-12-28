@@ -90,7 +90,7 @@ fun BadgesCard(isDark: Boolean, progress: Progress) = TimerCard(isDark) {
     var open by remember { mutableStateOf<Badge?>(null) }
     val earned = Badge.entries.count { it.isEarned(progress) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        CardTitle(isDark, "Badges", Lucide.Medal, Modifier.weight(1f))
+        CardTitle(isDark, "Badges", Lucide.Medal, Tone.Amber, Modifier.weight(1f))
         Note(isDark, "$earned of ${Badge.entries.size}")
     }
     Spacer(Modifier.height(12.dp))
@@ -156,7 +156,7 @@ fun BadgeDialog(isDark: Boolean, badge: Badge, progress: Progress, isNew: Boolea
 /** The last five weeks, darker the more was planned. A tap shows the day. */
 @Composable
 fun DaysCard(isDark: Boolean, goal: Int, days: Map<String, Int>) = TimerCard(isDark) {
-    CardTitle(isDark, "Last five weeks", Lucide.CalendarDays)
+    CardTitle(isDark, "Last five weeks", Lucide.CalendarDays, Tone.Teal)
     Spacer(Modifier.height(12.dp))
     val today = remember(days, dayKey(rememberNow())) { Calendar.getInstance() } // also right after midnight
     val first = remember(today) {

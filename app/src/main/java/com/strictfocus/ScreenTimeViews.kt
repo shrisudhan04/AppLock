@@ -198,7 +198,7 @@ internal fun ScreenTimeCard(
     isDark: Boolean, hasAccess: Boolean, today: DayUse?, yesterday: DayUse?, goal: Int, labels: Map<String, String>, now: Long, onOpen: (String?) -> Unit
 ) = TimerCard(isDark) {
     val context = LocalContext.current
-    CardTitle(isDark, "Screen time", Lucide.Smartphone)
+    CardTitle(isDark, "Screen time", Lucide.Smartphone, Tone.Pink)
     Spacer(Modifier.height(10.dp))
     if (!hasAccess) {
         Note(isDark, "Turn on Usage access to see how long you use each app. It stays on this phone.")
@@ -367,7 +367,7 @@ internal fun wonText(won: Long?): String {
 private fun RulesCard(isDark: Boolean, rules: ScreenRules) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     val context = LocalContext.current
     val allow = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    CardTitle(isDark, "Goal and reminder", Lucide.Sun)
+    CardTitle(isDark, "Goal and reminder", Lucide.Sun, Tone.Amber)
     Spacer(Modifier.height(2.dp))
     FieldLabel(isDark, "Goal a day")
     Segmented(isDark, ScreenTime.GOALS.map { Segment(it, if (it == 0) "Off" else "${it / 60}h") }, rules.goal, fill = true) { ScreenTime.setRules(rules.copy(goal = it)) }
@@ -435,13 +435,13 @@ private fun AppUsePage(isDark: Boolean, name: String, label: String, week: List<
         val use = ScreenFacts.together(shown).apps[name]
         piece("week") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                CardTitle(isDark, chosen?.let { dayName(it.first) } ?: "Last 7 days", Lucide.ChartColumn)
+                CardTitle(isDark, chosen?.let { dayName(it.first) } ?: "Last 7 days", Lucide.ChartColumn, Tone.Blue)
                 DayBars(isDark, week.map { (day, all) -> day to all?.let { it.apps[name]?.time ?: 0L } }, chosenDay) { chosenDay = it }
             }
         }
         piece("hours") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                CardTitle(isDark, "Busiest hours", Lucide.Clock)
+                CardTitle(isDark, "Busiest hours", Lucide.Clock, Tone.Orange)
                 val hours = use?.hours ?: List(24) { 0 }
                 HourBars(isDark, hours)
                 Note(isDark, ScreenFacts.busiest(hours)?.let { "Most between ${hourName(it)} and ${hourName(it + 1)}" } ?: "Hardly used")

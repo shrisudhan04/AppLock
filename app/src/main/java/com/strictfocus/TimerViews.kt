@@ -62,24 +62,36 @@ import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** What the clock shows: the plain timer or the focus rounds. */
+/** The time of day for the clock: "7:05:09", or "19:05:09" on a phone that counts to 24. */
+internal fun clockText(millis: Long, is24: Boolean): String = java.text.SimpleDateFormat(if (is24) "HH:mm:ss" else "h:mm:ss", java.util.Locale.ROOT).format(millis)
+
+/** Stands with it, as a clock has no letters: "PM, Monday 28 December". */
+internal fun clockNote(millis: Long, is24: Boolean): String = java.text.SimpleDateFormat(if (is24) "EEEE d MMMM" else "a, EEEE d MMMM", java.util.Locale.getDefault()).format(millis)
+
+private enum class Mode { Timer, Rounds, Time }
+
+/** What the clock shows: the plain timer, the focus rounds, or the [time] of day. */
 private data class ClockNow(
     val left: Long, val total: Long, val isRunning: Boolean, val isPaused: Boolean, val isRounds: Boolean, val note: String?,
-    val blocked: Int = 0
+    val blocked: Int = 0, val time: Long? = null, val text: String = timerText(left), val says: String = "$text left"
 ) {
     val isOver get() = isRunning && left <= 0L
     val isIdle get() = !isRunning && !isPaused
-    val part get() = if (total > 0) left.toFloat() / total else 0f
+    val isTime get() = time != null
+    /** What is left, or for the time of day how much of the minute has passed. */
+    val part get() = if (time != null) time / 1000 % 60 / 60f else if (total > 0) left.toFloat() / total else 0f
 }
 
-/** Counts down while it is on screen. */
+/** Goes on while it is on screen. */
 @Composable
 private fun clockNow(): ClockNow {
     val timer by FocusTimer.state.collectAsState()
     val rounds by FocusRounds.settings.collectAsState()
     val started by FocusRounds.startedAt.collectAsState()
     val showRounds by FocusRounds.isShown.collectAsState()
-    var now by remember(timer, started) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    val showsTime by FocusTimer.showsTime.collectAsState()
+    val is24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
+    var now by remember(timer, started, showsTime) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
 
     val since = started
     val clock = when {
@@ -91,15 +103,22 @@ private fun clockNow(): ClockNow {
             }
             ClockNow(it.left, it.length, isRunning = true, isPaused = false, isRounds = true, note = note)
         }
+        // Read again whenever [now] changes, every second. The phone's own clock, which a countdown never goes by.
+        showsTime && !timer.isRunning && !timer.isPaused -> remember(now, is24) { System.currentTimeMillis() }.let {
+            ClockNow(
+                0L, 0L, isRunning = false, isPaused = false, isRounds = false, note = clockNote(it, is24), time = it, text = clockText(it, is24),
+                says = "It is " + java.text.SimpleDateFormat(if (is24) "HH:mm" else "h:mm a", java.util.Locale.getDefault()).format(it)
+            )
+        }
         showRounds && !timer.isRunning && !timer.isPaused ->
             ClockNow(rounds.focus * 60_000L, rounds.focus * 60_000L, isRunning = false, isPaused = false, isRounds = true, note = null)
         else -> ClockNow(timer.left(now), timer.total, timer.isRunning, timer.isPaused, isRounds = false, note = null, blocked = timer.blocked.size)
     }
     val latest by rememberUpdatedState(clock)
-    LaunchedEffect(timer, started) {
-        while (latest.isRunning && !latest.isOver) {
+    LaunchedEffect(timer, started, showsTime) {
+        while (latest.isTime || latest.isRunning && !latest.isOver) {
             // Wakes up just when the next second starts.
-            delay((latest.left - 1) % 1000 + 1)
+            delay(if (latest.isTime) 1000 - System.currentTimeMillis() % 1000 else (latest.left - 1) % 1000 + 1)
             now = SystemClock.elapsedRealtime()
             withFrameNanos { }
         }
@@ -131,14 +150,20 @@ fun TimerTab(isDark: Boolean, apps: List<InstalledApp>, selected: Set<String>, o
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         TimerCard(isDark, Modifier.slideIn(0)) {
             if (clock.isIdle) {
-                Segmented(isDark, listOf(Segment(false, "Timer"), Segment(true, "Focus rounds")), clock.isRounds, fill = true) { FocusRounds.show(it) }
+                Segmented(
+                    isDark, listOf(Segment(Mode.Timer, "Timer"), Segment(Mode.Rounds, "Rounds"), Segment(Mode.Time, "Clock")),
+                    if (clock.isTime) Mode.Time else if (clock.isRounds) Mode.Rounds else Mode.Timer, fill = true
+                ) {
+                    FocusTimer.showTime(it == Mode.Time)
+                    if (it != Mode.Time) FocusRounds.show(it == Mode.Rounds)
+                }
                 Spacer(Modifier.height(12.dp))
             }
             if (look != ClockLook.Sky) Box {
                 ClockFace(
-                    look, isDark, timerText(clock.left), clock.part,
+                    look, isDark, clock.text, clock.part,
                     Modifier.fillMaxWidth().height(if (look == ClockLook.Ring) 240.dp else 190.dp)
-                        .clip(RoundedCornerShape(24.dp)).border(1.dp, lineColor(isDark), RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(24.dp)).border(1.dp, lineColor(isDark), RoundedCornerShape(24.dp)), says = clock.says
                 )
                 FullButton(isDark, look.ink(isDark, own), Modifier.align(Alignment.TopEnd).padding(6.dp))
                 if (clock.isOver) Confetti(isDark, Modifier.matchParentSize())
@@ -152,7 +177,13 @@ fun TimerTab(isDark: Boolean, apps: List<InstalledApp>, selected: Set<String>, o
                 BlockedNote(isDark, clock)
             }
             Spacer(Modifier.height(14.dp))
-            if (clock.isIdle && !clock.isRounds) {
+            if (clock.isTime) {
+                Text(clock.note.orEmpty(), Modifier.fillMaxWidth(), color = mutedColor(isDark), fontSize = 15.sp, fontFamily = UiFont, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Spacer(Modifier.height(14.dp))
+                OneButton(isDark, "Show on the full screen", ButtonKind.Primary, Modifier.fillMaxWidth(), icon = Lucide.Maximize) {
+                    context.startActivity(Intent(context, ClockActivity::class.java))
+                }
+            } else if (clock.isIdle && !clock.isRounds) {
                 Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         RowTitle(isDark, "Block apps too")
@@ -162,12 +193,12 @@ fun TimerTab(isDark: Boolean, apps: List<InstalledApp>, selected: Set<String>, o
                 }
                 Spacer(Modifier.height(12.dp))
             }
-            TimerButtons(isDark, clock, if (blocks) chosen else emptySet(), onChoose = if (blocks) ({ choosing = true }) else null)
+            if (!clock.isTime) TimerButtons(isDark, clock, if (blocks) chosen else emptySet(), onChoose = if (blocks) ({ choosing = true }) else null)
         }
 
         if (clock.isIdle && clock.isRounds) RoundsCard(isDark, apps)
-        if (clock.isIdle && !clock.isRounds && blocks) TimerCard(isDark, Modifier.slideIn(1)) {
-            CardTitle(isDark, "Block apps while it runs", Lucide.Lock)
+        if (clock.isIdle && !clock.isRounds && !clock.isTime && blocks) TimerCard(isDark, Modifier.slideIn(1)) {
+            CardTitle(isDark, "Block apps while it runs", Lucide.Lock, Tone.Orange)
             Spacer(Modifier.height(12.dp))
             AppsButton(isDark, apps, chosen, "No apps selected", blocked) { choose(it) }
             Spacer(Modifier.height(8.dp))
@@ -176,8 +207,8 @@ fun TimerTab(isDark: Boolean, apps: List<InstalledApp>, selected: Set<String>, o
                 else "The same apps as on the Focus page. You're asked before anything is blocked."
             )
         }
-        if (clock.isIdle && !clock.isRounds) TimerCard(isDark, Modifier.slideIn(1)) {
-            CardTitle(isDark, "Set the time", Lucide.Clock)
+        if (clock.isIdle && !clock.isRounds && !clock.isTime) TimerCard(isDark, Modifier.slideIn(1)) {
+            CardTitle(isDark, "Set the time", Lucide.Clock, Tone.Blue)
             Spacer(Modifier.height(12.dp))
             LengthFields(isDark, timer.total)
             Spacer(Modifier.height(12.dp))
@@ -194,7 +225,7 @@ fun TimerTab(isDark: Boolean, apps: List<InstalledApp>, selected: Set<String>, o
         }
 
         TimerCard(isDark, Modifier.slideIn(2)) {
-            CardTitle(isDark, "Clock theme", Lucide.Palette)
+            CardTitle(isDark, "Clock theme", Lucide.Palette, Tone.Purple)
             Spacer(Modifier.height(12.dp))
             var changing by remember { mutableStateOf(false) }
             (ClockLook.entries - ClockLook.Own).chunked(2).forEachIndexed { i, pair ->
@@ -243,9 +274,9 @@ internal fun TimerHead(isDark: Boolean) {
                 )
                 FullButton(isDark, mainTextColor(isDark), Modifier)
             }
-            val text = timerText(clock.left)
+            val text = clock.text
             Box(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = step * (131 - 62)).size(step * 124).clearAndSetSemantics { contentDescription = "$text left" }, Alignment.Center
+                Modifier.align(Alignment.BottomCenter).padding(bottom = step * (131 - 62)).size(step * 124).clearAndSetSemantics { contentDescription = clock.says }, Alignment.Center
             ) { ClockDigits(text, step * (if (text.length > 5) 24 else 34), ClockFont.Thin, onSunColor(isDark), sky.sun) }
             if (clock.isOver) Confetti(isDark, Modifier.matchParentSize())
         }
@@ -305,7 +336,7 @@ private fun RowScope.RoundBar(isDark: Boolean, weight: Float, done: Boolean, run
 @Composable
 private fun RoundsCard(isDark: Boolean, apps: List<InstalledApp>) = TimerCard(isDark, Modifier.slideIn(1)) {
     val rounds by FocusRounds.settings.collectAsState()
-    CardTitle(isDark, "Set the rounds", Lucide.Repeat)
+    CardTitle(isDark, "Set the rounds", Lucide.Repeat, Tone.Teal)
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         NumberField(isDark, "Focus min", rounds.focus.toLong(), 90, Modifier.weight(1f), min = 1) { FocusRounds.change(rounds.copy(focus = it.toInt())) }
@@ -328,12 +359,14 @@ internal fun TimerCard(isDark: Boolean, modifier: Modifier = Modifier, vertical:
     HorizontalDivider(color = lineColor(isDark))
 }
 
-/** The name of a part, behind its icon. */
+/** The name of a part, behind its icon on a soft tile. Parts that follow each other have different colors. */
 @Composable
-internal fun CardTitle(isDark: Boolean, text: String, icon: ImageVector, modifier: Modifier = Modifier) = Row(
+internal fun CardTitle(isDark: Boolean, text: String, icon: ImageVector, tone: Tone, modifier: Modifier = Modifier) = Row(
     modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
 ) {
-    Icon(icon, contentDescription = null, tint = mutedColor(isDark), modifier = Modifier.size(20.dp))
+    Box(Modifier.size(34.dp).clip(ButtonShape).background(toneFill(isDark, tone)), Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = toneOn(isDark, tone), modifier = Modifier.size(20.dp))
+    }
     Text(
         text, color = mainTextColor(isDark), fontSize = 17.sp, letterSpacing = (-0.01).em, fontWeight = PanelWeight, fontFamily = UiFont,
         maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -547,10 +580,11 @@ private fun FullClock(isDark: Boolean, onClose: () -> Unit) {
     var controls by remember { mutableStateOf(true) }
     val over = clock.isOver
     // Stopped or paused: the buttons come back.
-    LaunchedEffect(clock.isRunning) { if (!clock.isRunning) controls = true }
-    LaunchedEffect(controls, clock.isRunning) {
-        // The buttons go away by themselves while the timer runs.
-        if (controls && clock.isRunning) {
+    val goes = clock.isRunning || clock.isTime
+    LaunchedEffect(goes) { if (!goes) controls = true }
+    LaunchedEffect(controls, goes) {
+        // The buttons go away by themselves while the timer or the time runs.
+        if (controls && goes) {
             delay(4_000)
             controls = false
         }
@@ -564,7 +598,7 @@ private fun FullClock(isDark: Boolean, onClose: () -> Unit) {
     ) {
         // The hills end above the buttons, which stand on the plain ground.
         Column(Modifier.fillMaxSize().background(if (look == ClockLook.Sky) backgroundColor(isDark) else androidx.compose.ui.graphics.Color.Transparent)) {
-            ClockFace(look, isDark, timerText(clock.left), clock.part, Modifier.fillMaxWidth().weight(1f))
+            ClockFace(look, isDark, clock.text, clock.part, Modifier.fillMaxWidth().weight(1f), says = clock.says)
             if (look == ClockLook.Sky) Spacer(Modifier.height(with(androidx.compose.ui.platform.LocalDensity.current) { ground.toDp() }))
         }
         if (over) Confetti(isDark, Modifier.fillMaxSize())
@@ -579,7 +613,7 @@ private fun FullClock(isDark: Boolean, onClose: () -> Unit) {
                 isDark, Lucide.Minimize, "Close the full screen", Modifier.align(Alignment.TopEnd), 20.dp,
                 look.ink(isDark, own), onClose
             )
-            Surface(
+            if (!clock.isTime) Surface(
                 modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 420.dp).onGloballyPositioned { ground = (high - it.positionInRoot().y.toInt()).coerceAtLeast(0) },
                 shape = RoundedCornerShape(28.dp), color = surfaceColor(isDark)
             ) { Box(Modifier.padding(12.dp)) {

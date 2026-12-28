@@ -53,7 +53,7 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         TimerCard(isDark, Modifier.slideIn(0)) {
-            CardHead(isDark, "Weekly schedule", "Blocks apps at the same times every week", Lucide.CalendarClock) {
+            CardHead(isDark, "Weekly schedule", "Blocks apps at the same times every week", Lucide.CalendarClock, Tone.Purple) {
                 plan = WeeklyPlan(Plans.newId(), "", emptySet(), setOf(2, 3, 4, 5, 6), 9 * 60, 13 * 60)
             }
             data.weekly.forEachIndexed { i, item ->
@@ -102,7 +102,7 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
         }
 
         TimerCard(isDark, Modifier.slideIn(1)) {
-            CardHead(isDark, "Daily limits", "Closes an app when its time or its opens are used up", Lucide.Hourglass) {
+            CardHead(isDark, "Daily limits", "Closes an app when its time or its opens are used up", Lucide.Hourglass, Tone.Orange) {
                 limitOpens = false
                 limitApps = emptySet()
             }
@@ -149,7 +149,7 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
         }
 
         TimerCard(isDark, Modifier.slideIn(2)) {
-            CardHead(isDark, "Pause before opening", "A moment to breathe before a distracting app opens", Lucide.Wind) { pausing = true }
+            CardHead(isDark, "Pause before opening", "A moment to breathe before a distracting app opens", Lucide.Wind, Tone.Teal) { pausing = true }
             if (data.pauses.isNotEmpty()) PlanRow(isDark, first = true, onClick = { pausing = true }) {
                 Column(Modifier.weight(1f)) {
                     RowTitle(isDark, appCount(data.pauses.size))
@@ -166,7 +166,7 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
         }
 
         TimerCard(isDark, Modifier.slideIn(3)) {
-            CardHead(isDark, "Websites", "Add one, then choose it in any list of apps to block it", Lucide.Globe) { addingSite = true }
+            CardHead(isDark, "Websites", "Add one, then choose it in any list of apps to block it", Lucide.Globe, Tone.Blue) { addingSite = true }
             sites.forEachIndexed { i, site ->
                 if (i > 0) HorizontalDivider(color = lineColor(isDark))
                 Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -182,7 +182,7 @@ fun PlansTab(isDark: Boolean, apps: List<InstalledApp>, hasUsageAccess: Boolean)
         }
 
         TimerCard(isDark, Modifier.slideIn(4)) {
-            CardHead(isDark, "App groups", "Pick several apps with one tap", Lucide.Folder) { group = AppGroup(Plans.newId(), "", emptySet()) }
+            CardHead(isDark, "App groups", "Pick several apps with one tap", Lucide.Folder, Tone.Amber) { group = AppGroup(Plans.newId(), "", emptySet()) }
             data.groups.forEachIndexed { i, item ->
                 PlanRow(isDark, first = i == 0, onClick = { group = item }) {
                     Box(Modifier.weight(1f)) { RowTitle(isDark, item.name) }
@@ -235,9 +235,9 @@ internal fun describeDays(days: Set<Int>): String = when (days) {
 }
 
 @Composable
-private fun CardHead(isDark: Boolean, title: String, text: String, icon: ImageVector, onAdd: () -> Unit) {
+private fun CardHead(isDark: Boolean, title: String, text: String, icon: ImageVector, tone: Tone, onAdd: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        CardTitle(isDark, title, icon, Modifier.weight(1f))
+        CardTitle(isDark, title, icon, tone, Modifier.weight(1f))
         Spacer(Modifier.width(10.dp))
         OneIconButton(isDark, Lucide.Plus, "Add to $title", Modifier.background(fieldColor(isDark), ButtonShape), 18.dp, mainTextColor(isDark), onAdd)
     }
@@ -414,7 +414,7 @@ internal fun GroupChips(
 /** How the last seven days went, next to the seven before. */
 @Composable
 fun WeekReportCard(isDark: Boolean, report: WeekReport, labels: Map<String, String>, screen: ScreenWeek? = null) = TimerCard(isDark) {
-    CardTitle(isDark, "This week", Lucide.ChartColumn)
+    CardTitle(isDark, "This week", Lucide.ChartColumn, Tone.Blue)
     Spacer(Modifier.height(8.dp))
     Note(isDark, "The last 7 days, compared with the 7 before")
     Spacer(Modifier.height(12.dp))

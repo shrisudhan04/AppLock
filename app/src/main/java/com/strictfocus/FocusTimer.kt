@@ -69,6 +69,10 @@ object FocusTimer {
     private val own = MutableStateFlow(ClockStyle.START)
     val ownClock: StateFlow<ClockStyle> = own
 
+    private val time = MutableStateFlow(false)
+    /** The Timer page shows the time of day while nothing is counting down. */
+    val showsTime: StateFlow<Boolean> = time
+
     private val prefs get() = app.getSharedPreferences("strictfocus_timer", Context.MODE_PRIVATE)
     private val notifications get() = app.getSystemService(NotificationManager::class.java)
 
@@ -86,6 +90,12 @@ object FocusTimer {
         look.value = ClockLook.entries.find { it.name == prefs.getString("look", null) } ?: ClockLook.Sky
         wantsBlock.value = if (prefs.contains("blocks")) prefs.getBoolean("blocks", false) else null
         own.value = ClockStyle.read(prefs.getString("own_clock", null)) ?: ClockStyle.START
+        time.value = prefs.getBoolean("shows_time", false)
+    }
+
+    fun showTime(show: Boolean) {
+        time.value = show
+        prefs.edit().putBoolean("shows_time", show).apply()
     }
 
     internal fun bootCount() =

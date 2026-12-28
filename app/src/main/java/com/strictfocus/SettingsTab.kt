@@ -89,7 +89,7 @@ fun SettingsTab(
     val toggle = { id: String -> open = if (open == id) null else id }
 
     Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-        FoldPanel(isDark, "Blocking", Lucide.ShieldCheck, open == "blocking", Modifier.slideIn(0), { toggle("blocking") }) {
+        FoldPanel(isDark, "Blocking", Lucide.ShieldCheck, Tone.Green, open == "blocking", Modifier.slideIn(0), { toggle("blocking") }) {
             SetupState(isDark, settings.count { it.isOn }, settings.size)
             settings.forEachIndexed { i, setting ->
                 if (i > 0) HorizontalDivider(color = lineColor(isDark))
@@ -110,11 +110,11 @@ fun SettingsTab(
             }
         }
 
-        FoldPanel(isDark, "Payment apps", Lucide.Wallet, open == "payment", Modifier.slideIn(1), { toggle("payment") }) {
+        FoldPanel(isDark, "Payment apps", Lucide.Wallet, Tone.Teal, open == "payment", Modifier.slideIn(1), { toggle("payment") }) {
             PaymentSettings(isDark, installed)
         }
 
-        FoldPanel(isDark, "Uninstall protection", Lucide.Lock, open == "uninstall", Modifier.slideIn(2), { toggle("uninstall") }) {
+        FoldPanel(isDark, "Uninstall protection", Lucide.Lock, Tone.Orange, open == "uninstall", Modifier.slideIn(2), { toggle("uninstall") }) {
             SettingLine(
                 isDark, "Prevent uninstall",
                 when {
@@ -158,11 +158,11 @@ fun SettingsTab(
             }
         }
 
-        FoldPanel(isDark, "Flashcards", Lucide.BookOpen, open == "flashcards", Modifier.slideIn(3), { toggle("flashcards") }) {
+        FoldPanel(isDark, "Flashcards", Lucide.BookOpen, Tone.Blue, open == "flashcards", Modifier.slideIn(3), { toggle("flashcards") }) {
             FlashcardSettings(isDark)
         }
 
-        FoldPanel(isDark, "Your reason", Lucide.Quote, open == "reason", Modifier.slideIn(3), { toggle("reason") }) {
+        FoldPanel(isDark, "Your reason", Lucide.Quote, Tone.Pink, open == "reason", Modifier.slideIn(3), { toggle("reason") }) {
             var reason by remember { mutableStateOf(Reason.get(context)) }
             Note(isDark, "Shown in your own words when you open a blocked app, and during a pause.")
             OneField(isDark, reason, "I want to finish my course", "Your reason") {
@@ -171,7 +171,7 @@ fun SettingsTab(
             }
         }
 
-        FoldPanel(isDark, "Appearance", Lucide.Palette, open == "appearance", Modifier.slideIn(4), { toggle("appearance") }) {
+        FoldPanel(isDark, "Appearance", Lucide.Palette, Tone.Purple, open == "appearance", Modifier.slideIn(4), { toggle("appearance") }) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FieldLabel(isDark, "Theme")
                 Segmented(isDark, Look.entries.map { Segment(it, it.label) }, look, fill = true, onChange = onTheme)
@@ -187,11 +187,11 @@ fun SettingsTab(
             TileLine(isDark)
         }
 
-        FoldPanel(isDark, "Backup", Lucide.Save, open == "backup", Modifier.slideIn(5), { toggle("backup") }) {
+        FoldPanel(isDark, "Backup", Lucide.Save, Tone.Amber, open == "backup", Modifier.slideIn(5), { toggle("backup") }) {
             BackupSettings(isDark, onRestored)
         }
 
-        FoldPanel(isDark, "About Fokus", Lucide.Info, open == "about", Modifier.slideIn(6), { toggle("about") }) {
+        FoldPanel(isDark, "About Fokus", Lucide.Info, Tone.Blue, open == "about", Modifier.slideIn(6), { toggle("about") }) {
             VersionRow(isDark, update)
         }
     }
@@ -361,7 +361,7 @@ internal fun RestoreDialog(isDark: Boolean, copy: SavedCopy, onClose: () -> Unit
 /** A panel whose whole head opens and closes it. */
 @Composable
 private fun FoldPanel(
-    isDark: Boolean, title: String, icon: ImageVector, open: Boolean, modifier: Modifier, onToggle: () -> Unit,
+    isDark: Boolean, title: String, icon: ImageVector, tone: Tone, open: Boolean, modifier: Modifier, onToggle: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) = TimerCard(isDark, modifier, vertical = 10.dp) {
     val turn by animateFloatAsState(if (open) 180f else 0f, tween(250, easing = DaybookEase), label = "chevron")
@@ -370,7 +370,7 @@ private fun FoldPanel(
             .semantics { stateDescription = if (open) "Open" else "Closed" },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CardTitle(isDark, title, icon, Modifier.weight(1f))
+        CardTitle(isDark, title, icon, tone, Modifier.weight(1f))
         Icon(Lucide.ChevronDown, contentDescription = null, tint = faintColor(isDark), modifier = Modifier.size(18.dp).rotate(turn))
     }
     if (open) {
