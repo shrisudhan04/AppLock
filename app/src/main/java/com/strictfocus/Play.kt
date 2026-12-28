@@ -17,7 +17,7 @@ import kotlin.math.sqrt
 /** The playful parts, each with its own switch, and how often an urge was let go. */
 object Play {
     enum class Part(val key: String, val title: String, val why: String) {
-        Bubble("bubble", "Urge bubble", "A blocked app comes up as a bubble. Flick it away to walk off."),
+        Bubble("bubble", "Urge bubble", "Leaving a blocked app, it rises as a bubble. Flick it away."),
         Trace("trace", "Trace to open", "After a pause, draw over a German word to get on."),
         Shake("shake", "Shake for a task", "Shake the phone on the block screen for something to do."),
         Tilt("tilt", "Living sky", "The sky moves as you tilt the phone, with clouds to pop.")

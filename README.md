@@ -86,7 +86,7 @@ Google Pay and super.money don't accept a running accessibility service. With us
 - Holding the app icon offers the first four sessions; each opens its slide to start (`Shortcuts.kt`).
 - Focus page: pull the sun down and let go to block the chosen apps. The further down, the longer; less than a short pull does nothing. With Living sky on, the sky moves as the phone is tilted and its two clouds can be popped.
 - Today: "Your day" (three rings: focus, screen time, cards), "Your hill" (plant, rabbit, bird; asleep during a block), and a faint second sun for where your best day was at this hour. The race counts only days from this version on (`YourDay.kt`, `FocusStatsStore.bestByNow`).
-- Block screen: the blocked app first rises as a bubble to flick away, and a shake drops a card with something else to do (`BlockPlay.kt`).
+- Block screen: the cards or timer come first; on Go to home screen the blocked app rises as a bubble to flick away. A shake drops a card with something else to do (`BlockPlay.kt`).
 - Pauses: before the open buttons, a German noun is traced with a finger (`Trace.kt`). Without words from Deutschly there is nothing to trace.
 - Today > Words > Say it aloud: English is shown, German is spoken. It uses the phone's speech recognition and microphone, may need internet, and doesn't change when a word comes back (`SayIt.kt`).
 - Settings > Play switches the bubble, tracing, shaking and the living sky off (`Play.kt`). These four switches are not part of the backup.

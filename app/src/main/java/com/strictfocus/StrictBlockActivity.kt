@@ -48,20 +48,18 @@ class StrictBlockActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         blockedPackage = intent.getStringExtra(EXTRA_PACKAGE)
-        if (savedInstanceState == null) {
-            countTry()
-            bubble = wantsBubble()
-        }
+        if (savedInstanceState == null) countTry()
 
         readTheme()
 
         setContent {
-            BackHandler { leave() }
+            BackHandler { if (bubble) leave() else askToLeave() }
             StrictFocusTheme(isDark) {
                 val pkg = blockedPackage
-                if (bubble && pkg != null) UrgeBubble(isDark, pkg, onBeaten = { Play.beat(this); leave() }, onStay = { bubble = false })
+                // The cards come first; on the way out the app rises as a bubble, to be let go of.
+                if (bubble && pkg != null) UrgeBubble(isDark, pkg, onBeaten = { Play.beat(this); leave() }, onStay = { bubble = false }, onAlone = ::leave)
                 else androidx.compose.foundation.layout.Box {
-                    BlockScreen(isDark, pkg, onLeave = ::leave, onEnded = ::finish)
+                    BlockScreen(isDark, pkg, onLeave = ::askToLeave, onEnded = ::finish)
                     ShakeTask(isDark)
                 }
             }
@@ -81,10 +79,12 @@ class StrictBlockActivity : ComponentActivity() {
         readTheme()
         blockedPackage = intent.getStringExtra(EXTRA_PACKAGE)
         countTry()
-        bubble = wantsBubble()
+        bubble = false
     }
 
-    private fun wantsBubble() = blockedPackage != null && Play.isOn(this, Play.Part.Bubble)
+    private fun askToLeave() {
+        if (blockedPackage != null && Play.isOn(this, Play.Part.Bubble)) bubble = true else leave()
+    }
 
     private fun countTry() = blockedPackage?.let { Attempts.record(this, it) }
 

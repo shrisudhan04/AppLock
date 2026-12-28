@@ -39,11 +39,11 @@ import kotlin.math.sin
 private const val RISE_MILLIS = 9_000
 
 /**
- * A blocked app comes up as a bubble first. Flicked away it counts as an urge beaten ([onBeaten]); left alone, or with
- * "Stay a moment", the usual block screen follows ([onStay]).
+ * On the way out of the block screen the app rises as a bubble. Flicked away it counts as an urge beaten ([onBeaten]),
+ * "Back to the card" returns ([onStay]), and left alone it just goes ([onAlone]).
  */
 @Composable
-internal fun UrgeBubble(isDark: Boolean, packageName: String, onBeaten: () -> Unit, onStay: () -> Unit) {
+internal fun UrgeBubble(isDark: Boolean, packageName: String, onBeaten: () -> Unit, onStay: () -> Unit, onAlone: () -> Unit = onStay) {
     val context = LocalContext.current
     val label = remember(packageName) { appName(context, packageName) }
     val sky = skyOf(isDark, Hour.Calm)
@@ -60,7 +60,7 @@ internal fun UrgeBubble(isDark: Boolean, packageName: String, onBeaten: () -> Un
         launch { rise.animateTo(1f, tween(left, easing = LinearEasing)) }
         // Its own wait: with the phone's animations off, the rise is over at once.
         delay(RISE_MILLIS.toLong())
-        onStay()
+        onAlone()
     }
 
     Surface(Modifier.fillMaxSize(), color = backgroundColor(isDark)) {
@@ -122,7 +122,7 @@ internal fun UrgeBubble(isDark: Boolean, packageName: String, onBeaten: () -> Un
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OneButton(isDark, "Let it go", ButtonKind.Primary, Modifier.fillMaxWidth().height(56.dp)) { letGo(Offset(0f, -tall)) }
-                OneButton(isDark, "Stay a moment", ButtonKind.Ghost, Modifier.fillMaxWidth()) { if (!gone) onStay() }
+                OneButton(isDark, "Back to the card", ButtonKind.Ghost, Modifier.fillMaxWidth()) { if (!gone) onStay() }
             }
         }
     }
