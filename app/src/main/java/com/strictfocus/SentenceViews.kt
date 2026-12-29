@@ -86,7 +86,8 @@ internal fun SentencesPage(isDark: Boolean, onDone: () -> Unit) {
         }
     }
 
-    Surface(Modifier.fillMaxSize(), color = backgroundColor(isDark)) {
+    val shownAt = remember { android.os.SystemClock.uptimeMillis() }
+    CompositionLocalProvider(LocalPageShownAt provides shownAt) { Surface(Modifier.fillMaxSize(), color = backgroundColor(isDark)) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 val list = rememberLazyListState()
@@ -100,7 +101,7 @@ internal fun SentencesPage(isDark: Boolean, onDone: () -> Unit) {
                                 if (all.isEmpty()) Note(isDark, "Get the template, fill in your sentences in Excel, then import the file.")
                                 else {
                                     PracticeMode.entries.filter { it != PracticeMode.Difficult }.forEach { mode ->
-                                        PracticeTile(isDark, mode, enabled = total > difficult) { practising = mode }
+                                        PracticeTile(isDark, mode, total > difficult, Modifier.slideIn(mode.ordinal)) { practising = mode }
                                     }
                                     if (difficult > 0) OneButton(isDark, "Difficult sentences ($difficult)", ButtonKind.Secondary, Modifier.fillMaxWidth()) { practising = PracticeMode.Difficult }
                                 }
@@ -145,7 +146,7 @@ internal fun SentencesPage(isDark: Boolean, onDone: () -> Unit) {
             }
             ToastHost(isDark, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 84.dp))
         }
-    }
+    } }
 
     found?.let { file ->
         OneDialog(isDark, "Import sentences?", { found = null }, footer = {

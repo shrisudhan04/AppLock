@@ -1,5 +1,7 @@
 package com.strictfocus
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
@@ -222,6 +224,9 @@ internal fun SkyHeader(
     val ground = backgroundColor(isDark)
     val rise = rememberGrow()
     val step = landStep(maxWidth)
+    val flight = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { flight.animateTo(1f, tween(3_200, 250, LinearEasing)) }
+    val ink = mutedColor(isDark)
     Box(Modifier.fillMaxWidth().clipToBounds().drawBehind {
         val one = step.toPx()
         air(sky)
@@ -229,6 +234,7 @@ internal fun SkyHeader(
         val top = size.height - 63 * one
         if (ghost != null) drawCircle(sky.sun, 16.5f * one, Offset(size.width - 42 * one, low + (top - low) * rise.value * ghost.coerceIn(0f, 1f)), alpha = 0.4f)
         drawCircle(sky.sun, 16.5f * one, Offset(size.width - 42 * one, low + (top - low) * rise.value * sunny.coerceIn(0f, 1f)))
+        if (hour != Hour.Night) birds(ink, flight.value, one)
         land(sky, ground, size.height, one)
     }) {
         Column(
@@ -244,6 +250,24 @@ internal fun SkyHeader(
             )
         }
         end?.invoke(this)
+    }
+}
+
+/** Small birds that come in from the right and are gone before they reach the page's name. [flown] is 0 to 1. */
+private fun DrawScope.birds(color: Color, flown: Float, one: Float) {
+    if (flown <= 0f || flown >= 1f) return
+    val seen = (minOf(flown, 1f - flown) * 5f).coerceAtMost(1f) * 0.7f
+    listOf(Offset(0f, 0f), Offset(9f, 6f), Offset(15f, -3f)).forEachIndexed { i, place ->
+        val x = size.width * (1.05f - 0.5f * flown) + place.x * one
+        val y = size.height * 0.34f + (place.y - 8f * flown) * one
+        val wing = sin((flown * 9f + i * 0.3f) * 2f * PI.toFloat()) * 1.6f * one
+        val wide = 3f * one
+        val bird = Path().apply {
+            moveTo(x - wide, y - wing)
+            quadraticTo(x - wide / 2, y - one, x, y)
+            quadraticTo(x + wide / 2, y - one, x + wide, y - wing)
+        }
+        drawPath(bird, color, alpha = seen, style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx(), cap = StrokeCap.Round))
     }
 }
 

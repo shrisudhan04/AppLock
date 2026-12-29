@@ -77,8 +77,8 @@ private fun Drawing(isDark: Boolean, mode: PracticeMode) {
 
 /** One way to practise, to tap. */
 @Composable
-internal fun PracticeTile(isDark: Boolean, mode: PracticeMode, enabled: Boolean, onClick: () -> Unit) = TapSurface(
-    onClick, Modifier.fillMaxWidth().graphicsLayer { alpha = if (enabled) 1f else 0.5f }, enabled, TileShape, color = fieldColor(isDark)
+internal fun PracticeTile(isDark: Boolean, mode: PracticeMode, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) = TapSurface(
+    onClick, modifier.fillMaxWidth().graphicsLayer { alpha = if (enabled) 1f else 0.5f }, enabled, TileShape, color = fieldColor(isDark)
 ) {
     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Drawing(isDark, mode)

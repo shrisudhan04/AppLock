@@ -2,6 +2,9 @@
 
 package com.strictfocus
 
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.animateColorAsState
@@ -108,11 +111,17 @@ private class PressFadeNode(private val source: InteractionSource) : Modifier.No
 internal fun TapSurface(
     onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, shape: Shape = RoundedCornerShape(14.dp),
     color: Color = Color.Transparent, line: Color? = null, content: @Composable BoxScope.() -> Unit
-) = Box(
-    modifier.clip(shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick).background(color)
-        .then(if (line != null) Modifier.border(1.dp, line, shape) else Modifier),
-    propagateMinConstraints = true, content = content
-)
+) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val size by animateFloatAsState(if (pressed) 0.95f else 1f, tween(if (pressed) 70 else 220, easing = DaybookEase), label = "press")
+    Box(
+        modifier.graphicsLayer { scaleX = size; scaleY = size }.clip(shape)
+            .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick).background(color)
+            .then(if (line != null) Modifier.border(1.dp, line, shape) else Modifier),
+        propagateMinConstraints = true, content = content
+    )
+}
 
 /** Every button and choice: a rectangle with slightly round corners. Only the suns are circles. */
 internal val ButtonShape = RoundedCornerShape(10.dp)
@@ -267,10 +276,11 @@ internal fun EmptyState(
     Modifier.fillMaxWidth().padding(horizontal = if (scene == null) 16.dp else 0.dp, vertical = if (scene == null) 40.dp else 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(8.dp)
 ) {
+    val grow = rememberGrow()
     if (scene != null) {
         scene()
         Spacer(Modifier.height(4.dp))
-    } else Box(Modifier.size(44.dp).clip(CircleShape).background(fieldColor(isDark)), contentAlignment = Alignment.Center) {
+    } else Box(Modifier.graphicsLayer { scaleX = grow.value; scaleY = grow.value }.size(44.dp).clip(CircleShape).background(fieldColor(isDark)), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = null, tint = mutedColor(isDark), modifier = Modifier.size(22.dp))
     }
     Text(title, color = mainTextColor(isDark), fontSize = 17.sp, fontWeight = LabelWeight, fontFamily = UiFont, textAlign = TextAlign.Center)

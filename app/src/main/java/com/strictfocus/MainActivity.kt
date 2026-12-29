@@ -384,9 +384,24 @@ private fun Dashboard(
         }
         BackHandler(page == -1) { choosing = false }
         val shownAt = remember(page) { android.os.SystemClock.uptimeMillis() }
+        // The new page comes from the side its icon is on.
+        val arrive = remember { Animatable(1f) }
+        var from by remember { mutableFloatStateOf(1f) }
+        var before by remember { mutableIntStateOf(page) }
+        LaunchedEffect(page) {
+            if (before == page) return@LaunchedEffect
+            val places = listOf(-1, 0, 2, 3, 1, 4)
+            from = if (places.indexOf(page) > places.indexOf(before)) 1f else -1f
+            before = page
+            arrive.snapTo(0f)
+            arrive.animateTo(1f, tween(280, easing = DaybookEase))
+        }
         CompositionLocalProvider(LocalPageShownAt provides shownAt) { LazyColumn(
             state = list,
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.fillMaxSize().padding(padding).graphicsLayer {
+                translationX = (1f - arrive.value) * from * 48.dp.toPx()
+                alpha = 0.3f + 0.7f * arrive.value
+            },
             contentPadding = PaddingValues(bottom = 16.dp)
         ) {
             part("header", "header", wide = true) {
@@ -1248,7 +1263,7 @@ private fun MenuItem(
         contentAlignment = Alignment.Center
     ) {
         Box {
-            Icon(icon, null, tint = color, modifier = Modifier.size(24.dp))
+            Icon(icon, null, tint = color, modifier = Modifier.size(24.dp).pop(active))
             if (dot) Box(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-2).dp).size(8.dp).clip(CircleShape).background(dotColor))
         }
     }
