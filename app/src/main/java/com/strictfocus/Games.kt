@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -189,7 +190,7 @@ internal fun ArticleSort(isDark: Boolean, onDone: () -> Unit) {
                     }.clip(TileShape).background(fieldColor(isDark)).padding(horizontal = 24.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 LockText(noun, mainTextColor(isDark), 28, HeadingWeight)
-                LockText(card.front, mutedColor(isDark), 13)
+                LockText(card.front, mutedColor(isDark), 13, modifier = Modifier.widthIn(max = 160.dp))
             }
         }
         val over = if (card != null && picked == null && move.value != Offset.Zero) under() else null
@@ -200,6 +201,9 @@ internal fun ArticleSort(isDark: Boolean, onDone: () -> Unit) {
         }
     }
 }
+
+/** Large, but the longest word of [text] has to fit on one line. */
+internal fun matchSize(text: String) = text.split(' ').maxOf { it.length }.let { if (it <= 10) 18 else if (it <= 14) 16 else 13 }
 
 /** Lines are drawn from a German word to what it means. */
 @Composable
@@ -259,11 +263,11 @@ internal fun WordMatch(isDark: Boolean, onDone: () -> Unit) {
                             val done = (if (side == 0) words[i].id else meanings[i].id) in joined
                             Surface(
                                 // Placed in the box the lines are drawn in, not in its own row.
-                                Modifier.fillMaxWidth(if (side == 0) 0.4f else 0.66f).onGloballyPositioned {
+                                Modifier.fillMaxWidth(if (side == 0) 0.43f else 0.75f).onGloballyPositioned {
                                     places[i] = it.boundsInParent().translate(it.parentLayoutCoordinates?.positionInParent() ?: Offset.Zero)
                                 },
                                 shape = TileShape, color = if (done) toneColor(isDark, Tone.Green).copy(alpha = 0.18f) else fieldColor(isDark)
-                            ) { Box(Modifier.padding(10.dp).heightIn(min = 36.dp), Alignment.Center) { LockText(text, mainTextColor(isDark), 13, LabelWeight) } }
+                            ) { Box(Modifier.padding(horizontal = 8.dp, vertical = 10.dp).heightIn(min = 44.dp), Alignment.Center) { LockText(text, mainTextColor(isDark), matchSize(text), LabelWeight, lines = 3) } }
                         }
                     }
                 }
@@ -391,10 +395,17 @@ internal fun FallingWords(isDark: Boolean, onWon: (() -> Unit)? = null, onDone: 
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val wide = maxWidth
             val tall = maxHeight
-            if (card != null) Surface(
-                Modifier.align(Alignment.TopCenter).offset(x = wide / 3 * slide, y = (tall - 56.dp) * if (busy) 1f else fall.value),
-                shape = TileShape, color = fieldColor(isDark)
-            ) { LockText(noun, mainTextColor(isDark), 22, HeadingWeight, modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) }
+            // How high the card is depends on its meaning and the size of the text; it lands on the baskets, not in them.
+            var high by remember { mutableIntStateOf(0) }
+            val room = (tall - with(LocalDensity.current) { high.toDp() }).coerceAtLeast(0.dp)
+            if (card != null) Column(
+                Modifier.align(Alignment.TopCenter).offset(x = wide / 3 * slide, y = room * if (busy) 1f else fall.value)
+                    .onSizeChanged { high = it.height }.clip(TileShape).background(fieldColor(isDark)).padding(horizontal = 18.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                LockText(noun, mainTextColor(isDark), 22, HeadingWeight)
+                LockText(card.front, mutedColor(isDark), 13, modifier = Modifier.widthIn(max = 160.dp))
+            }
         }
         if (card != null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BASKETS.forEachIndexed { i, (name, tone) ->
