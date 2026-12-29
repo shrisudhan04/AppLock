@@ -10,8 +10,8 @@ android {
         applicationId = "com.strictfocus"
         minSdk = 26
         targetSdk = 35
-        versionCode = 48
-        versionName = "2.12.0"
+        versionCode = 49
+        versionName = "2.13.0"
     }
     buildTypes {
         release {

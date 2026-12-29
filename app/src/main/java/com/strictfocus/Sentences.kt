@@ -289,6 +289,10 @@ object Xlsx {
         )
     )
 
+    /** The user's own list, in the columns of the template, so the file can be imported again. */
+    fun export(list: List<Sentence>): ByteArray =
+        write(listOf(HEADINGS) + list.map { listOf(it.category, it.german, it.english, it.level, it.note) })
+
     internal fun write(rows: List<List<String>>): ByteArray {
         fun esc(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
         val head = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"

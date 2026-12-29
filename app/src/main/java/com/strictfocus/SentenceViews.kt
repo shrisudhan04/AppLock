@@ -77,6 +77,15 @@ internal fun SentencesPage(isDark: Boolean, onDone: () -> Unit) {
         }
     }
 
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(Xlsx.TYPE)) { file ->
+        if (file != null) scope.launch {
+            val done = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openOutputStream(file, "wt")!!.use { it.write(Xlsx.export(Sentences.all.value)) } }.isSuccess
+            }
+            if (done) Toasts.show("${count(Sentences.all.value.size, "sentence")} saved.") else Toasts.show("Could not save the sentences.", isError = true)
+        }
+    }
+
     Surface(Modifier.fillMaxSize(), color = backgroundColor(isDark)) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
@@ -98,6 +107,10 @@ internal fun SentencesPage(isDark: Boolean, onDone: () -> Unit) {
                                 OneButton(isDark, "Import Excel", if (all.isEmpty()) ButtonKind.Primary else ButtonKind.Secondary, Modifier.fillMaxWidth()) {
                                     runCatching { open.launch(arrayOf(Xlsx.TYPE, "application/octet-stream")) }
                                         .onFailure { Toasts.show("This phone has no app to choose files.", isError = true) }
+                                }
+                                if (all.isNotEmpty()) OneButton(isDark, "Export Excel", ButtonKind.Secondary, Modifier.fillMaxWidth()) {
+                                    runCatching { export.launch("Fokus-my-sentences.xlsx") }
+                                        .onFailure { Toasts.show("This phone has no app to save files.", isError = true) }
                                 }
                                 OneButton(isDark, "Get the template", ButtonKind.Secondary, Modifier.fillMaxWidth()) {
                                     runCatching { template.launch("Fokus-sentences.xlsx") }
