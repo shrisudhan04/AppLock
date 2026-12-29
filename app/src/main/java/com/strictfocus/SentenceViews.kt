@@ -43,10 +43,10 @@ internal fun SentencesCard(isDark: Boolean, total: Int, seen: Int, onOpen: () ->
 /** The list, the categories, the Excel file in and the template out, and from here the practice. */
 @Composable
 internal fun SentencesPage(isDark: Boolean, onDone: () -> Unit) {
-    var practising by rememberSaveable { mutableStateOf<Boolean?>(null) } // true: the difficult ones
-    practising?.let { difficult ->
+    var practising by rememberSaveable { mutableStateOf<PracticeMode?>(null) }
+    practising?.let { mode ->
         BackHandler { practising = null }
-        return SentencePractice(isDark, difficult) { practising = null }
+        return SentencePractice(isDark, mode) { practising = null }
     }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -90,8 +90,10 @@ internal fun SentencesPage(isDark: Boolean, onDone: () -> Unit) {
                             Column(Modifier.padding(horizontal = 22.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 if (all.isEmpty()) Note(isDark, "Get the template, fill in your sentences in Excel, then import the file.")
                                 else {
-                                    OneButton(isDark, "Practise", ButtonKind.Primary, Modifier.fillMaxWidth(), enabled = total > difficult) { practising = false }
-                                    if (difficult > 0) OneButton(isDark, "Difficult sentences ($difficult)", ButtonKind.Secondary, Modifier.fillMaxWidth()) { practising = true }
+                                    PracticeMode.entries.filter { it != PracticeMode.Difficult }.forEach { mode ->
+                                        PracticeTile(isDark, mode, enabled = total > difficult) { practising = mode }
+                                    }
+                                    if (difficult > 0) OneButton(isDark, "Difficult sentences ($difficult)", ButtonKind.Secondary, Modifier.fillMaxWidth()) { practising = PracticeMode.Difficult }
                                 }
                                 OneButton(isDark, "Import Excel", if (all.isEmpty()) ButtonKind.Primary else ButtonKind.Secondary, Modifier.fillMaxWidth()) {
                                     runCatching { open.launch(arrayOf(Xlsx.TYPE, "application/octet-stream")) }
@@ -154,80 +156,4 @@ internal fun SentencesPage(isDark: Boolean, onDone: () -> Unit) {
             Sentences.removeAll()
         }
     }) { Note(isDark, "All ${count(all.size, "sentence")} and your progress are deleted. This can't be undone.") }
-}
-
-/** One word of an answer, coloured by how it did. */
-@Composable
-private fun WordMark(isDark: Boolean, word: String, tone: Tone, said: String) =
-    Box(
-        Modifier.clip(ButtonShape).background(toneFill(isDark, tone)).heightIn(min = 44.dp).semantics(mergeDescendants = true) { stateDescription = said }.padding(horizontal = 18.dp),
-        contentAlignment = Alignment.Center
-    ) { LockText(word, toneOn(isDark, tone), 15, LabelWeight) }
-
-/** The English sentence is shown; the German words are tapped into order. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun SentencePractice(isDark: Boolean, difficult: Boolean, onDone: () -> Unit) {
-    var turn by remember { mutableIntStateOf(0) }
-    var last by remember { mutableStateOf<String?>(null) }
-    val sentence = remember(turn) { if (difficult) Sentences.nextDifficult(last) else Sentences.next(last) }
-    // An end mark would give the last word away.
-    val words = remember(turn) { sentence?.german?.trim()?.trimEnd('.', '!', '?', ' ')?.split(Regex("\\s+")).orEmpty() }
-    val tiles = remember(turn) { words.indices.shuffled() }
-    val built = remember(turn) { mutableStateListOf<Int>() }
-    var right by remember(turn) { mutableStateOf<Boolean?>(null) } // null until answered
-    val context = LocalContext.current
-    fun answer(value: Boolean) {
-        val asked = sentence ?: return
-        if (right != null) return
-        right = value
-        Sentences.answer(asked, value)
-        if (value) Cheer.play(context)
-    }
-    // The same word twice may stand either way round.
-    fun tap(i: Int) {
-        built.add(i)
-        if (built.size == words.size) answer(built.map { words[it] } == words)
-    }
-    Surface(Modifier.fillMaxSize(), color = backgroundColor(isDark)) {
-        Column(
-            Modifier.fillMaxSize().padding(top = statusHeight() + 22.dp).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 22.dp, end = 22.dp, bottom = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            LockText(if (difficult) "Difficult sentences" else "Sentences", mainTextColor(isDark), 26, NumberWeight, align = TextAlign.Start)
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (sentence == null) Note(isDark, if (difficult) "No difficult sentences left." else "Nothing to practise. Switch a category on or import sentences.")
-                else {
-                    Note(isDark, listOf(sentence.category, sentence.level).filter { it.isNotBlank() }.joinToString(" · "))
-                    LockText(sentence.english, mainTextColor(isDark), 22, HeadingWeight, align = TextAlign.Start, lines = 12)
-                    // After a miss each word of the answer says whether it stood in its place.
-                    val missed = words.indices.filter { built.getOrNull(it)?.let { i -> words[i] } != words[it] }.toSet()
-                    if (right == false && built.isNotEmpty()) Note(isDark, "Your answer")
-                    FlowRow(Modifier.fillMaxWidth().heightIn(min = if (right == false) 0.dp else 96.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        built.forEachIndexed { at, i ->
-                            if (right == null) OneButton(isDark, words[i], ButtonKind.Secondary) { built.remove(i) }
-                            else WordMark(isDark, words[i], if (at in missed) Tone.Red else Tone.Green, if (at in missed) "wrong" else "right")
-                        }
-                    }
-                    HorizontalDivider(color = lineColor(isDark))
-                    if (right == null) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        tiles.filter { it !in built }.forEach { i -> OneButton(isDark, words[i], ButtonKind.Secondary) { tap(i) } }
-                    } else {
-                        LockText(if (right == true) "Right!" else "Not quite. The correct sentence:", if (right == true) successColor(isDark) else warningColor(isDark), 17, HeadingWeight, align = TextAlign.Start)
-                        if (right == false) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            // Green where the answer had something else or nothing.
-                            words.forEachIndexed { at, word -> WordMark(isDark, word, if (at in missed) Tone.Green else Tone.Gray, if (at in missed) "the correct word here" else "") }
-                        }
-                        if (sentence.note.isNotBlank()) Note(isDark, sentence.note)
-                        if (right == false && Sentences.state(sentence.id).difficult && !difficult) Note(isDark, "Missed ${SentencePlan.DIFFICULT} times: it moves to your difficult sentences.")
-                    }
-                }
-            }
-            if (sentence != null) {
-                if (right == null) OneButton(isDark, "I don't know", ButtonKind.Secondary, Modifier.fillMaxWidth()) { answer(false) }
-                else OneButton(isDark, "Next sentence", ButtonKind.Primary, Modifier.fillMaxWidth()) { last = sentence.id; turn++ }
-            }
-            OneButton(isDark, "Done", ButtonKind.Ghost, Modifier.fillMaxWidth(), onClick = onDone)
-        }
-    }
 }
