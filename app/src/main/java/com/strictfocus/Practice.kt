@@ -3,12 +3,18 @@ package com.strictfocus
 import kotlin.random.Random
 
 /** The kinds of question a sentence can be asked as. */
-enum class Ask { Build, Gap, Dictation }
+enum class Ask { Build, Gap, Mistake, Dictation }
 
 /** A sentence with one word taken out and the words to pick from. */
 data class Gap(val words: List<String>, val at: Int, val choices: List<String>) {
     val answer get() = words[at]
 }
+
+/** A sentence with one word swapped for a wrong one, [at] that place; [correct] is what belongs there. */
+data class Mistake(val words: List<String>, val at: Int, val correct: String)
+
+/** A sentence and a meaning that is its own or not. */
+data class Claim(val german: String, val english: String, val truth: Boolean)
 
 /** The rules of the practice, without a screen. */
 object Practice {
@@ -37,6 +43,36 @@ object Practice {
             .take(CHOICES - 1)
         if (picked.isEmpty()) return null
         return Gap(words, at, (picked + answer).shuffled(random))
+    }
+
+    // Words that are easy to confuse: one of the others makes the sentence wrong.
+    private val CONFUSED = listOf(
+        listOf("der", "die", "das", "den", "dem"), listOf("ein", "eine", "einen", "einem"),
+        listOf("mein", "meine", "meinen"), listOf("ist", "sind", "bin"), listOf("habe", "hat", "haben")
+    )
+
+    /** Swaps one word for a wrong one: a look-alike if the sentence has one, else a word from [other]; null if there is none. */
+    fun mistake(german: String, other: List<String>, random: Random = Random): Mistake? {
+        val words = words(german).map(::bare).filter { it.isNotEmpty() }
+        val written = words.indices.filter { words[it].any(Char::isLetter) }
+        if (written.isEmpty()) return null
+        fun group(word: String) = CONFUSED.firstOrNull { word.lowercase() in it }
+        val easy = written.filter { group(words[it]) != null }
+        val at = easy.ifEmpty { written }.random(random)
+        val correct = words[at]
+        val own = words.map { it.lowercase() }.toSet()
+        val others = group(correct)?.filter { it != correct.lowercase() } ?: other.flatMap { words(it) }.map(::bare)
+            .filter { it.any(Char::isLetter) && it.lowercase() !in own && it.first().isUpperCase() == correct.first().isUpperCase() }
+        var wrong = others.randomOrNull(random) ?: return null
+        if (correct.first().isUpperCase()) wrong = wrong.replaceFirstChar { it.uppercase() }
+        return Mistake(words.toMutableList().also { it[at] = wrong }, at, correct)
+    }
+
+    /** True or false: half of the time the meaning is that of another sentence in [others]. */
+    fun claim(sentence: Sentence, others: List<Sentence>, random: Random = Random): Claim {
+        val wrong = others.filter { !it.english.equals(sentence.english, ignoreCase = true) }.randomOrNull(random)
+        return if (wrong == null || random.nextBoolean()) Claim(sentence.german, sentence.english, true)
+        else Claim(sentence.german, wrong.english, false)
     }
 
     /** As it is compared: no capitals, no punctuation, and ae, oe, ue, ss count like the German letters. */
@@ -68,7 +104,7 @@ object Practice {
 
     /** What question [turn] of a daily mix is: the three kinds in turn, without listening if the phone can't speak German. */
     fun mix(turn: Int, canSpeak: Boolean): Ask {
-        val kinds = if (canSpeak) listOf(Ask.Build, Ask.Gap, Ask.Dictation) else listOf(Ask.Build, Ask.Gap)
+        val kinds = if (canSpeak) listOf(Ask.Build, Ask.Gap, Ask.Mistake, Ask.Dictation) else listOf(Ask.Build, Ask.Gap, Ask.Mistake)
         return kinds[turn % kinds.size]
     }
 

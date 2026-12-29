@@ -2,6 +2,20 @@ package com.strictfocus
 
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -28,7 +42,7 @@ import kotlinx.coroutines.launch
 
 /* Small games with your own words. They are practice only: they don't move the day a word comes back. */
 
-enum class Game(val title: String) { Match("Word match"), Sentence("Build a sentence"), Falling("Falling words") }
+enum class Game(val title: String) { Match("Word match"), Sentence("Build a sentence"), Falling("Falling words"), Sort("Article sort") }
 
 /** The German of a card without plural or other forms. */
 internal fun germanWord(card: WordCard): String = card.back.substringBefore('(').substringBefore(',').substringBefore('/').trim()
@@ -66,6 +80,137 @@ internal fun GameScreen(isDark: Boolean, game: Game, onDone: () -> Unit) = when 
     Game.Match -> WordMatch(isDark, onDone)
     Game.Sentence -> SentenceBuilder(isDark, onDone)
     Game.Falling -> FallingWords(isDark, onDone = onDone)
+    Game.Sort -> ArticleSort(isDark, onDone)
+}
+
+private const val SORTED = 10
+
+/** A woven basket with its article on it; the words sorted into it peek out at the top, the newest in front. */
+@Composable
+private fun Basket(isDark: Boolean, name: String, tone: Tone, words: List<String>, modifier: Modifier, onClick: () -> Unit) {
+    val ink = toneColor(isDark, tone)
+    val hop = remember { Animatable(1f) }
+    LaunchedEffect(words.size) {
+        if (words.isEmpty()) return@LaunchedEffect
+        hop.snapTo(1.08f)
+        hop.animateTo(1f, tween(320, easing = DaybookEase))
+    }
+    TapSurface(onClick, modifier.graphicsLayer { scaleX = hop.value; scaleY = hop.value }, shape = TileShape) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.height(58.dp).fillMaxWidth(), Arrangement.Bottom, Alignment.CenterHorizontally) {
+                words.takeLast(2).forEach { LockText(it, ink, 13, LabelWeight) }
+            }
+            Box(Modifier.fillMaxWidth().height(84.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.matchParentSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val rim = 12.dp.toPx()
+                    // The body narrows towards the floor, with round lower corners.
+                    val body = Path().apply {
+                        moveTo(w * 0.06f, rim / 2)
+                        lineTo(w * 0.94f, rim / 2)
+                        lineTo(w * 0.85f, h * 0.86f)
+                        quadraticTo(w * 0.83f, h, w * 0.72f, h)
+                        lineTo(w * 0.28f, h)
+                        quadraticTo(w * 0.17f, h, w * 0.15f, h * 0.86f)
+                        close()
+                    }
+                    drawPath(body, ink.copy(alpha = 0.16f))
+                    // The weave: a few slanting stakes on both sides of the name.
+                    clipPath(body) {
+                        for (k in 1..5) {
+                            val x = w * k / 6f
+                            drawLine(ink.copy(alpha = 0.22f), Offset(x, rim), Offset(w / 2 + (x - w / 2) * 0.82f, h), 2.dp.toPx(), StrokeCap.Round)
+                        }
+                    }
+                    drawRoundRect(ink, Offset.Zero, Size(w, rim), CornerRadius(rim / 2))
+                }
+                // A label sewn onto the front.
+                Box(Modifier.padding(top = 8.dp).clip(ButtonShape).background(backgroundColor(isDark)).padding(horizontal = 14.dp, vertical = 4.dp)) {
+                    LockText(name, ink, 22, HeadingWeight)
+                }
+            }
+        }
+    }
+}
+
+/** Nouns are dragged into the der, die or das basket; a tap on a basket does the same. */
+@Composable
+internal fun ArticleSort(isDark: Boolean, onDone: () -> Unit) {
+    val cards by Flashcards.cards.collectAsState()
+    var round by remember { mutableIntStateOf(0) }
+    val words = remember(round, cards.isNotEmpty()) { fallingWords(Flashcards.chosen()).shuffled().take(SORTED) }
+    var at by remember(words) { mutableIntStateOf(0) }
+    var right by remember(words) { mutableIntStateOf(0) }
+    var picked by remember(words, at) { mutableStateOf<Int?>(null) }
+    val filled = remember(words) { List(3) { mutableStateListOf<String>() } }
+    val move = remember(words, at) { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val grow = remember(words, at) { Animatable(0f) }
+    LaunchedEffect(grow) { grow.animateTo(1f, tween(260, easing = DaybookEase)) }
+    val baskets = remember { mutableStateMapOf<Int, Rect>() }
+    var home by remember { mutableStateOf(Offset.Zero) }
+    val scope = rememberCoroutineScope()
+    val touch = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val card = words.getOrNull(at)
+    val article = card?.let { germanWord(it).substringBefore(' ') }
+    val noun = card?.let { germanWord(it).substringAfter(' ') }.orEmpty()
+    val names = listOf("der" to Tone.Blue, "die" to Tone.Red, "das" to Tone.Green)
+
+    fun put(basket: Int) {
+        if (card == null || picked != null) return
+        picked = basket
+        val good = names[basket].first == article
+        if (good) { right++; filled[basket].add(noun); Cheer.play(context) }
+        touch.performHapticFeedback(HapticFeedbackType.LongPress)
+        scope.launch {
+            // Into its basket, also when the answer was wrong: there it can be seen where it was put.
+            baskets[basket]?.let { move.animateTo(it.center - home, tween(260, easing = DaybookEase)) }
+            delay(if (good) 450L else 1_600L)
+            at++
+        }
+    }
+
+    val over = words.isNotEmpty() && card == null
+    GamePage(
+        isDark, "Article sort",
+        if (words.isEmpty()) "No nouns yet. Add some in Deutschly." else if (over) "All sorted." else "${at + 1} of ${words.size} · drag it into its basket", onDone
+    ) {
+        // Above the baskets, so the word goes over them.
+        Box(Modifier.weight(1f).fillMaxWidth().zIndex(1f).onGloballyPositioned { home = it.boundsInRoot().center }, contentAlignment = Alignment.Center) {
+            if (card != null) {
+                Box(
+                    Modifier.offset { IntOffset(move.value.x.toInt(), move.value.y.toInt()) }
+                        .graphicsLayer { scaleX = grow.value; scaleY = grow.value }
+                        .pointerInput(words, at) {
+                            detectDragGestures(onDragEnd = {
+                                val here = home + move.value
+                                val basket = baskets.entries.find { it.value.inflate(20.dp.toPx()).contains(here) }?.key
+                                if (basket != null) put(basket) else scope.launch { move.animateTo(Offset.Zero, tween(220)) }
+                            }) { change, amount ->
+                                change.consume()
+                                if (picked == null) scope.launch { move.snapTo(move.value + amount) }
+                            }
+                        }.clip(TileShape).background(fieldColor(isDark))
+                ) { LockText(noun, mainTextColor(isDark), 22, HeadingWeight, modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp)) }
+            }
+            if (over) {
+                LockText("$right of ${words.size}", mainTextColor(isDark), 40, NumberWeight)
+                if (right == words.size) Confetti(isDark, Modifier.matchParentSize())
+            }
+        }
+        val good = picked?.let { names[it].first == article }
+        LockText(
+            when (good) { true -> "Right: $article $noun"; false -> "It is $article $noun"; null -> " " },
+            if (good == false) warningColor(isDark) else successColor(isDark), 17, HeadingWeight, modifier = Modifier.fillMaxWidth()
+        )
+        Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            names.forEachIndexed { i, (name, tone) ->
+                Basket(isDark, name, tone, filled[i], Modifier.weight(1f).onGloballyPositioned { baskets[i] = it.boundsInRoot() }) { put(i) }
+            }
+        }
+        if (over) OneButton(isDark, "Another ten", ButtonKind.Primary, Modifier.fillMaxWidth()) { round++ }
+    }
 }
 
 /** Lines are drawn from a German word to what it means. */
