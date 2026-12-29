@@ -1,5 +1,7 @@
 package com.strictfocus
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.toggleableState
@@ -598,6 +600,11 @@ private fun Dashboard(
                             WordsCard(isDark, remember(minute, seen) { Flashcards.today() }, goal, ready, next, remember(seen, words, hidden) { Flashcards.difficult().size }, onDifficult = { context.startActivity(WordsActivity.intent(context, difficult = true)) }, onSay = { context.startActivity(WordsActivity.intent(context, say = true)) }) { context.startActivity(WordsActivity.intent(context)) }
                         }
                     }
+                    part("sentences", "sentences") {
+                        val sentences by Sentences.all.collectAsState()
+                        val changed by Sentences.changed.collectAsState()
+                        SentencesCard(isDark, remember(sentences, changed) { Sentences.chosen().size }, remember(sentences, changed) { Sentences.seen() }) { context.startActivity(WordsActivity.sentences(context)) }
+                    }
                     part("stats", "stats") {
                         Box(Modifier.slideIn(1)) {
                             FocusAnalyticsCard(stats, goalMinutes, isDark) {
@@ -617,10 +624,7 @@ private fun Dashboard(
             }
         } }
 
-        // What scrolls away goes under the phone's own bar, not through its text.
-        val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 8 } }
-        val top by animateColorAsState(backgroundColor(isDark).copy(alpha = if (atTop) 0f else 0.94f), tween(200), label = "top")
-        Box(Modifier.fillMaxWidth().height(statusHeight()).background(top))
+        TopCover(isDark, list)
 
         if (update.offer) UpdateDialog(isDark, update)
         else newBadges.firstOrNull()?.let { androidx.compose.runtime.key(it) { BadgeDialog(isDark, it, progress, isNew = true) { newBadges = newBadges - it } } }
@@ -677,9 +681,11 @@ private fun Dashboard(
                         val longer = blocks.filter { (it.key == pkg || all) && it.value.activeUntil != null }.map { (name, block) ->
                             BlockRule(name, now, (maxOf(block.activeUntil!!, now) + minutes * 60_000L).coerceAtMost(now + 86_400_000L))
                         }
+                        // The added time comes after what is blocked already.
+                        val from = System.currentTimeMillis() + ((blocks[pkg]?.activeUntil ?: now) - now).coerceAtLeast(0L)
                         scope.launch {
                             runCatching { StrictLockManager.add(context, longer) }.onSuccess {
-                                FocusStatsStore.recordPlannedSession(context, minutes, longer.size, isNew = false)
+                                FocusStatsStore.recordPlannedSession(context, minutes, longer.size, isNew = false, from = from)
                                 stats = FocusStatsStore.load(context)
                                 val until = longer.first { it.packageName == pkg }.endMillis
                                 Toasts.show(
@@ -735,7 +741,7 @@ private fun Dashboard(
         }
     }
     SheetLayer(sheets)
-    ToastHost(isDark, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 84.dp))
+    ToastHost(isDark, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (selectedTab == 0) 150.dp else 84.dp))
     } }
 }
 
@@ -1191,51 +1197,59 @@ internal fun formatCountdownHms(milliseconds: Long): String {
     return String.format(Locale.getDefault(), "%02d:%02d:%02d", hours, minutes, seconds)
 }
 
-private const val MENU_HIGH = 68
-private const val MENU_SIDE = 10
+private const val MENU_HIGH = 72
+private const val MENU_SIDE = 14
+private val MENU_PLUM = Color(0xFF2E2948)
+private val MENU_QUIET = Color(0xFFB7B1D3)
+private val MENU_GOLD = Color(0xFFF2CB7A)
+private val MENU_GOLD_EDGE = Color(0xFFFFE8B5)
+private val MENU_ON_GOLD = Color(0xFF3B2900)
 
-/** Five quiet icons. The sun goes to the open page and rises behind its icon. */
+/** Five icons on a plum dock. A gold tile slides to the open page. */
 @Composable
 private fun BottomMenu(isDark: Boolean, selectedTab: Int, needsSetup: Boolean, onSelectTab: (Int) -> Unit) {
-    val sun = skyOf(isDark, Hour.Morning).sun
     // The pages in the order of their icons.
     val places = listOf(0, 2, 3, 1, 4)
     val place = places.indexOf(selectedTab).toFloat()
     val way = remember { Animatable(place) }
-    LaunchedEffect(place) { way.animateTo(place, tween(460, easing = DaybookEase)) }
-    Row(
-        Modifier.fillMaxWidth().background(backgroundColor(isDark)).navigationBarsPadding().height(MENU_HIGH.dp).drawBehind {
-            val side = MENU_SIDE.dp.toPx()
-            val x = side + (size.width - side * 2) / places.size * (way.value + 0.5f)
-            drawCircle(sun, 23.dp.toPx(), Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - x else x, 26.dp.toPx()))
-        }.padding(horizontal = MENU_SIDE.dp).selectableGroup()
+    LaunchedEffect(place) { way.animateTo(place, tween(380, easing = DaybookEase)) }
+    Box(
+        Modifier.fillMaxWidth().background(backgroundColor(isDark)).navigationBarsPadding().height(MENU_HIGH.dp)
+            .padding(start = MENU_SIDE.dp, end = MENU_SIDE.dp, top = 4.dp, bottom = 8.dp)
     ) {
-        MenuItem(isDark, "Focus", Lucide.Sun, selectedTab == 0, Modifier.weight(1f)) { onSelectTab(0) }
-        MenuItem(isDark, "Timer", Lucide.Clock, selectedTab == 2, Modifier.weight(1f)) { onSelectTab(2) }
-        MenuItem(isDark, "Plans", Lucide.CalendarDays, selectedTab == 3, Modifier.weight(1f)) { onSelectTab(3) }
-        MenuItem(isDark, "Today", Lucide.ChartColumn, selectedTab == 1, Modifier.weight(1f)) { onSelectTab(1) }
-        MenuItem(isDark, "Settings", Lucide.Settings, selectedTab == 4, Modifier.weight(1f), dot = needsSetup) { onSelectTab(4) }
+        Row(
+            Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(MENU_PLUM).drawBehind {
+                val wide = size.width / places.size
+                val middle = wide * (way.value + 0.5f)
+                val side = 46.dp.toPx()
+                val at = Offset((if (layoutDirection == LayoutDirection.Rtl) size.width - middle else middle) - side / 2f, (size.height - side) / 2f)
+                val corner = CornerRadius(10.dp.toPx())
+                drawRoundRect(MENU_GOLD, at, Size(side, side), corner)
+                drawRoundRect(MENU_GOLD_EDGE, at, Size(side, side), corner, style = Stroke(1.dp.toPx()))
+            }.selectableGroup()
+        ) {
+            MenuItem("Focus", Lucide.Sun, selectedTab == 0, Modifier.weight(1f)) { onSelectTab(0) }
+            MenuItem("Timer", Lucide.Clock, selectedTab == 2, Modifier.weight(1f)) { onSelectTab(2) }
+            MenuItem("Plans", Lucide.CalendarDays, selectedTab == 3, Modifier.weight(1f)) { onSelectTab(3) }
+            MenuItem("Today", Lucide.ChartColumn, selectedTab == 1, Modifier.weight(1f)) { onSelectTab(1) }
+            MenuItem("Settings", Lucide.Settings, selectedTab == 4, Modifier.weight(1f), dot = needsSetup, dotColor = dangerColor(true)) { onSelectTab(4) }
+        }
     }
 }
 
 @Composable
 private fun MenuItem(
-    isDark: Boolean, label: String, icon: ImageVector, active: Boolean, modifier: Modifier, dot: Boolean = false, onClick: () -> Unit
+    label: String, icon: ImageVector, active: Boolean, modifier: Modifier, dot: Boolean = false, dotColor: Color = Color.Unspecified, onClick: () -> Unit
 ) {
-    val color by animateColorAsState(if (active) onSunColor(isDark) else if (isDark) Color(0xFF8781AB) else Color(0xFF8A85A6), tween(320, easing = DaybookEase), label = "icon")
-    // The icon rises with the sun and sinks again when another page opens.
-    val rise by animateFloatAsState(if (active) 1f else 0f, tween(460, easing = DaybookEase), label = "rise")
+    val color by animateColorAsState(if (active) MENU_ON_GOLD else MENU_QUIET, tween(260, easing = DaybookEase), label = "icon")
     Box(
-        modifier.fillMaxHeight().clip(RoundedCornerShape(24.dp)).selectable(active, role = Role.Tab, onClick = onClick)
+        modifier.fillMaxHeight().selectable(active, role = Role.Tab, onClick = onClick)
             .semantics { contentDescription = if (dot) "$label, a setting is missing" else label },
-        contentAlignment = Alignment.TopCenter
+        contentAlignment = Alignment.Center
     ) {
-        Box(Modifier.padding(top = 26.dp).graphicsLayer { translationY = -12.dp.toPx() * rise }) {
+        Box {
             Icon(icon, null, tint = color, modifier = Modifier.size(24.dp))
-            if (dot) Box(
-                Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-2).dp).size(8.dp).clip(CircleShape)
-                    .background(dangerColor(isDark))
-            )
+            if (dot) Box(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-2).dp).size(8.dp).clip(CircleShape).background(dotColor))
         }
     }
 }

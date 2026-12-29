@@ -6,6 +6,7 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -63,6 +64,11 @@ object Rewards {
             .putInt("old_minutes", prefs.getInt("old_minutes", 0) + old.sumOf { ((it.to - it.from) / 60_000L).toInt() })
             .putString("log", write(kept + Block(from, from + minutes * 60_000L, isNew)))
             .apply()
+    }
+
+    /** Takes back blocks that were to start at [froms] and were stopped before. */
+    fun forget(context: Context, froms: Set<Long>) {
+        prefs(context).edit().putString("log", write(log(context).filterNot { it.from in froms })).apply()
     }
 
     /** Blocks and minutes that are over, and today's minutes so far, a running block included. */
@@ -277,7 +283,7 @@ internal fun TowerCard(isDark: Boolean, seen: Int, minute: Long, wobbles: Boolea
             Modifier.padding(top = 10.dp).fillMaxWidth().height(230.dp).clip(TileShape).semantics { contentDescription = "Tower of ${tower.size} stones" }
                 .pointerInput(waiting, round) {
                     if (waiting <= 0) return@pointerInput
-                    detectDragGestures(
+                    detectHorizontalDragGestures( // up and down scrolls the page
                         onDragStart = { held = it.x / size.width * 2f - 1f },
                         onDragEnd = { place(held * 2f); held = 0f }
                     ) { change, _ -> change.consume(); held = change.position.x / size.width * 2f - 1f }

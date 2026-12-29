@@ -1,5 +1,7 @@
 package com.strictfocus
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -150,13 +152,15 @@ internal fun SentenceBuilder(isDark: Boolean, onDone: () -> Unit) {
             Modifier.fillMaxWidth().heightIn(min = 104.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
         ) { list.forEach { i -> OneButton(isDark, words[i], ButtonKind.Secondary) { onTap(i) } } }
 
-        Spacer(Modifier.height(12.dp))
-        tileRow(built) { built.remove(it) }
-        androidx.compose.material3.HorizontalDivider(color = lineColor(isDark))
-        Spacer(Modifier.height(12.dp))
-        tileRow(tiles.filter { it !in built }) { built.add(it) }
-        if (full) LockText(if (right) "Right!" else "Not yet. Tap a word to take it back.", if (right) successColor(isDark) else warningColor(isDark), 17, HeadingWeight, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.weight(1f))
+        // Long sentences in large text scroll; the button stays in sight.
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Spacer(Modifier.height(12.dp))
+            tileRow(built) { built.remove(it) }
+            androidx.compose.material3.HorizontalDivider(color = lineColor(isDark))
+            Spacer(Modifier.height(12.dp))
+            tileRow(tiles.filter { it !in built }) { built.add(it) }
+            if (full) LockText(if (right) "Right!" else "Not yet. Tap a word to take it back.", if (right) successColor(isDark) else warningColor(isDark), 17, HeadingWeight, modifier = Modifier.fillMaxWidth())
+        }
         if (card != null) OneButton(isDark, if (right) "Next sentence" else "Another one", ButtonKind.Primary, Modifier.fillMaxWidth()) { round++ }
     }
 }

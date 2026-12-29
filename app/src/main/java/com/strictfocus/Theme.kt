@@ -189,7 +189,7 @@ private fun heading(size: Int, weight: FontWeight = HeadingWeight) = TextStyle(
     fontFamily = UiFont, fontSize = size.sp, fontWeight = weight, lineHeight = 1.2.em, letterSpacing = (-0.02).em
 )
 
-private val SkyType = Typography(
+private val SkyType get() = Typography(
     displayLarge = heading(48, NumberWeight),
     displayMedium = heading(48, NumberWeight),
     displaySmall = heading(26),

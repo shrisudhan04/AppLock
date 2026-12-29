@@ -114,21 +114,22 @@ fun SessionRow(isDark: Boolean, sessions: List<Session>, onStart: (Session) -> U
     Modifier.fillMaxWidth().sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)
 ) {
     sessions.forEach { session ->
+        val tone = toneOf(session.icon.ordinal + 1)
         Row(
             Modifier.clip(ButtonShape).combinedClickable(
                 role = Role.Button, onLongClickLabel = "Change ${session.name}", onLongClick = { onEdit(session) },
                 onClick = { if (session.packages.isEmpty()) onEdit(session) else onStart(session) }
-            ).background(fieldColor(isDark)).heightIn(min = 42.dp).padding(start = 13.dp, end = 17.dp),
+            ).background(toneFill(isDark, tone)).heightIn(min = 42.dp).padding(start = 13.dp, end = 17.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(session.icon.image, contentDescription = null, tint = toneColor(isDark, toneOf(session.icon.ordinal + 1)), modifier = Modifier.size(17.dp))
+            Icon(session.icon.image, contentDescription = null, tint = toneOn(isDark, tone), modifier = Modifier.size(17.dp))
             Text(
-                session.name, color = mainTextColor(isDark), fontSize = 15.sp, fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                session.name, color = toneOn(isDark, tone), fontSize = 15.sp, fontWeight = LabelWeight, fontFamily = UiFont, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 180.dp)
             )
         }
     }
-    OneIconButton(isDark, Lucide.Plus, "New session", Modifier.size(42.dp).background(fieldColor(isDark), ButtonShape), 17.dp, mainTextColor(isDark)) {
+    OneIconButton(isDark, Lucide.Plus, "New session", Modifier.size(42.dp).background(mainButtonColor(isDark), ButtonShape), 17.dp, onSunColor(isDark)) {
         onEdit(Session(Plans.newId(), "", SessionIcon.Calm, SessionKind.Length, 25))
     }
 }

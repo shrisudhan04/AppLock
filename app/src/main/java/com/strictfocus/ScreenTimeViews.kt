@@ -277,6 +277,7 @@ private fun AllApps(
     val shown = if (!isWeek) today else picked ?: remember(known) { ScreenFacts.together(known) }
     // What was open for a moment only isn't worth a line.
     val rows = remember(shown) { shown?.most().orEmpty() }
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 8.dp)) {
         item(key = "header") {
             val total = today?.total ?: 0L
@@ -350,6 +351,8 @@ private fun AllApps(
             piece("about") { Note(isDark, "The home screen and Fokus itself don't count. The times stay on this phone.") }
         }
     }
+    TopCover(isDark, list)
+    }
 }
 
 internal fun wonText(won: Long?): String {
@@ -399,7 +402,9 @@ private fun AppUsePage(isDark: Boolean, name: String, label: String, week: List<
     val suggestion = remember(week) { ScreenFacts.limitFor(full, name) }
     // The settings, the phone and the like can't be blocked.
     val canBlock = apps?.any { it.packageName == name } == true
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 8.dp)) {
+    val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
+    Box(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), state = scroll, contentPadding = PaddingValues(bottom = 8.dp)) {
         item(key = "header") {
             SkyHeader(isDark, Hour.Calm, label, if (today == null) "Not opened today" else "${useText(today.time)} today, ${opensText(today.opens)}")
             Spacer(Modifier.height(12.dp))
@@ -471,6 +476,8 @@ private fun AppUsePage(isDark: Boolean, name: String, label: String, week: List<
                 }
             }
         }
+    }
+    TopCover(isDark, scroll)
     }
     if (blocking) BlockNowDialog(isDark, label, { blocking = false }) { minutes ->
         blocking = false

@@ -64,7 +64,8 @@ class FocusGuardService : Service() {
                 BlockEnforcer.accessibility?.let { service -> PaymentPause.inFront()?.let { PaymentPause.appOpened(service, it) } }
                 runCatching { Plans.applyLimits(this) }.onFailure { Log.w(TAG, "Could not check the limits", it) }
                 BlockEnforcer.check(BlockEnforcer.accessibility ?: this)
-            }
+                runCatching { Closing.tick(this) }.onFailure { Log.w(TAG, "Could not count down", it) }
+            } else Closing.hide()
             // Not every second, in case something on the phone keeps switching it off.
             if (ticks % 3 == 0) AccessibilityKeeper.bringBack(this)
             show()
@@ -83,6 +84,7 @@ class FocusGuardService : Service() {
             delay(1000)
         }
         GrayScreen.update(this)
+        Closing.hide()
         runCatching { StrictLockManager.removeEnded(this) }
         // A new block may have been added in the meantime.
         if (isNeeded(this)) return watch()

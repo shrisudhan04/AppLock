@@ -96,11 +96,11 @@ enum class ClockLook(val label: String) {
 }
 
 /** How a clock's numbers are drawn. The last three have no letters, only shapes. */
-enum class ClockFont(val label: String, val family: FontFamily = UiFont, val weight: FontWeight = FontWeight.Normal) {
+enum class ClockFont(val label: String, val family: FontFamily = Figtree, val weight: FontWeight = FontWeight.Normal) {
     Classic("Classic", SerifFont, FontWeight(560)),
-    Modern("Modern", UiFont, FontWeight.SemiBold),
-    Light("Light", UiFont, FontWeight.Normal),
-    Thin("Thin", UiFont, NumberWeight),
+    Modern("Modern", Figtree, FontWeight.SemiBold),
+    Light("Light", Figtree, FontWeight.Normal),
+    Thin("Thin", Figtree, NumberWeight),
     Mono("Typewriter", FontFamily.Monospace, FontWeight.Normal),
     Narrow("Narrow", FontFamily(androidx.compose.ui.text.font.Font(androidx.compose.ui.text.font.DeviceFontFamilyName("sans-serif-condensed"), FontWeight.Bold)), FontWeight.Bold),
     Script("Handwritten", FontFamily.Cursive, FontWeight.Bold),

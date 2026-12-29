@@ -202,7 +202,9 @@ internal fun <T> Segmented(
         ) {
             Text(
                 option.label, color = if (on) onSunColor(isDark) else mutedColor(isDark), fontSize = if (small) 12.sp else 13.sp,
-                fontWeight = LabelWeight, fontFamily = UiFont, maxLines = 1
+                fontWeight = LabelWeight, fontFamily = UiFont,
+                // Large text goes onto a second line instead of being cut.
+                maxLines = if (fill) 2 else 1, textAlign = TextAlign.Center, modifier = if (fill) Modifier.weight(1f, fill = false) else Modifier
             )
             if (option.count != null) Box(
                 Modifier.widthIn(min = 18.dp).clip(CircleShape)
@@ -379,6 +381,8 @@ internal fun OneDialog(
         ModalCard(isDark, Modifier.heightIn(max = maxHeight * 0.94f)) {
             ModalParts(isDark, title, { if (canDismiss) onDismiss() }, footer, scrolls, error, header, body)
         }
+        // The page's own messages would be behind the dialog.
+        ToastHost(isDark, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
     }
 }
 

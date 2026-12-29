@@ -156,7 +156,7 @@ object Plans {
         val now = FocusClock.now()
         val day = dayKey(now)
         val opened = UsageMeter.opensSoFar()
-        val usedUp = limits.filter { (pkg, minutes) -> (used[pkg] ?: 0L) >= minutes * 60_000L }.keys.map { it to LIMIT } +
+        val usedUp = limits.filter { (pkg, minutes) -> (used[pkg] ?: 0L) >= minutes * 60_000L + Closing.bonus(context, pkg, now) }.keys.map { it to LIMIT } +
                 opens.filter { (pkg, times) -> (opened[pkg] ?: 0) > times }.keys.map { it to OPENS }
         usedUp.forEach { (pkg, why) ->
             val key = "$day|$pkg|$why"

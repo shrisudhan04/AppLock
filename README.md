@@ -23,7 +23,7 @@ Starter implementation for voluntary app blocking on Android. It persists an abs
 
 - Weekly plans, daily limits and focus rounds (`Plans.kt`, `FocusRounds.kt`) become the same kind of block, so a running one can't be ended either. Daily limits need usage access and keep `FocusGuardService` running.
 
-The look is "Day sky" since 2.0.0: every page begins with a sky, a sun and soft hills (`Sky.kt`), and the height of the sun means how much time is left; only on the Focus page it stands where the time of day puts it, with the moon at night. Text stands on the plain sky or on the plain ground, never on the hills. Colors, sizes and the theme (by time of day: dusk from 8 in the evening until 6, or always light or dark) are in `Theme.kt`; buttons, tabs, switches, pop-ups and messages in `Onedesk.kt` (buttons and choices are rectangles with slightly round corners, `ButtonShape` and `TileShape`; only the suns and switches are round); the eight blends to choose from under Settings › Appearance, two soft colors that run into each other, in `Blend.kt` (each hour mixes them with its own color; the articles der, die and das keep theirs); the menu, where the sun rises behind the icon of the open page, in `MainActivity.kt`; icons in `Lucide.kt` (Lucide, ISC License). Font: Figtree (Outfit until 2.7.1; Figtree is drawn a little heavier than its numbers, `figtreeWeight`), and Fraunces for the clock called Classic (both SIL Open Font License 1.1).
+The look is "Day sky" since 2.0.0: every page begins with a sky, a sun and soft hills (`Sky.kt`), and the height of the sun means how much time is left; only on the Focus page it stands where the time of day puts it, with the moon at night. Text stands on the plain sky or on the plain ground, never on the hills. Colors, sizes and the theme (by time of day: dusk from 8 in the evening until 6, or always light or dark) are in `Theme.kt`; buttons, tabs, switches, pop-ups and messages in `Onedesk.kt` (buttons and choices are rectangles with slightly round corners, `ButtonShape` and `TileShape`; only the suns and switches are round); the eight blends to choose from under Settings › Appearance, two soft colors that run into each other, in `Blend.kt` (each hour mixes them with its own color; the articles der, die and das keep theirs); the menu, a plum dock where a gold tile slides to the open page, in `MainActivity.kt`; icons in `Lucide.kt` (Lucide, ISC License). Font: Figtree, or one of the phone's fonts chosen under Settings › Appearance (`Fonts.kt`; widgets and notifications stay Figtree) (Outfit until 2.7.1; Figtree is drawn a little heavier than its numbers, `figtreeWeight`), and Fraunces for the clock called Classic (both SIL Open Font License 1.1).
 
 ## Updates
 Fokus looks at this repository's latest GitHub release when it opens (at most twice a day) and from Settings › About Fokus. To publish one: raise `versionCode` and `versionName`, build the release APK on the computer whose debug key signed the installed app, then:
@@ -94,6 +94,10 @@ Google Pay and super.money don't accept a running accessibility service. With us
 - Finished blocks give scratch cards with things for the hill, a carrot per focused hour that grows the rabbit, and a stone per 5 focused minutes of today for the tower (`Rewards.kt`). Counting starts with this version.
 - Settings > Play switches the bubble, the pause tasks, shaking and the living sky off (`Play.kt`). These switches are not part of the backup.
 
+## Closing countdown
+
+Before a blocked time or a daily limit closes the app that is open, a small window over it counts down (`Closing.kt`, `ClosingViews.kt`): a banner 5 minutes before, a small countdown in the last minute and a card in the last 10 seconds. Settings › Closing countdown has five looks (setting sun, edge line, rabbit going home, ring, German word) and Off. Once a day one extra minute can be taken.
+
 ## German flashcards
 - Opening a blocked app shows a German word from Deutschly instead of the timer. Turn the card, then say how well you knew it: Hard brings the word back after 30 minutes, Medium after a day, Easy after 4 days, and each time you know it, it rests longer. A word answered Hard was forgotten: after that it starts again with 1 day, then 3, and Deutschly is told so too. At most 10 new words a day are started, counting those from Deutschly. The time left stays above the card, and the sun goes down behind it.
 - A noun, or a rule about endings, first asks for its article: tap der, die or das. A wrong one, or "I don't know", counts as forgotten at once (Undo takes a slip back); after the right one you still say how well you knew the word. Settings › Flashcards › Ask for the article turns it off. It is not asked where German is shown or heard first.
@@ -109,6 +113,10 @@ Google Pay and super.money don't accept a running accessibility service. With us
 - When every word rests, Practise more goes on with the hard ones and those due soonest. Knowing a word early doesn't move its day.
 - Over the word stands a small sun. With the answer it carries the article, and the sun and the sky take its color: der blue, die red, das green. Words without one article show only the text. Code: `WordScenes.kt`.
 - der is blue, die red and das green, the same as in Deutschly.
+
+## Your own sentences
+
+Today › Sentences imports an Excel file (columns Category, German sentence, English, Level, Note; a template can be saved from the same page) and asks each sentence in English, to be built from the German words (`Sentences.kt`, `SentenceViews.kt`). A right one waits until all the others were seen, a missed one comes back once after 20 others, and one missed 3 times is only asked among the difficult sentences until it is right twice in a row. A right answer turns green with one of three short tunes (`Cheer.kt`, silent with the phone on silent); after a wrong one the answer is marked word by word, red and green, above the correct sentence. The list and the progress are part of the backup.
 
 ## Important limitations
 - Accessibility-based app blocking is best-effort; event delivery, activity launches, and latency are not guaranteed.

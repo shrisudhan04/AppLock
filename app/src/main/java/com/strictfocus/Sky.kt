@@ -1,5 +1,6 @@
 package com.strictfocus
 
+import androidx.compose.foundation.background
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -244,4 +245,12 @@ internal fun SkyHeader(
         }
         end?.invoke(this)
     }
+}
+
+/** What scrolls away goes under the phone's own bar, not through its text. */
+@Composable
+internal fun TopCover(isDark: Boolean, list: androidx.compose.foundation.lazy.LazyListState) {
+    val atTop by androidx.compose.runtime.remember(list) { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 8 } }
+    val top by animateColorAsState(backgroundColor(isDark).copy(alpha = if (atTop) 0f else 1f), tween(200), label = "top")
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxWidth().height(statusHeight()).background(top))
 }

@@ -95,7 +95,13 @@ object FocusRounds {
         val rounds = chosen.value
         if (rounds.packages.isNotEmpty()) {
             StrictLockManager.add(app, rounds.rules(FocusClock.now()))
-            FocusStatsStore.recordPlannedSession(app, rounds.focus * rounds.count, rounds.packages.size)
+            // Each round on its own, so those that are stopped can be taken back.
+            val wall = System.currentTimeMillis()
+            val starts = (0 until rounds.count).map { wall + it * (rounds.focus + rounds.rest) * 60_000L }
+            starts.forEachIndexed { i, from ->
+                FocusStatsStore.recordPlannedSession(app, rounds.focus, rounds.packages.size, isNew = i == 0, from = from)
+            }
+            prefs.edit().putString("round_starts", starts.joinToString(",")).apply()
         }
         val now = SystemClock.elapsedRealtime()
         started.value = now
@@ -105,6 +111,13 @@ object FocusRounds {
 
     /** Stops the clock and the rounds that haven't begun. A block that is running goes on until its end. */
     fun stop() {
+        val later = prefs.getString("round_starts", null).orEmpty().split(',').mapNotNull { it.toLongOrNull() }
+            .filter { it > System.currentTimeMillis() + 1_000L }
+        if (later.isNotEmpty()) {
+            FocusStatsStore.takeBack(app, later.size * chosen.value.focus)
+            Rewards.forget(app, later.toSet())
+        }
+        prefs.edit().remove("round_starts").apply()
         started.value = null
         prefs.edit().remove("started").apply()
         if (prefs.getBoolean("session", false)) {

@@ -189,7 +189,7 @@ internal fun PauseScreen(isDark: Boolean, packageName: String, seconds: Int, onO
                     }
                 }
                 Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(start = 22.dp, end = 22.dp, top = 14.dp, bottom = 18.dp)) {
-                    if (reason.isNotBlank()) LockText(reason, mainTextColor(isDark), 17, HeadingWeight, align = TextAlign.Start)
+                    if (reason.isNotBlank()) LockText(reason, mainTextColor(isDark), 17, HeadingWeight, align = TextAlign.Start, lines = 6)
                     LockText(
                         when (opened) {
                             0 -> "You haven't opened it today."

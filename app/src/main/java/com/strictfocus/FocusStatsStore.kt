@@ -63,6 +63,18 @@ object FocusStatsStore {
             .apply()
     }
 
+    /** Minutes that were counted ahead and won't be blocked after all. */
+    fun takeBack(context: Context, minutes: Int) {
+        if (minutes <= 0) return
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val key = PREFIX + dayKey()
+        val at = AT + dayKey()
+        prefs.edit()
+            .putInt(key, (prefs.getInt(key, 0) - minutes).coerceAtLeast(0))
+            .putString(at, listOfNotNull(prefs.getString(at, null), "${minuteOfDay()}:-$minutes").joinToString(","))
+            .apply()
+    }
+
     /** The best other day that has its times kept: what it had by this [minute] of the day, and in all. Null before there is one. */
     fun bestByNow(context: Context, minute: Int = minuteOfDay(), today: String = dayKey()): Pair<Int, Int>? {
         val all = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all

@@ -35,6 +35,7 @@ object BlockEnforcer {
         if (at < foregroundAt && foregroundAt <= System.currentTimeMillis()) return
         foreground = packageName
         foregroundAt = at
+        Closing.frontChanged(packageName)
         check(context)
     }
 
@@ -64,6 +65,7 @@ object BlockEnforcer {
     fun coverIfBlocked(context: Context, packageName: String) {
         if (packageName == context.packageName || blockScreenVisible) return
         if (StrictLockManager.blockedUntil(packageName) == null) return
+        if (Closing.isGraced(context, packageName)) return // its extra minute
 
         val wait = lastLaunch + RETRY_MS - SystemClock.uptimeMillis()
         if (wait > 0) {

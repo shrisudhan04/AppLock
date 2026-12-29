@@ -27,6 +27,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -123,6 +125,10 @@ fun SettingsTab(
             }
         }
 
+        FoldPanel(isDark, "Closing countdown", Lucide.Timer, Tone.Teal, open == "closing", Modifier.slideIn(1), { toggle("closing") }) {
+            ClosingSettings(isDark)
+        }
+
         FoldPanel(isDark, "Payment apps", Lucide.Wallet, Tone.Teal, open == "payment", Modifier.slideIn(1), { toggle("payment") }) {
             PaymentSettings(isDark, installed)
         }
@@ -194,6 +200,7 @@ fun SettingsTab(
                 Blend.choose(context, it)
                 Notices.showAgain(context)
             }
+            FontChoice(isDark) { AppFont.choose(context, it) }
             HorizontalDivider(color = lineColor(isDark))
             GrayLine(isDark)
             HorizontalDivider(color = lineColor(isDark))
@@ -207,6 +214,35 @@ fun SettingsTab(
         FoldPanel(isDark, "About Fokus", Lucide.Info, Tone.Blue, open == "about", Modifier.slideIn(6), { toggle("about") }) {
             VersionRow(isDark, update)
         }
+    }
+}
+
+/** How an app that is about to close says so. */
+@Composable
+private fun ClosingSettings(isDark: Boolean) {
+    val context = LocalContext.current
+    var chosen by remember { mutableStateOf(Closing.style(context)) }
+    Note(isDark, "When a daily limit or a block is about to close an app: a word at 5 minutes, a small countdown in the last minute, and large for the last 10 seconds.")
+    Column(Modifier.selectableGroup()) {
+        CountdownStyle.entries.forEachIndexed { i, style ->
+            if (i > 0) HorizontalDivider(color = lineColor(isDark))
+            Row(
+                Modifier.fillMaxWidth().selectable(style == chosen, role = Role.RadioButton) {
+                    chosen = style
+                    Closing.choose(context, style)
+                }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(style.label, color = mainTextColor(isDark), fontSize = 15.sp, fontWeight = LabelWeight, fontFamily = UiFont)
+                    Text(style.why, color = faintColor(isDark), fontSize = 13.sp, fontFamily = UiFont)
+                }
+                if (style == chosen) Icon(Lucide.CircleCheck, contentDescription = null, tint = successColor(isDark), modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+    if (chosen != CountdownStyle.Off) OneButton(isDark, "Preview", ButtonKind.Secondary, Modifier.fillMaxWidth(), tone = Tone.Teal) {
+        if (!Closing.preview(context)) Toasts.show("Turn on Accessibility or Display over other apps first.", isError = true)
     }
 }
 
@@ -333,7 +369,7 @@ private fun BackupSettings(isDark: Boolean, onRestored: () -> Unit) {
             if (found == null) Toasts.show("This isn't a copy of Fokus.", isError = true)
         }
     }
-    SettingLine(isDark, "Save a copy", "Schedules, limits, pauses, groups, sessions and favorites, as one file.") {
+    SettingLine(isDark, "Save a copy", "Schedules, limits, pauses, groups, sessions, favorites and sentences, as one file.") {
         OneButton(isDark, "Save", ButtonKind.Primary, small = true) {
             runCatching { save.launch("Fokus-${dayKey(System.currentTimeMillis())}.json") }
                 .onFailure { Toasts.show("This phone has no app to save files.", isError = true) }
@@ -364,7 +400,7 @@ internal fun RestoreDialog(isDark: Boolean, copy: SavedCopy, onClose: () -> Unit
         Note(isDark, "Saved on " + java.text.SimpleDateFormat("EEE d MMM yyyy", java.util.Locale.getDefault()).format(copy.at) + ", " + formatTime(copy.at) + ".")
         Note(
             isDark, listOf(
-                count(copy.plans.weekly.size, "schedule"), count(copy.plans.limits.size + copy.plans.opens.size, "daily limit"), count(copy.sites.size, "website"), count(copy.plans.groups.size, "group"),
+                count(copy.plans.weekly.size, "schedule"), count(copy.plans.limits.size + copy.plans.opens.size, "daily limit"), count(copy.sites?.size ?: 0, "website"), count(copy.plans.groups.size, "group"),
                 count(copy.sessions.size, "session"), count(copy.favorites.size, "favorite")
             ).joinToString(", ") + ".", mainTextColor(isDark)
         )

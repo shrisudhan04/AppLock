@@ -152,7 +152,7 @@ private fun DrawScope.eye(at: Offset, ink: Color, shut: Boolean) {
     if (shut) drawLine(ink, at - Offset(r * 1.4f, 0f), at + Offset(r * 1.4f, 0f), r * 0.8f, StrokeCap.Round) else drawCircle(ink, r, at)
 }
 
-private fun DrawScope.rabbit(coat: Color, ink: Color, asleep: Boolean, jump: Float) {
+internal fun DrawScope.rabbit(coat: Color, ink: Color, asleep: Boolean, jump: Float) {
     val w = size.width
     val droop = if (asleep) w * 0.14f else -w * 0.06f * jump
     listOf(0.36f, 0.56f).forEach { x -> drawOval(coat, Offset(w * x, w * 0.02f + droop), Size(w * 0.13f, w * 0.4f)) }

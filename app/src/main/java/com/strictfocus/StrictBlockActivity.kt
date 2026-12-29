@@ -221,7 +221,7 @@ internal fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> U
             val head = statusHeight() + 104.dp * large
             val most = maxHeight * 0.56f
             // The icons stand beside the time.
-            val size = if (!hasCards) 60 else if (maxWidth < 360.dp) 40 else 48
+            val size = if (!hasCards) 60 else if (maxWidth < 400.dp) 40 else 48
             Column(Modifier.fillMaxSize()) {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     SunScene(isDark, sky, sunStep(maxWidth, maxHeight - head), { sun * rise.value }, Modifier.fillMaxSize()) {
@@ -234,7 +234,7 @@ internal fun BlockScreen(isDark: Boolean, packageName: String?, onLeave: () -> U
                 }
                 // Where the phone is small or the text is large, this part scrolls; the button always stays in sight.
                 Column(Modifier.heightIn(max = most).verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 10.dp)) {
-                    LockText(reason.ifBlank { "The distractions can wait." }, mainTextColor(isDark), 22, HeadingWeight, align = TextAlign.Start)
+                    LockText(reason.ifBlank { "The distractions can wait." }, mainTextColor(isDark), 22, HeadingWeight, align = TextAlign.Start, lines = 6)
                     Spacer(Modifier.height(2.dp))
                     LockText(note ?: if (reason.isBlank()) "You chose to protect this time." else "Your reason", mutedColor(isDark), 13, align = TextAlign.Start)
                     Spacer(Modifier.height(14.dp))
@@ -341,10 +341,10 @@ internal fun WellDone(isDark: Boolean, onDone: () -> Unit) {
 @Composable
 internal fun LockText(
     text: String, color: Color, size: Int, weight: FontWeight = FontWeight.Normal,
-    font: FontFamily = UiFont, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Center
+    font: FontFamily = UiFont, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Center, lines: Int = 2
 ) = Text(
     text, modifier, color = color, style = LocalTextStyle.current.copy(fontFeatureSettings = "lnum, tnum"), fontSize = size.sp, lineHeight = 1.35.em,
     letterSpacing = if (size >= 22) (-0.01).em else 0.em, fontWeight = weight,
     fontFamily = font, textAlign = align,
-    maxLines = 2, overflow = TextOverflow.Ellipsis
+    maxLines = lines, overflow = TextOverflow.Ellipsis
 )

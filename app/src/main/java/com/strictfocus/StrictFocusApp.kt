@@ -7,6 +7,8 @@ class StrictFocusApp : Application() {
         super.onCreate()
         FocusClock.init(this)
         Blend.init(this)
+        Sentences.init(this)
+        AppFont.init(this)
         PaymentPause.init(this)
         Extras.init(this)
         Plans.init(this)

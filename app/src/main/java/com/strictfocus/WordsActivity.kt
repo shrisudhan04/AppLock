@@ -38,7 +38,8 @@ class WordsActivity : ComponentActivity() {
         val difficult = intent.getBooleanExtra(DIFFICULT, false)
         val say = intent.getBooleanExtra(SAY, false)
         val game = Game.entries.find { it.name == intent.getStringExtra(GAME) }
-        setContent { StrictFocusTheme(isDark) { if (game != null) GameScreen(isDark, game, ::finish) else if (say) SayPage(isDark, ::finish) else if (difficult) DifficultWords(isDark, ::finish) else WordsPage(isDark, onDone = ::finish) } }
+        val sentences = intent.getBooleanExtra(SENTENCES, false)
+        setContent { StrictFocusTheme(isDark) { if (sentences) SentencesPage(isDark, ::finish) else if (game != null) GameScreen(isDark, game, ::finish) else if (say) SayPage(isDark, ::finish) else if (difficult) DifficultWords(isDark, ::finish) else WordsPage(isDark, onDone = ::finish) } }
     }
 
     override fun onResume() {
@@ -58,6 +59,9 @@ class WordsActivity : ComponentActivity() {
 
         private const val SAY = "say"
         private const val GAME = "game"
+        private const val SENTENCES = "sentences"
+
+        fun sentences(context: Context): Intent = Intent(context, WordsActivity::class.java).putExtra(SENTENCES, true)
 
         fun game(context: Context, game: Game): Intent = Intent(context, WordsActivity::class.java).putExtra(GAME, game.name)
 
@@ -116,7 +120,9 @@ internal fun DifficultWords(isDark: Boolean, onDone: () -> Unit) {
     val problem by Speech.problem.collectAsState()
     Surface(Modifier.fillMaxSize(), color = backgroundColor(isDark)) {
         Column(Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
+            val list = androidx.compose.foundation.lazy.rememberLazyListState()
+            Box(Modifier.weight(1f)) {
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 16.dp)) {
                 item { SkyHeader(isDark, Hour.Evening, "Difficult words", if (words.isEmpty()) null else if (words.size == 1) "1 word to win back" else "${words.size} words to win back") }
                 if (words.isEmpty()) item {
                     EmptyState(isDark, Lucide.CircleCheck, "No difficult words", RULE)
@@ -129,6 +135,8 @@ internal fun DifficultWords(isDark: Boolean, onDone: () -> Unit) {
                     }
                     item { Box(Modifier.padding(horizontal = 22.dp, vertical = 12.dp)) { Note(isDark, RULE) } }
                 }
+            }
+            TopCover(isDark, list)
             }
             if (problem != null) Box(Modifier.padding(horizontal = 22.dp)) { Note(isDark, problem!!, warningColor(isDark)) }
             Row(
