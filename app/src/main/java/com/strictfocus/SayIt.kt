@@ -9,12 +9,24 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.util.Locale
@@ -46,31 +58,34 @@ internal fun SayPage(isDark: Boolean, onDone: () -> Unit) {
     val context = LocalContext.current
     val cards by Flashcards.cards.collectAsState()
     val hidden by Flashcards.hidden.collectAsState()
-    val words = remember(cards.isNotEmpty(), hidden) {
-        Flashcards.chosen().filter { it.category in listOf("Nouns", "Verbs", "Adverbs", "Adjectives") }
+    var round by remember { mutableIntStateOf(0) }
+    var only by remember { mutableStateOf<List<WordCard>?>(null) } // those that were missed
+    val words = remember(round, cards.isNotEmpty(), hidden) {
+        only ?: Flashcards.chosen().filter { it.category in listOf("Nouns", "Verbs", "Adverbs", "Adjectives") }
             .shuffled().sortedByDescending { it.known.at > 0 || Flashcards.stateOf(it).at > 0 }.take(10).shuffled()
     }
-    var at by remember { mutableIntStateOf(0) }
+    var at by remember(round, words) { mutableIntStateOf(0) }
+    val missed = remember(round, words) { mutableStateListOf<Pair<WordCard, String>>() }
     var listening by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Said?>(null) }
     var heard by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
-    var right by remember { mutableIntStateOf(0) }
+    var gaveUp by remember { mutableStateOf(false) }
     val card = words.getOrNull(at)
     val wanted = card?.let(::germanWord).orEmpty()
     val now by rememberUpdatedState(wanted)
 
     val ears = remember { if (SpeechRecognizer.isRecognitionAvailable(context)) SpeechRecognizer.createSpeechRecognizer(context) else null }
     DisposableEffect(Unit) {
-        Speech.open()
         ears?.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle) {
                 listening = false
                 val all = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
-                heard = all.firstOrNull().orEmpty()
-                val said = judge(now, all)
-                if (said == Said.Right && result != Said.Right) right++
-                result = said
+                val verdict = judge(now, all)
+                // The reading that decided it, so that what is shown fits what is said about it.
+                heard = all.firstOrNull { judge(now, listOf(it)) == verdict }.orEmpty()
+                result = verdict
+                if (result == Said.Right) Cheer.play(context)
             }
 
             override fun onError(error: Int) {
@@ -93,8 +108,6 @@ internal fun SayPage(isDark: Boolean, onDone: () -> Unit) {
         })
         onDispose {
             ears?.destroy()
-            Speech.stop()
-            Speech.close()
         }
     }
 
@@ -115,46 +128,68 @@ internal fun SayPage(isDark: Boolean, onDone: () -> Unit) {
         if (yes) listen() else problem = "Without the microphone there is nothing to hear."
     }
 
-    fun next() {
+    fun clear() {
         ears?.cancel()
+        Speech.stop()
         listening = false
         result = null
         problem = null
-        at++
+        gaveUp = false
     }
 
-    Surface(Modifier.fillMaxSize(), color = backgroundColor(isDark)) {
-        Column(Modifier.fillMaxSize()) {
-            SkyHeader(isDark, Hour.Morning, "Say it aloud", if (card != null) "${at + 1} of ${words.size}" else null)
-            Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 22.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-                if (card == null) LockText(if (words.isEmpty()) "No words yet. Add some in Deutschly." else "You said $right of ${words.size} right.", mainTextColor(isDark), 22, HeadingWeight)
-                else {
-                    LockText(card.front, mainTextColor(isDark), 30, NumberWeight)
-                    LockText(
-                        when (result) {
-                            Said.Right -> "Right: $wanted"
-                            Said.Article -> "Right word, check the article: $wanted"
-                            Said.Wrong -> "I heard \"$heard\". It is $wanted."
-                            null -> problem ?: if (listening) "Listening…" else if (wanted.substringBefore(' ') in ARTICLES) "Say it in German, with der, die or das." else "Say it in German."
-                        },
-                        if (result == Said.Right) successColor(isDark) else if (result != null || problem != null) warningColor(isDark) else mutedColor(isDark), 15
-                    )
-                    if (result != null) germanOn(card, back = true)?.let { SpeakButton(isDark, it, Tone.Blue, tag = card.id) }
-                }
-            }
-            Column(
-                Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(start = 22.dp, end = 22.dp, bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (card != null) {
-                    OneButton(isDark, if (listening) "Listening…" else "Tap and speak", ButtonKind.Primary, Modifier.fillMaxWidth().height(56.dp), enabled = !listening) {
-                        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen()
-                        else ask.launch(Manifest.permission.RECORD_AUDIO)
-                    }
-                    OneButton(isDark, if (result == null) "Skip" else "Next word", ButtonKind.Secondary, Modifier.fillMaxWidth()) { next() }
-                }
-                OneButton(isDark, "Done", ButtonKind.Ghost, Modifier.fillMaxWidth(), onClick = onDone)
+    if (words.isNotEmpty() && card == null) return RoundEnd(
+        isDark, words.size - missed.size, words.size, missed.map { (word, yours) -> Again(germanWord(word), word.front, yours, germanOn(word, back = true)) }, onDone, cheers = only == null,
+        onMissed = { only = missed.map { it.first }; round++ }
+    ) { only = null; round++ }
+
+    val said = result
+    val answer = if (said == null && !gaveUp) null else Answer(
+        said == Said.Right, AnnotatedString(wanted), if (gaveUp) null else AnnotatedString(heard),
+        if (said == Said.Article) "The word is right. Look at the article." else null, say = card?.let { germanOn(it, back = true) }
+    )
+    PracticePage(
+        isDark, if (card == null) "" else "${at + 1} of ${words.size}", if (card == null) 0f else (at + if (answer != null) 1 else 0) / words.size.toFloat(), onDone, question = Triple(round, words, at),
+        answer = answer, next = if (at == words.size - 1) "See the result" else "Next",
+        onNext = {
+            if (card != null && said != Said.Right) missed.add(card to if (gaveUp) "" else heard)
+            clear()
+            at++
+        },
+        foot = {
+            if (card != null) OneButton(isDark, "I don't know", ButtonKind.Ghost, Modifier.fillMaxWidth()) {
+                clear()
+                gaveUp = true
             }
         }
+    ) {
+        if (card == null) return@PracticePage Helper(isDark, "No words yet. Add some in Deutschly.")
+        Helper(isDark, if (wanted.substringBefore(' ') in ARTICLES) "Say it in German, with der, die or das" else "Say it in German")
+        Large(isDark, card.front)
+        if (said == Said.Right) LockText(wanted, successColor(isDark), 28, HeadingWeight, align = TextAlign.Start)
+        Column(Modifier.fillMaxWidth().padding(top = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (said != Said.Right && !gaveUp) {
+                MicButton(isDark, listening, if (said == null) "Tap and speak" else "Try again") {
+                    if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen()
+                    else ask.launch(Manifest.permission.RECORD_AUDIO)
+                }
+                LockText(
+                    problem ?: if (listening) "Listening…" else if (said == null) "Tap and speak" else "Try again", if (problem != null) warningColor(isDark) else mutedColor(isDark), 15, lines = 6,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+        }
+    }
+}
+
+/** A sun with a microphone; a ring goes out from it while the phone listens. */
+@Composable
+private fun MicButton(isDark: Boolean, listening: Boolean, label: String, onClick: () -> Unit) = Box(contentAlignment = Alignment.Center) {
+    val sun = skyOf(isDark, Hour.Morning).sun
+    if (listening) {
+        val out by rememberInfiniteTransition(label = "listening").animateFloat(0f, 1f, infiniteRepeatable(tween(1_300, easing = LinearEasing)), label = "ring")
+        Canvas(Modifier.size(112.dp)) { drawCircle(sun, size.minDimension / 2 * (1f + 0.35f * out), alpha = 0.5f * (1f - out)) }
+    }
+    TapSurface(onClick, Modifier.size(112.dp).semantics { contentDescription = if (listening) "Listening" else label }, !listening, CircleShape, color = sun) {
+        Box(contentAlignment = Alignment.Center) { Icon(Lucide.Mic, contentDescription = null, tint = onSunColor(isDark), modifier = Modifier.size(38.dp)) }
     }
 }

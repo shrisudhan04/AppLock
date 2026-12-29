@@ -59,6 +59,7 @@ object Speech {
     enum class State { Off, Starting, Ready, NoGerman }
 
     private const val RATE = 0.9f // as in Deutschly
+    private const val SLOW = 0.55f
 
     private lateinit var app: Context
     private val prefs get() = app.getSharedPreferences("strictfocus_flashcards", Context.MODE_PRIVATE)
@@ -116,13 +117,13 @@ object Speech {
     }
 
     /** Says [text] at once, in place of what is being said. */
-    fun say(text: String, tag: String, voice: String? = chosenId.value) {
+    fun say(text: String, tag: String, voice: String? = chosenId.value, slow: Boolean = false) {
         val number = latest.incrementAndGet()
         val sound = app.getSystemService(AudioManager::class.java)
         trouble.value = if (sound.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) "Turn up the media volume to hear it." else null
         speakingNow.value = tag
         lane.launch {
-            val speak = { if (number == latest.get()) speak(text, number, voice) }
+            val speak = { if (number == latest.get()) speak(text, number, voice, slow) }
             if (stateNow.value == State.Ready) return@launch speak()
             waiting = speak
             if (stateNow.value != State.Starting) begin() // the German voice may have been added since
@@ -165,7 +166,6 @@ object Speech {
         list.value = germanVoices(found)
         val speaksGerman = works && (list.value.isNotEmpty() || runCatching { now.isLanguageAvailable(Locale.GERMANY) }.getOrDefault(-1) >= TextToSpeech.LANG_AVAILABLE)
         if (speaksGerman) {
-            now.setSpeechRate(RATE)
             now.setAudioAttributes(
                 AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
             )
@@ -185,15 +185,16 @@ object Speech {
         if (waiting != null) {
             waiting = null
             speakingNow.value = null
-            trouble.value = "This phone has no German voice yet. Tap the voice button to get one."
+            trouble.value = "This phone has no German voice yet. You get one under Words, Categories and voice."
         }
     }
 
-    private fun speak(text: String, number: Int, voice: String?) {
+    private fun speak(text: String, number: Int, voice: String?, slow: Boolean) {
         val now = speech ?: return
         val pick = list.value.find { it.id == voice }
         val said = runCatching {
             if (!use(pick) && now.setLanguage(Locale.GERMANY) < TextToSpeech.LANG_AVAILABLE) use(list.value.firstOrNull())
+            now.setSpeechRate(if (slow) SLOW else RATE)
             now.speak(text, TextToSpeech.QUEUE_FLUSH, null, "$number")
         }.getOrDefault(TextToSpeech.ERROR)
         if (said != TextToSpeech.SUCCESS) ended("$number", failed = true)

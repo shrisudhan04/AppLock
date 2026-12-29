@@ -27,6 +27,13 @@ object Practice {
 
     private fun bare(word: String) = word.trim { !it.isLetterOrDigit() }
 
+    /** The places of [words] in another order, one that doesn't already read right unless there is none. */
+    fun mixed(words: List<String>, random: Random = Random): List<Int> {
+        val places = words.indices.toList()
+        if (words.distinct().size < 2) return places
+        while (true) places.shuffled(random).let { order -> if (order.map { words[it] } != words) return order }
+    }
+
     /** Takes a word out, a longer one if there is one, with others from [other] sentences to choose from; null if there are none. */
     fun gap(german: String, other: List<String>, random: Random = Random): Gap? {
         val words = words(german).map(::bare).filter { it.isNotEmpty() }
@@ -108,10 +115,55 @@ object Practice {
         return kinds[turn % kinds.size]
     }
 
-    /** One to three stars for a round. */
-    fun stars(right: Int, of: Int) = when {
-        right * 10 >= of * 9 -> 3
-        right * 10 >= of * 6 -> 2
-        else -> 1
+    /** The words of the sentence as they are written, marks included, in the places of [Gap.words] and [Mistake.words]; the one [at] a place is swapped. */
+    fun written(german: String, at: Int, by: String): List<String> =
+        german.trim().split(Regex("\\s+")).filter { bare(it).isNotEmpty() }.mapIndexed { i, word -> if (i == at) word.replaceFirst(bare(word), by) else word }
+
+    private val ENDINGS = setOf("", "e", "en", "em", "er", "es", "n", "m", "r", "s")
+
+    private fun dotless(text: String) = text.lowercase().replace('ä', 'a').replace('ö', 'o').replace('ü', 'u')
+
+    /** What tells the two words apart, in a few words; null when they have little to do with each other. Only what was typed can be misspelt. */
+    fun why(yours: String, correct: String, spelling: Boolean = true): String? {
+        val a = bare(yours)
+        val b = bare(correct)
+        val x = plain(a)
+        val y = plain(b)
+        if (x == y || x.isEmpty() || y.isEmpty()) return null
+        if (dotless(a) == dotless(b)) return "Look at the umlaut: $b, not $a."
+        if (CONFUSED.any { x in it && y in it }) return "Here it is $b, not $a."
+        val same = x.commonPrefixWith(y).length
+        // The longest ending they may differ in has two letters.
+        val stem = minOf(same, x.length, y.length)
+        if ((stem downTo maxOf(3, stem - 1)).any { x.drop(it) in ENDINGS && y.drop(it) in ENDINGS }) return "Look at the ending: $b, not $a."
+        if (spelling && y.length >= 4 && apart(x, y) <= if (y.length < 6) 1 else 2) return "Look at the spelling: $b, not $a."
+        return null
+    }
+
+    /** The first thing that is wrong with a whole sentence; null when nothing can be said for certain. */
+    fun whySentence(yours: String, correct: String): String? {
+        val a = yours.trim().split(Regex("\\s+")).filter { plain(it).isNotEmpty() }
+        val b = correct.trim().split(Regex("\\s+")).filter { plain(it).isNotEmpty() }
+        val x = a.map(::plain)
+        val y = b.map(::plain)
+        if (x.isEmpty() || y.isEmpty() || x == y) return null
+        if (x.joinToString("") == y.joinToString("")) return "The letters are right. Look at the spaces."
+        val at = y.indices.firstOrNull { x.getOrNull(it) != y[it] } ?: y.size
+        if (x.sorted() == y.sorted()) return if (at == 0) "The sentence in your list starts with ${bare(b[0])}." else "In the sentence in your list, ${bare(b[at])} comes right after ${bare(b[at - 1])}."
+        if (y.size == x.size + 1 && y.filterIndexed { i, _ -> i != at } == x) return "The word ${bare(b[at])} is missing."
+        if (x.size == y.size + 1 && x.filterIndexed { i, _ -> i != at } == y) return "The word ${bare(a[at])} is one too many."
+        return if (x.size == y.size) why(a[at], b[at]) else null
+    }
+
+    /** How many letters have to be changed, added or left out. */
+    private fun apart(a: String, b: String): Int {
+        var above = IntArray(b.length + 1) { it }
+        for (i in a.indices) {
+            val row = IntArray(b.length + 1)
+            row[0] = i + 1
+            for (j in b.indices) row[j + 1] = minOf(above[j + 1] + 1, row[j] + 1, above[j] + if (a[i] == b[j]) 0 else 1)
+            above = row
+        }
+        return above[b.length]
     }
 }

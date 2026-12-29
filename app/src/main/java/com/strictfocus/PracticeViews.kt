@@ -5,18 +5,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateIntAsState
-import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,27 +20,30 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** The ways to practise sentences. All but the difficult ones start from a button of their own. */
-internal enum class PracticeMode(val title: String, val text: String, val round: Boolean) {
-    Mix("Daily mix", "10 questions of all kinds", true),
-    Build("Build the sentence", "Tap the words into order", false),
-    Gap("Fill the gap", "Pick the missing word", true),
-    Dictation("Dictation", "Listen, then type it", true),
-    Mistake("Find the mistake", "Tap the one wrong word", true),
-    TrueFalse("True or false", "Swipe for 60 seconds", false),
-    Difficult("Difficult sentences", "The ones you missed often", false)
+internal enum class PracticeMode(val title: String, val text: String) {
+    Mix("Daily mix", "10 questions of all kinds"),
+    Build("Build the sentence", "Tap the words into order"),
+    Gap("Fill the gap", "Pick the missing word"),
+    Dictation("Dictation", "Listen, then type it"),
+    Mistake("Find the mistake", "Tap the one wrong word"),
+    TrueFalse("True or false", "Swipe for 60 seconds"),
+    Difficult("Difficult sentences", "The ones you missed often")
 }
 
 private val PracticeMode.tone get() = when (this) {
@@ -80,6 +77,8 @@ private fun Drawing(isDark: Boolean, mode: PracticeMode) {
                 PracticeMode.Mistake -> { bar(7, 14, 17, 9, soft); bar(28, 14, 17, 9, soft); bar(15, 30, 22, 9, ink); bar(11, 34, 30, 2, ink) }
                 // A card pushed to one side or the other.
                 PracticeMode.TrueFalse -> { bar(17, 11, 18, 26, ink); bar(6, 19, 7, 10, soft); bar(39, 19, 7, 10, soft); bar(17, 42, 18, 3, soft) }
+                // A flag.
+                PracticeMode.Difficult -> { bar(15, 11, 4, 31, ink); bar(21, 12, 19, 14, soft) }
                 // A speaker and its waves.
                 else -> { bar(10, 21, 8, 11, ink); bar(18, 14, 7, 25, ink); bar(30, 19, 4, 15, soft); bar(38, 13, 4, 27, soft) }
             }
@@ -87,58 +86,76 @@ private fun Drawing(isDark: Boolean, mode: PracticeMode) {
     }
 }
 
-/** One way to practise, to tap. */
+/** One way to practise, to tap. The daily mix stands out; the others are rows. */
 @Composable
-internal fun PracticeTile(isDark: Boolean, mode: PracticeMode, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) = TapSurface(
-    onClick, modifier.fillMaxWidth().graphicsLayer { alpha = if (enabled) 1f else 0.5f }, enabled, TileShape, color = fieldColor(isDark)
+internal fun PracticeTile(isDark: Boolean, mode: PracticeMode, enabled: Boolean, modifier: Modifier = Modifier, text: String = mode.text, onClick: () -> Unit) = TapSurface(
+    onClick, modifier.fillMaxWidth().graphicsLayer { alpha = if (enabled) 1f else 0.5f }, enabled, TileShape,
+    color = if (mode == PracticeMode.Mix) toneSoft(isDark, Tone.Amber) else androidx.compose.ui.graphics.Color.Transparent
 ) {
-    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(Modifier.padding(horizontal = if (mode == PracticeMode.Mix) 12.dp else 0.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Drawing(isDark, mode)
         Column(Modifier.weight(1f)) {
             LockText(mode.title, mainTextColor(isDark), 16, LabelWeight, align = TextAlign.Start)
-            Note(isDark, mode.text)
+            Note(isDark, text)
         }
         Icon(Lucide.ChevronRight, contentDescription = null, tint = faintColor(isDark), modifier = Modifier.size(18.dp))
     }
 }
 
-/** One word of an answer, coloured by how it did. */
-@Composable
-private fun WordMark(isDark: Boolean, word: String, tone: Tone, said: String) =
-    Box(
-        Modifier.clip(ButtonShape).background(toneFill(isDark, tone)).heightIn(min = 44.dp).semantics(mergeDescendants = true) { stateDescription = said }.padding(horizontal = 18.dp),
-        contentAlignment = Alignment.Center
-    ) { LockText(word, toneOn(isDark, tone), 15, LabelWeight) }
+/** What went wrong in a round, as it is kept: the question's number, its kind, the sentence and what was answered. */
+private class Missed(val turn: Int, val ask: Ask, val id: String, val yours: String) {
+    fun write() = "$turn\n$ask\n$id\n$yours"
+
+    companion object {
+        fun read(text: String) = text.split('\n', limit = 4).let { Missed(it[0].toInt(), Ask.valueOf(it[1]), it[2], it[3]) }
+    }
+}
+
+/** The difficult ones for a round, each once. */
+private fun difficultRound(): List<String> = Sentences.difficult().shuffled().take(Practice.ROUND).map { "${Ask.Build}\n${it.id}" }
 
 /**
- * The practice. A round has [Practice.ROUND] questions, a sun that rises with them and a result at its end;
- * building and the difficult sentences go on for as long as wished.
+ * The practice: a round of [Practice.ROUND] questions with the sun on its way, and at the end what was missed.
+ * The missed ones can be practised once more; that doesn't count again for when they come back.
  */
 @Composable
 internal fun SentencePractice(isDark: Boolean, mode: PracticeMode, onDone: () -> Unit) {
     if (mode == PracticeMode.TrueFalse) return TrueOrFalse(isDark, onDone)
     var round by rememberSaveable { mutableIntStateOf(0) }
+    // The questions of this round when they are known from the start: the difficult ones, or those that were missed.
+    var fixed by rememberSaveable { mutableStateOf(if (mode == PracticeMode.Difficult) difficultRound() else null) }
+    var again by rememberSaveable { mutableStateOf(false) }
     var turn by rememberSaveable(round) { mutableIntStateOf(0) }
-    var score by rememberSaveable(round) { mutableIntStateOf(0) }
+    var kept by rememberSaveable(round) { mutableStateOf(listOf<String>()) }
     var last by remember { mutableStateOf<String?>(null) }
-    if (mode.round && turn >= Practice.ROUND) return Result(isDark, mode, score, { round++ }, onDone)
-
-    val listens = mode == PracticeMode.Mix || mode == PracticeMode.Dictation
-    if (listens) DisposableEffect(Unit) {
-        Speech.open()
-        onDispose {
-            Speech.stop()
-            Speech.close()
+    val of = fixed?.size ?: Practice.ROUND
+    val given = fixed?.getOrNull(turn)?.split('\n', limit = 2)
+    val sentence = remember(round, turn) { if (fixed != null) Sentences.all.value.find { it.id == given?.get(1) } else if (turn < of) Sentences.next(last) else null }
+    // Over when all were asked, or when there is nothing left to ask.
+    if (turn > 0 && (turn >= of || sentence == null)) {
+        val missed = remember(kept) { kept.map(Missed::read) }
+        return RoundEnd(
+            isDark, turn - missed.size, turn,
+            missed.distinctBy { it.id }.mapNotNull { m -> Sentences.all.value.find { it.id == m.id }?.let { Again(it.german, it.english, m.yours) } }, onDone, cheers = !again,
+            onMissed = {
+                fixed = missed.distinctBy { it.id }.map { "${it.ask}\n${it.id}" }
+                again = true
+                round++
+            }
+        ) {
+            fixed = if (mode == PracticeMode.Difficult) difficultRound() else null
+            again = false
+            round++
         }
     }
-    val speech by Speech.state.collectAsState()
 
-    val sentence = remember(round, turn) { if (mode == PracticeMode.Difficult) Sentences.nextDifficult(last) else Sentences.next(last) }
-    val gap = remember(round, turn) { sentence?.let { s -> Practice.gap(s.german, Sentences.all.value.filter { it.id != s.id }.shuffled().take(40).map { it.german }) } }
-    val mistake = remember(round, turn) { sentence?.let { s -> Practice.mistake(s.german, Sentences.all.value.filter { it.id != s.id }.shuffled().take(40).map { it.german }) } }
+    val speech by Speech.state.collectAsState()
+    val others = remember(round, turn) { Sentences.all.value.filter { it.id != sentence?.id }.shuffled().take(40).map { it.german } }
+    val gap = remember(round, turn) { sentence?.let { Practice.gap(it.german, others) } }
+    val mistake = remember(round, turn) { sentence?.let { Practice.mistake(it.german, others) } }
     // Kept from the start of the question: a voice that turns out to be missing must not swap it half way.
     val kind = remember(round, turn) {
-        val asked = when (mode) {
+        val asked = given?.let { Ask.valueOf(it[0]) } ?: when (mode) {
             PracticeMode.Mix -> Practice.mix(turn, speech != Speech.State.NoGerman)
             PracticeMode.Gap -> Ask.Gap
             PracticeMode.Dictation -> Ask.Dictation
@@ -147,162 +164,198 @@ internal fun SentencePractice(isDark: Boolean, mode: PracticeMode, onDone: () ->
         }
         if (asked == Ask.Gap && gap == null || asked == Ask.Mistake && mistake == null) Ask.Build else asked
     }
-    var right by remember(round, turn) { mutableStateOf<Boolean?>(null) } // null until answered
+    var answer by remember(round, turn) { mutableStateOf<Answer?>(null) } // null until answered
+    val words = remember(round, turn) { sentence?.let { Practice.words(it.german) }.orEmpty() }
+    val built = remember(round, turn) { mutableStateListOf<Int>() }
+    var typed by remember(round, turn) { mutableStateOf("") }
     val context = LocalContext.current
-    val shake = remember { Animatable(0f) }
-    fun answer(value: Boolean) {
+    val good = successColor(isDark)
+    val bad = warningColor(isDark)
+
+    /** [yours] is what was answered, [correct] the sentence, both with the difference marked, and [why] what tells them apart. */
+    fun settle(right: Boolean, yours: AnnotatedString? = null, correct: AnnotatedString? = null, why: String? = null) {
         val asked = sentence ?: return
-        if (right != null) return
-        right = value
-        if (value) score++
-        Sentences.answer(asked, value)
-        if (value) Cheer.play(context)
+        if (answer != null) return
+        if (!again) Sentences.answer(asked, right)
+        kept = kept.filter { Missed.read(it).turn != turn } + if (right) emptyList() else listOf(Missed(turn, kind, asked.id, yours?.text.orEmpty()).write())
+        val moves = !right && !again && mode != PracticeMode.Difficult && Sentences.state(asked.id).difficult
+        answer = Answer(
+            right, correct ?: AnnotatedString(asked.german), yours, asked.note.trim().ifEmpty { why },
+            if (moves) "Missed ${SentencePlan.DIFFICULT} times: it moves to your difficult sentences." else null, asked.german
+        )
+        if (right) Cheer.play(context)
     }
-    LaunchedEffect(right) {
-        if (right == false) shake.animateTo(0f, keyframes { durationMillis = 420; -14f at 60; 12f at 140; -8f at 220; 5f at 300 })
-    }
-    // The next question turns up like a card.
-    val flip = remember(round, turn) { Animatable(0f) }
-    LaunchedEffect(flip) { flip.animateTo(1f, tween(380, easing = DaybookEase)) }
-    val sun by animateFloatAsState((turn + if (right != null) 1 else 0) / Practice.ROUND.toFloat(), tween(700, easing = DaybookEase), label = "sun")
 
-    Surface(Modifier.fillMaxSize(), color = backgroundColor(isDark)) {
-        Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).imePadding()) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    if (mode.round) SkyHeader(isDark, Hour.Morning, mode.title, "${turn + 1} of ${Practice.ROUND}", sunny = sun)
-                    else Box(Modifier.padding(start = 22.dp, end = 22.dp, top = statusHeight() + 22.dp)) { LockText(mode.title, mainTextColor(isDark), 26, NumberWeight, align = TextAlign.Start) }
-                    Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp).graphicsLayer {
-                            rotationY = (1f - flip.value) * -70f
-                            alpha = flip.value
-                            translationX = shake.value.dp.toPx()
-                            cameraDistance = 16f * density
-                        },
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        if (sentence == null) Note(isDark, if (mode == PracticeMode.Difficult) "No difficult sentences left." else "Nothing to practise. Switch a category on or import sentences.")
-                        else key(round, turn) {
-                            Note(isDark, listOf(sentence.category, sentence.level).filter { it.isNotBlank() }.joinToString(" · "))
-                            when (kind) {
-                                Ask.Build -> BuildQuestion(isDark, sentence, right, ::answer)
-                                Ask.Gap -> GapQuestion(isDark, sentence, gap!!, right, ::answer)
-                                Ask.Mistake -> MistakeQuestion(isDark, sentence, mistake!!, right, ::answer)
-                                Ask.Dictation -> DictationQuestion(isDark, sentence, right, ::answer)
-                            }
-                            if (right != null) {
-                                if (sentence.note.isNotBlank()) Note(isDark, sentence.note)
-                                if (right == false && Sentences.state(sentence.id).difficult && mode != PracticeMode.Difficult) Note(isDark, "Missed ${SentencePlan.DIFFICULT} times: it moves to your difficult sentences.")
-                            }
-                        }
-                    }
-                }
-                Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (sentence != null) {
-                        if (right == null) OneButton(isDark, "I don't know", ButtonKind.Secondary, Modifier.fillMaxWidth()) { answer(false) }
-                        else OneButton(isDark, if (mode.round && turn == Practice.ROUND - 1) "See the result" else "Next", ButtonKind.Primary, Modifier.fillMaxWidth()) {
-                            Speech.stop()
-                            last = sentence.id
-                            turn++
-                        }
-                    }
-                    OneButton(isDark, "Done", ButtonKind.Ghost, Modifier.fillMaxWidth(), onClick = onDone)
-                }
-            }
-            if (right == true) key(round, turn) { Confetti(isDark, Modifier.matchParentSize()) }
-        }
-    }
-}
-
-/** "Right!" or what it should have been. */
-@Composable
-private fun Verdict(isDark: Boolean, right: Boolean) =
-    LockText(if (right) "Right!" else "Not quite. The correct sentence:", if (right) successColor(isDark) else warningColor(isDark), 17, HeadingWeight, align = TextAlign.Start)
-
-/** The English sentence is shown; the German words are tapped into order. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun BuildQuestion(isDark: Boolean, sentence: Sentence, right: Boolean?, answer: (Boolean) -> Unit) {
-    val words = remember { Practice.words(sentence.german) }
-    val tiles = remember { words.indices.shuffled() }
-    val built = remember { mutableStateListOf<Int>() }
-    // The same word twice may stand either way round.
-    fun tap(i: Int) {
-        built.add(i)
-        if (built.size == words.size) answer(built.map { words[it] } == words)
-    }
-    LockText(sentence.english, mainTextColor(isDark), 22, HeadingWeight, align = TextAlign.Start, lines = 12)
-    // After a miss each word of the answer says whether it stood in its place.
-    val missed = words.indices.filter { built.getOrNull(it)?.let { i -> words[i] } != words[it] }.toSet()
-    if (right == false && built.isNotEmpty()) Note(isDark, "Your answer")
-    FlowRow(Modifier.fillMaxWidth().heightIn(min = if (right == false) 0.dp else 96.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        built.forEachIndexed { at, i ->
-            if (right == null) OneButton(isDark, words[i], ButtonKind.Secondary) { built.remove(i) }
-            else WordMark(isDark, words[i], if (at in missed) Tone.Red else Tone.Green, if (at in missed) "wrong" else "right")
-        }
-    }
-    HorizontalDivider(color = lineColor(isDark))
-    if (right == null) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        tiles.filter { it !in built }.forEach { i -> OneButton(isDark, words[i], ButtonKind.Secondary) { tap(i) } }
-    } else {
-        Verdict(isDark, right)
-        if (!right) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Green where the answer had something else or nothing.
-            words.forEachIndexed { at, word -> WordMark(isDark, word, if (at in missed) Tone.Green else Tone.Gray, if (at in missed) "the correct word here" else "") }
-        }
-    }
-}
-
-/** The German sentence with one word missing, and four to pick from. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun GapQuestion(isDark: Boolean, sentence: Sentence, gap: Gap, right: Boolean?, answer: (Boolean) -> Unit) {
-    var picked by remember { mutableStateOf<String?>(null) }
-    LockText(sentence.english, mutedColor(isDark), 15, align = TextAlign.Start, lines = 12)
-    FlowRow(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        gap.words.forEachIndexed { at, word ->
-            Box(Modifier.align(Alignment.CenterVertically)) {
-                if (at != gap.at) LockText(word, mainTextColor(isDark), 22, HeadingWeight)
-                else if (right == null) Box(Modifier.size(width = 84.dp, height = 36.dp).clip(ButtonShape).background(fieldColor(isDark)).semantics { contentDescription = "missing word" })
-                else WordMark(isDark, word, Tone.Green, "the missing word")
-            }
-        }
-    }
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        gap.choices.forEach { choice ->
-            if (right == null) OneButton(isDark, choice, ButtonKind.Secondary) {
-                picked = choice
-                answer(choice == gap.answer)
-            }
-            else if (choice == picked && right == false) WordMark(isDark, choice, Tone.Red, "your answer, wrong")
-        }
-    }
-    if (right != null) LockText(if (right) "Right!" else "Not quite.", if (right) successColor(isDark) else warningColor(isDark), 17, HeadingWeight, align = TextAlign.Start)
-}
-
-/** One word of the German sentence is wrong; it has to be found. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun MistakeQuestion(isDark: Boolean, sentence: Sentence, mistake: Mistake, right: Boolean?, answer: (Boolean) -> Unit) {
-    var picked by remember { mutableIntStateOf(-1) }
-    LockText(sentence.english, mutedColor(isDark), 15, align = TextAlign.Start, lines = 12)
-    Note(isDark, "One word is wrong. Tap it.", mainTextColor(isDark))
-    FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        mistake.words.forEachIndexed { at, word ->
-            if (right == null) OneButton(isDark, word, ButtonKind.Secondary) {
-                picked = at
-                answer(at == mistake.at)
-            }
-            else WordMark(
-                isDark, word, if (at == mistake.at) Tone.Green else if (at == picked) Tone.Red else Tone.Gray,
-                if (at == mistake.at) "the wrong word" else if (at == picked) "your answer" else ""
+    fun check() {
+        val asked = sentence ?: return
+        if (kind == Ask.Build) {
+            val yours = built.map { words[it] }
+            // The same word twice may stand either way round.
+            settle(
+                yours == words, marked(yours) { i -> yours[i] == words.getOrNull(i) }(bad), marked(words) { i -> words[i] == yours.getOrNull(i) }(good),
+                Practice.whySentence(yours.joinToString(" "), asked.german)
             )
+        } else {
+            val said = typed.trim()
+            val (mine, theirs) = Practice.common(said, asked.german)
+            settle(Practice.same(said, asked.german), marked(said, { mine[it] }, bad), marked(asked.german, { theirs[it] }, good), Practice.whySentence(said, asked.german))
         }
     }
-    if (right != null) {
-        LockText(if (right) "Right!" else "Not quite.", if (right) successColor(isDark) else warningColor(isDark), 17, HeadingWeight, align = TextAlign.Start)
-        Note(isDark, "${mistake.words[mistake.at]} should be ${mistake.correct}.", mainTextColor(isDark))
+
+    PracticePage(
+        isDark, if (sentence == null) "" else "${turn + 1} of $of", if (of == 0) 0f else (turn + if (answer != null) 1 else 0) / of.toFloat(), onDone, question = round to turn,
+        answer = answer, next = if (turn == of - 1) "See the result" else "Next",
+        onNext = {
+            Speech.stop()
+            last = sentence?.id
+            turn++
+        },
+        foot = {
+            if (sentence != null) {
+                if (kind == Ask.Build) OneButton(isDark, "Check", ButtonKind.Primary, Modifier.fillMaxWidth(), enabled = built.size == words.size, onClick = ::check)
+                if (kind == Ask.Dictation) OneButton(isDark, "Check", ButtonKind.Primary, Modifier.fillMaxWidth(), enabled = typed.isNotBlank(), onClick = ::check)
+                OneButton(isDark, "I don't know", ButtonKind.Ghost, Modifier.fillMaxWidth()) { settle(false) }
+            }
+        }
+    ) {
+        if (sentence == null) Helper(isDark, if (mode == PracticeMode.Difficult) "No difficult sentences left." else "Nothing to practise. Switch a category on or import sentences.")
+        else when (kind) {
+            Ask.Build -> {
+                Helper(isDark, "Put it into German")
+                Large(isDark, sentence.english)
+                WordTiles(isDark, words, built, answer)
+            }
+            Ask.Gap -> GapQuestion(isDark, sentence, gap!!, answer) { picked ->
+                val right = picked == gap.answer
+                fun line(word: String, color: Color) = marked(Practice.written(sentence.german, gap.at, word)) { it != gap.at }(color)
+                settle(right, line(picked, bad), line(gap.answer, good), Practice.why(picked, gap.answer, spelling = false))
+            }
+            Ask.Mistake -> MistakeQuestion(isDark, sentence, mistake!!, answer) { at ->
+                settle(
+                    at == mistake.at, AnnotatedString("tapped ${mistake.words[at]}"), marked(Practice.written(sentence.german, mistake.at, mistake.correct)) { it != mistake.at }(good),
+                    "Here it is ${mistake.correct}, not ${mistake.words[mistake.at]}."
+                )
+            }
+            Ask.Dictation -> DictationQuestion(isDark, sentence, typed, answer) { typed = it }
+        }
     }
+}
+
+/** The words as a line in which those that are not [right] stand out in the color given then. */
+internal fun marked(words: List<String>, right: (Int) -> Boolean): (Color) -> AnnotatedString = { color ->
+    buildAnnotatedString {
+        words.forEachIndexed { i, word ->
+            if (i > 0) append(' ')
+            if (right(i)) append(word) else withStyle(SpanStyle(color = color, fontWeight = NumberWeight, textDecoration = TextDecoration.Underline)) { append(word) }
+        }
+    }
+}
+
+/** A word to tap. */
+@Composable
+private fun WordTile(isDark: Boolean, word: String, size: Int = 17, onClick: () -> Unit) = TapSurface(onClick, Modifier.heightIn(min = 46.dp), shape = ButtonShape, color = fieldColor(isDark)) {
+    Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.Center) { LockText(word, mainTextColor(isDark), size, LabelWeight) }
+}
+
+/** One word of an answer, and in words too how it did. */
+@Composable
+private fun WordMark(isDark: Boolean, word: String, right: Boolean) = Box(
+    Modifier.clip(ButtonShape).background(toneSoft(isDark, if (right) Tone.Green else Tone.Amber)).heightIn(min = 46.dp).semantics(mergeDescendants = true) { stateDescription = if (right) "in its place" else "not in its place" }
+        .padding(horizontal = 14.dp, vertical = 6.dp),
+    contentAlignment = Alignment.Center
+) { Text(word, color = toneColor(isDark, if (right) Tone.Green else Tone.Amber), fontSize = 17.sp, fontWeight = LabelWeight, fontFamily = UiFont, textDecoration = if (right) null else TextDecoration.Underline) }
+
+/** The [words] are tapped from below into the line above; a tap there takes one back. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun WordTiles(isDark: Boolean, words: List<String>, built: MutableList<Int>, answer: Answer?) {
+    val tiles = remember(words) { Practice.mixed(words) }
+    val row = Arrangement.spacedBy(8.dp)
+    if (answer == null || built.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = if (answer == null) 46.dp else 0.dp), horizontalArrangement = row, verticalArrangement = row) {
+        built.toList().forEachIndexed { at, i -> if (answer == null) WordTile(isDark, words[i]) { built.remove(i) } else WordMark(isDark, words[i], words[i] == words[at]) }
+    }
+    if (answer == null) {
+        HorizontalDivider(color = lineColor(isDark))
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = row, verticalArrangement = row) {
+            tiles.filter { it !in built }.forEach { i -> WordTile(isDark, words[i]) { if (i !in built) built.add(i) } }
+        }
+    }
+}
+
+/** The German sentence with one word missing, and four to pick from. The answer goes into the line. */
+@Composable
+private fun GapQuestion(isDark: Boolean, sentence: Sentence, gap: Gap, answer: Answer?, onPick: (String) -> Unit) {
+    val hole = "\u00A0".repeat(9)
+    val good = successColor(isDark)
+    val line = mutedColor(isDark)
+    Helper(isDark, sentence.english)
+    Large(
+        isDark, buildAnnotatedString {
+            sentence.german.trim().split(Regex("\\s+")).filter { it.any(Char::isLetterOrDigit) }.forEachIndexed { i, word ->
+                if (i > 0) append(' ')
+                if (i != gap.at) append(word) else {
+                    append(word.substringBefore(gap.answer))
+                    withStyle(SpanStyle(color = if (answer == null) line else good, textDecoration = TextDecoration.Underline)) { append(if (answer == null) hole else gap.answer) }
+                    append(word.substringAfter(gap.answer))
+                }
+            }
+        }, if (answer == null) Modifier.semantics { contentDescription = Practice.written(sentence.german, gap.at, "missing word").joinToString(" ") } else Modifier
+    )
+    if (answer == null) Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        gap.choices.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { choice ->
+                    TapSurface({ onPick(choice) }, Modifier.weight(1f).heightIn(min = 56.dp), shape = TileShape, color = fieldColor(isDark)) {
+                        Box(Modifier.padding(10.dp), contentAlignment = Alignment.Center) { LockText(choice, mainTextColor(isDark), 17, LabelWeight) }
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** One word of the German sentence is wrong; it has to be found. The correct one is then written above it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MistakeQuestion(isDark: Boolean, sentence: Sentence, mistake: Mistake, answer: Answer?, onPick: (Int) -> Unit) {
+    val shown = remember { Practice.written(sentence.german, mistake.at, mistake.words[mistake.at]) }
+    val size = if (sentence.german.length <= 60) 24 else 20
+    Helper(isDark, "One word is wrong. Tap it.", mainTextColor(isDark))
+    FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        shown.forEachIndexed { at, word ->
+            Box(Modifier.align(Alignment.Bottom)) {
+                if (answer == null) WordTile(isDark, word, size) { onPick(at) }
+                else Column(Modifier.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val wrong = at == mistake.at
+                    if (wrong) LockText(mistake.correct, successColor(isDark), size - 4, NumberWeight)
+                    Text(
+                        word, color = if (wrong) mutedColor(isDark) else mainTextColor(isDark), fontSize = size.sp, fontWeight = LabelWeight, fontFamily = UiFont,
+                        textDecoration = if (wrong) TextDecoration.LineThrough else null, modifier = if (wrong) Modifier.semantics { stateDescription = "the wrong word" } else Modifier
+                    )
+                }
+            }
+        }
+    }
+    Helper(isDark, sentence.english)
+}
+
+/** The German sentence is said and has to be typed. */
+@Composable
+private fun DictationQuestion(isDark: Boolean, sentence: Sentence, typed: String, answer: Answer?, onType: (String) -> Unit) {
+    if (answer != null) {
+        Helper(isDark, sentence.english)
+        return Large(isDark, sentence.german)
+    }
+    val problem by Speech.problem.collectAsState()
+    LaunchedEffect(Unit) { Speech.say(sentence.german, WORD) }
+    Helper(isDark, "Type what you hear")
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ListenButton(isDark, sentence.german, 104.dp)
+        OneButton(isDark, "Slower", ButtonKind.Ghost) { Speech.say(sentence.german, WORD, slow = true) }
+    }
+    problem?.let { Note(isDark, it, warningColor(isDark)) }
+    OneField(isDark, typed, "The German sentence", "Your sentence", onChange = onType)
 }
 
 private const val SECONDS = 60
@@ -314,155 +367,71 @@ private fun TrueOrFalse(isDark: Boolean, onDone: () -> Unit) {
     var round by remember { mutableIntStateOf(0) }
     var left by remember(round) { mutableIntStateOf(SECONDS) }
     var asked by remember(round) { mutableIntStateOf(0) }
-    var score by remember(round) { mutableIntStateOf(0) }
-    var said by remember(round) { mutableStateOf<Boolean?>(null) } // how the last one went
-    val claim = remember(round, asked) { sentences.randomOrNull()?.let { Practice.claim(it, List(20) { sentences.random() }) } }
+    var given by remember(round) { mutableIntStateOf(0) }
+    var said by remember(round) { mutableStateOf<String?>(null) } // how the last one went
+    var well by remember(round) { mutableStateOf(false) }
+    val missed = remember(round) { mutableStateListOf<Pair<Sentence, String>>() }
+    // The sentence itself is kept with it: a wrong meaning is no help afterwards.
+    val claim = remember(round, asked) { sentences.randomOrNull()?.let { it to Practice.claim(it, List(20) { sentences.random() }) } }
     LaunchedEffect(round) {
-        while (left > 0) {
+        while (claim != null && left > 0) {
             delay(1000)
             left--
         }
     }
     val drag = remember(round, asked) { Animatable(0f) }
-    val enter = remember(round, asked) { Animatable(0.9f) }
-    LaunchedEffect(enter) { enter.animateTo(1f, tween(180, easing = DaybookEase)) }
     val scope = rememberCoroutineScope()
     var busy by remember(round, asked) { mutableStateOf(false) }
     val context = LocalContext.current
     fun put(truth: Boolean) {
-        val now = claim ?: return
+        val (sentence, now) = claim ?: return
         if (busy || left == 0) return
         busy = true
-        val good = truth == now.truth
-        said = good
-        if (good) score++
-        if (good) Cheer.play(context)
+        well = truth == now.truth
+        said = if (well) "Right" else if (now.truth) "It was true" else "It was false"
+        given++
+        if (well) Cheer.play(context) else missed.add(sentence to if (truth) "true for \u201C${now.english}\u201D" else "false, but it fits")
         scope.launch {
             drag.animateTo(if (truth) 1200f else -1200f, tween(220))
             asked++
         }
     }
-    Surface(Modifier.fillMaxSize(), color = backgroundColor(isDark)) {
-        Box(Modifier.fillMaxSize()) {
-            Column(
-                Modifier.fillMaxSize().padding(top = statusHeight() + 22.dp).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 22.dp, end = 22.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                LockText("True or false", mainTextColor(isDark), 26, NumberWeight, align = TextAlign.Start)
-                Note(isDark, if (claim == null) "Nothing to practise. Switch a category on or import sentences." else if (left > 0) "$left seconds · $score right" else "Time is up.")
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    if (claim != null && left > 0) Column(
-                        Modifier.fillMaxWidth().graphicsLayer {
-                            translationX = drag.value
-                            rotationZ = drag.value / 60f
-                            scaleX = enter.value
-                            scaleY = enter.value
-                        }.pointerInput(round, asked) {
-                            detectHorizontalDragGestures(onDragEnd = {
-                                if (drag.value > 90.dp.toPx()) put(true)
-                                else if (drag.value < -90.dp.toPx()) put(false)
-                                else scope.launch { drag.animateTo(0f, tween(180)) }
-                            }) { change, amount ->
-                                change.consume()
-                                if (!busy) scope.launch { drag.snapTo(drag.value + amount) }
-                            }
-                        }.clip(TileShape).background(fieldColor(isDark)).padding(22.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        LockText(claim.german, mainTextColor(isDark), 22, HeadingWeight, lines = 12)
-                        HorizontalDivider(color = lineColor(isDark))
-                        LockText(claim.english, mutedColor(isDark), 17, lines = 12)
-                    }
-                    if (claim != null && left == 0) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LockText("$score of $asked", mainTextColor(isDark), 40, NumberWeight)
-                        Note(isDark, "right in one minute")
-                    }
-                }
-                said?.let { if (left > 0) LockText(if (it) "Right!" else "Wrong", if (it) successColor(isDark) else warningColor(isDark), 17, HeadingWeight, modifier = Modifier.fillMaxWidth()) }
-                if (claim != null) {
-                    if (left > 0) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OneButton(isDark, "False", ButtonKind.Secondary, Modifier.weight(1f), tone = Tone.Red) { put(false) }
-                        OneButton(isDark, "True", ButtonKind.Secondary, Modifier.weight(1f), tone = Tone.Green) { put(true) }
-                    } else OneButton(isDark, "Again", ButtonKind.Primary, Modifier.fillMaxWidth()) { round++ }
-                }
-                OneButton(isDark, "Done", ButtonKind.Ghost, Modifier.fillMaxWidth(), onClick = onDone)
-            }
-            if (left == 0 && score > 0 && score == asked) Confetti(isDark, Modifier.matchParentSize())
-        }
-    }
-}
-
-/** The German sentence is said and has to be typed. */
-@Composable
-private fun DictationQuestion(isDark: Boolean, sentence: Sentence, right: Boolean?, answer: (Boolean) -> Unit) {
-    var typed by remember { mutableStateOf("") }
-    val speaking by Speech.speaking.collectAsState()
-    val problem by Speech.problem.collectAsState()
-    fun say() = Speech.say(sentence.german, sentence.id)
-    LaunchedEffect(Unit) { say() }
-    OneButton(isDark, if (speaking == sentence.id) "Playing…" else "Play the sentence", ButtonKind.Secondary, Modifier.fillMaxWidth(), icon = Lucide.Volume) { say() }
-    problem?.let { Note(isDark, it, warningColor(isDark)) }
-    if (right == null) {
-        OneField(isDark, typed, "Type what you hear", "Your sentence") { typed = it }
-        OneButton(isDark, "Check", ButtonKind.Primary, Modifier.fillMaxWidth(), enabled = typed.isNotBlank()) { answer(Practice.same(typed, sentence.german)) }
-    } else {
-        val marks = remember { Practice.common(typed.trim(), sentence.german) }
-        if (!right && typed.isNotBlank()) {
-            Note(isDark, "Your answer, wrong letters in red")
-            Marked(isDark, typed.trim(), marks.first, toneColor(isDark, Tone.Red))
-        }
-        Verdict(isDark, right)
-        Marked(isDark, sentence.german, if (right) BooleanArray(sentence.german.length) { true } else marks.second, successColor(isDark))
-        Note(isDark, sentence.english)
-    }
-}
-
-/** Text with the letters that are not [shared] standing out. */
-@Composable
-private fun Marked(isDark: Boolean, text: String, shared: BooleanArray, color: androidx.compose.ui.graphics.Color) {
-    val line = buildAnnotatedString {
-        text.forEachIndexed { i, c ->
-            if (shared[i] || !c.isLetterOrDigit()) append(c)
-            else withStyle(SpanStyle(color = color, fontWeight = NumberWeight, background = color.copy(alpha = 0.18f))) { append(c) }
-        }
-    }
-    Text(line, color = mainTextColor(isDark), fontSize = 20.sp, fontFamily = UiFont)
-}
-
-/** The end of a round: the score counts up and the stars come one by one. */
-@Composable
-private fun Result(isDark: Boolean, mode: PracticeMode, score: Int, again: () -> Unit, onDone: () -> Unit) {
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { shown = true }
-    val count by animateIntAsState(if (shown) score else 0, tween(900, easing = DaybookEase), label = "score")
-    val stars = Practice.stars(score, Practice.ROUND)
-    Surface(Modifier.fillMaxSize(), color = backgroundColor(isDark)) {
-        Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    SkyHeader(isDark, Hour.Morning, "Round finished", mode.title, sunny = score / Practice.ROUND.toFloat())
-                    Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Row(Modifier.semantics(mergeDescendants = true) { contentDescription = "$stars of 3 stars" }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            repeat(3) { i ->
-                                val grow = remember { Animatable(0f) }
-                                LaunchedEffect(Unit) { grow.animateTo(1f, tween(420, 500 + i * 260, DaybookEase)) }
-                                Icon(
-                                    if (i < stars) Lucide.StarFilled else Lucide.Star, contentDescription = null,
-                                    tint = if (i < stars) sunColor(isDark) else faintColor(isDark),
-                                    modifier = Modifier.size(52.dp).graphicsLayer { scaleX = grow.value; scaleY = grow.value; rotationZ = (1f - grow.value) * -90f }
-                                )
-                            }
-                        }
-                        LockText("$count of ${Practice.ROUND}", mainTextColor(isDark), 40, NumberWeight)
-                        Note(isDark, when (stars) { 3 -> "Excellent work."; 2 -> "Good round."; else -> "The missed ones come back, so you get another go." })
-                    }
-                }
-                Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OneButton(isDark, "Another round", ButtonKind.Primary, Modifier.fillMaxWidth(), onClick = again)
-                    OneButton(isDark, "Done", ButtonKind.Ghost, Modifier.fillMaxWidth(), onClick = onDone)
+    if (claim != null && left == 0) return RoundEnd(
+        isDark, given - missed.size, given, missed.distinctBy { it.first.id }.map { (sentence, yours) -> Again(sentence.german, sentence.english, yours) }, onDone,
+        text = if (given == 0) null else "right in one minute"
+    ) { round++ }
+    PracticePage(
+        isDark, if (claim == null) "" else "$left s", 1f - left / SECONDS.toFloat(), onDone, question = round to asked, quick = true, speaks = false, foot = {
+            if (claim != null) {
+                LockText(said ?: " ", if (well) successColor(isDark) else warningColor(isDark), 17, HeadingWeight, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OneButton(isDark, "False", ButtonKind.Secondary, Modifier.weight(1f).height(56.dp)) { put(false) }
+                    OneButton(isDark, "True", ButtonKind.Secondary, Modifier.weight(1f).height(56.dp)) { put(true) }
                 }
             }
-            if (stars == 3) Confetti(isDark, Modifier.matchParentSize())
+        }
+    ) {
+        if (claim == null) return@PracticePage Helper(isDark, "Nothing to practise. Switch a category on or import sentences.")
+        Helper(isDark, "Does the meaning fit?")
+        Column(
+            Modifier.fillMaxWidth().graphicsLayer {
+                translationX = drag.value
+                rotationZ = drag.value / 60f
+            }.pointerInput(round, asked) {
+                detectHorizontalDragGestures(onDragEnd = {
+                    if (drag.value > 90.dp.toPx()) put(true)
+                    else if (drag.value < -90.dp.toPx()) put(false)
+                    else if (!busy) scope.launch { drag.animateTo(0f, tween(180)) }
+                }) { change, amount ->
+                    change.consume()
+                    if (!busy) scope.launch { drag.snapTo(drag.value + amount) }
+                }
+            }.clip(TileShape).background(fieldColor(isDark)).padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Large(isDark, claim.second.german)
+            HorizontalDivider(color = lineColor(isDark))
+            LockText(claim.second.english, mutedColor(isDark), 17, align = TextAlign.Start, lines = 12)
         }
     }
 }

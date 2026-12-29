@@ -9,16 +9,19 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -28,7 +31,7 @@ import kotlinx.coroutines.withContext
 
 private fun count(n: Int, one: String) = if (n == 1) "1 $one" else "$n ${one}s"
 
-/** The part on the Today page that opens the sentences. */
+/** The part on the Practice page that opens the sentences. */
 @Composable
 internal fun SentencesCard(isDark: Boolean, total: Int, seen: Int, onOpen: () -> Unit) = TimerCard(isDark) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -40,7 +43,7 @@ internal fun SentencesCard(isDark: Boolean, total: Int, seen: Int, onOpen: () ->
     }
 }
 
-/** The list, the categories, the Excel file in and the template out, and from here the practice. */
+/** The ways to practise and the categories. What is done with Excel files is behind the three dots. */
 @Composable
 internal fun SentencesPage(isDark: Boolean, onDone: () -> Unit) {
     var practising by rememberSaveable { mutableStateOf<PracticeMode?>(null) }
@@ -86,65 +89,94 @@ internal fun SentencesPage(isDark: Boolean, onDone: () -> Unit) {
         }
     }
 
+    val importFile = {
+        runCatching { open.launch(arrayOf(Xlsx.TYPE, "application/octet-stream")) }
+            .onFailure { Toasts.show("This phone has no app to choose files.", isError = true) }
+        Unit
+    }
+    val exportFile = {
+        runCatching { export.launch("Fokus-my-sentences.xlsx") }
+            .onFailure { Toasts.show("This phone has no app to save files.", isError = true) }
+        Unit
+    }
+    val saveTemplate = {
+        runCatching { template.launch("Fokus-sentences.xlsx") }
+            .onFailure { Toasts.show("This phone has no app to save files.", isError = true) }
+        Unit
+    }
+
     val shownAt = remember { android.os.SystemClock.uptimeMillis() }
     CompositionLocalProvider(LocalPageShownAt provides shownAt) { Surface(Modifier.fillMaxSize(), color = backgroundColor(isDark)) {
         Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
-                val list = rememberLazyListState()
-                Box(Modifier.weight(1f)) {
-                    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 16.dp)) {
-                        item {
-                            SkyHeader(isDark, Hour.Morning, "Sentences", if (all.isEmpty()) null else "$seen of $total seen" + if (Sentences.round > 1) ", round ${Sentences.round}" else "")
-                        }
-                        item {
-                            Column(Modifier.padding(horizontal = 22.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                if (all.isEmpty()) Note(isDark, "Get the template, fill in your sentences in Excel, then import the file.")
-                                else {
-                                    PracticeMode.entries.filter { it != PracticeMode.Difficult }.forEach { mode ->
-                                        PracticeTile(isDark, mode, total > difficult, Modifier.slideIn(mode.ordinal)) { practising = mode }
-                                    }
-                                    if (difficult > 0) OneButton(isDark, "Difficult sentences ($difficult)", ButtonKind.Secondary, Modifier.fillMaxWidth()) { practising = PracticeMode.Difficult }
-                                }
-                                OneButton(isDark, "Import Excel", if (all.isEmpty()) ButtonKind.Primary else ButtonKind.Secondary, Modifier.fillMaxWidth()) {
-                                    runCatching { open.launch(arrayOf(Xlsx.TYPE, "application/octet-stream")) }
-                                        .onFailure { Toasts.show("This phone has no app to choose files.", isError = true) }
-                                }
-                                if (all.isNotEmpty()) OneButton(isDark, "Export Excel", ButtonKind.Secondary, Modifier.fillMaxWidth()) {
-                                    runCatching { export.launch("Fokus-my-sentences.xlsx") }
-                                        .onFailure { Toasts.show("This phone has no app to save files.", isError = true) }
-                                }
-                                OneButton(isDark, "Get the template", ButtonKind.Secondary, Modifier.fillMaxWidth()) {
-                                    runCatching { template.launch("Fokus-sentences.xlsx") }
-                                        .onFailure { Toasts.show("This phone has no app to save files.", isError = true) }
-                                }
-                            }
-                        }
-                        items(categories, key = { it.first }) { (category, size) ->
-                            Column(Modifier.padding(horizontal = 22.dp)) {
-                                HorizontalDivider(color = lineColor(isDark))
-                                Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Column(Modifier.weight(1f)) {
-                                        LockText(category, mainTextColor(isDark), 15, LabelWeight, align = TextAlign.Start)
-                                        Note(isDark, count(size, "sentence"))
-                                    }
-                                    OneSwitch(isDark, category !in off, category) { Sentences.show(category, it) }
-                                }
-                            }
-                        }
-                        if (all.isNotEmpty()) item {
-                            Box(Modifier.padding(horizontal = 22.dp, vertical = 8.dp)) {
-                                OneButton(isDark, "Remove all sentences", ButtonKind.Ghost, tone = Tone.Red) { removing = true }
+            val list = rememberLazyListState()
+            val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
+                item {
+                    SkyHeader(
+                        isDark, Hour.Morning, "Sentences", if (all.isEmpty()) null else "$seen of $total seen" + if (Sentences.round > 1) ", round ${Sentences.round}" else "",
+                        sunny = if (total == 0) 0.5f else 0.3f + 0.7f * seen / total, bar = true
+                    )
+                }
+                if (all.isEmpty()) item {
+                    Column(Modifier.padding(horizontal = 22.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Note(isDark, "Get the template, fill in your sentences in Excel, then import the file.")
+                        OneButton(isDark, "Import Excel", ButtonKind.Primary, Modifier.fillMaxWidth(), onClick = importFile)
+                        OneButton(isDark, "Get the template", ButtonKind.Secondary, Modifier.fillMaxWidth(), onClick = saveTemplate)
+                    }
+                } else {
+                    item {
+                        Column(Modifier.padding(horizontal = 22.dp, vertical = 8.dp)) {
+                            PracticeMode.entries.filter { it != PracticeMode.Difficult || difficult > 0 }.forEach { mode ->
+                                if (mode.ordinal > 1) HorizontalDivider(color = lineColor(isDark))
+                                PracticeTile(
+                                    isDark, mode, mode == PracticeMode.Difficult || total > difficult, Modifier.slideIn(mode.ordinal),
+                                    if (mode == PracticeMode.Difficult) "$difficult to go over" else mode.text
+                                ) { practising = mode }
+                                if (mode == PracticeMode.Mix) Spacer(Modifier.height(8.dp))
                             }
                         }
                     }
-                    TopCover(isDark, list)
+                    item {
+                        Box(Modifier.padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 6.dp)) {
+                            LockText("Categories", mainTextColor(isDark), 17, HeadingWeight, align = TextAlign.Start)
+                        }
+                    }
                 }
-                OneButton(
-                    isDark, "Done", ButtonKind.Secondary,
-                    Modifier.windowInsetsPadding(WindowInsets.navigationBars).fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 18.dp), onClick = onDone
-                )
+                itemsIndexed(categories, key = { _, it -> it.first }) { i, (category, size) ->
+                    Column(Modifier.padding(horizontal = 22.dp)) {
+                        if (i > 0) HorizontalDivider(color = lineColor(isDark))
+                        Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                LockText(category, mainTextColor(isDark), 15, LabelWeight, align = TextAlign.Start)
+                                Note(isDark, count(size, "sentence"))
+                            }
+                            OneSwitch(isDark, category !in off, category) { Sentences.show(category, it) }
+                        }
+                    }
+                }
             }
-            ToastHost(isDark, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 84.dp))
+            PageBar(isDark, "Sentences", list, onDone) {
+                Box {
+                    var menu by remember { mutableStateOf(false) }
+                    OneIconButton(isDark, Lucide.More, "More options", Modifier.size(40.dp), size = 22.dp, tint = mainTextColor(isDark)) { menu = true }
+                    DropdownMenu(menu, { menu = false }, shape = TileShape, containerColor = surfaceColor(isDark)) {
+                        @Composable
+                        fun choice(text: String, icon: ImageVector, color: Color = mainTextColor(isDark), onClick: () -> Unit) = DropdownMenuItem(
+                            text = { LockText(text, color, 15, align = TextAlign.Start) },
+                            leadingIcon = { Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp)) },
+                            onClick = {
+                                menu = false
+                                onClick()
+                            }
+                        )
+                        choice("Import Excel", Lucide.Download, onClick = importFile)
+                        if (all.isNotEmpty()) choice("Export Excel", Lucide.Upload, onClick = exportFile)
+                        choice("Get the template", Lucide.Save, onClick = saveTemplate)
+                        if (all.isNotEmpty()) choice("Remove all sentences", Lucide.Trash, toneColor(isDark, Tone.Red)) { removing = true }
+                    }
+                }
+            }
+            ToastHost(isDark, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp))
         }
     } }
 

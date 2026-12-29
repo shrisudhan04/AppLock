@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.min
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.cos
@@ -215,10 +217,13 @@ internal fun DrawScope.sunClock(sky: Sky, at: Offset, r: Float, left: Float) {
 @Composable
 internal fun statusHeight(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
-/** The top of a page: its name in the sky, and the sun that comes up beside it. [sunny] says how high it stands, 0 to 1. */
+/** How high a [PageBar] is, below the phone's own bar. */
+internal val BAR_HIGH = 44.dp
+
+/** The top of a page: its name in the sky, and the sun that comes up beside it. [sunny] says how high it stands, 0 to 1; [bar] leaves room for a [PageBar]. */
 @Composable
 internal fun SkyHeader(
-    isDark: Boolean, hour: Hour, title: String, text: String? = null, big: Boolean = false, sunny: Float = 1f, ghost: Float? = null, end: (@Composable BoxScope.() -> Unit)? = null
+    isDark: Boolean, hour: Hour, title: String, text: String? = null, big: Boolean = false, sunny: Float = 1f, ghost: Float? = null, bar: Boolean = false, end: (@Composable BoxScope.() -> Unit)? = null
 ) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val sky = skyOf(isDark, hour)
     val ground = backgroundColor(isDark)
@@ -238,7 +243,7 @@ internal fun SkyHeader(
         land(sky, ground, size.height, one)
     }) {
         Column(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = step * 62, top = statusHeight() + 20.dp, bottom = step * HILLS + 6.dp)
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = step * 62, top = statusHeight() + if (bar) BAR_HIGH + 10.dp else 20.dp, bottom = step * HILLS + 6.dp)
                 .heightIn(min = step * 22)
         ) {
             Text(
@@ -268,6 +273,32 @@ private fun DrawScope.birds(color: Color, flown: Float, one: Float) {
             quadraticTo(x + wide / 2, y - one, x + wide, y - wing)
         }
         drawPath(bird, color, alpha = seen, style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx(), cap = StrokeCap.Round))
+    }
+}
+
+/** Back at the left and [end] at the right, over a [SkyHeader]. The page's name joins them once the header is scrolled away. */
+@Composable
+internal fun PageBar(isDark: Boolean, title: String, list: androidx.compose.foundation.lazy.LazyListState, onBack: () -> Unit, end: @Composable () -> Unit = {}) {
+    val away = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.roundToPx() }
+    val under = with(androidx.compose.ui.platform.LocalDensity.current) { 6.dp.roundToPx() }
+    // The bar is covered as soon as the name comes near the arrow, and takes over the name when it is gone.
+    val covered by remember(list) { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > under } }
+    val gone by remember(list) { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > away } }
+    val cover by androidx.compose.animation.core.animateFloatAsState(if (covered) 1f else 0f, tween(120), label = "bar")
+    val name by androidx.compose.animation.core.animateFloatAsState(if (gone) 1f else 0f, tween(200), label = "name")
+    val ground = backgroundColor(isDark)
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth().drawBehind { drawRect(ground, alpha = cover) }
+            // What lies hidden behind it can't be tapped.
+            .then(if (covered) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier)
+            .padding(start = 10.dp, end = 10.dp, top = statusHeight() + 4.dp).height(BAR_HIGH - 4.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+    ) {
+        OneIconButton(isDark, Lucide.ArrowLeft, "Back", Modifier.size(40.dp), size = 22.dp, tint = mainTextColor(isDark), onClick = onBack)
+        Box(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+            if (gone) Text(title, color = mainTextColor(isDark).copy(alpha = name), fontSize = 17.sp, maxLines = 1, fontWeight = LabelWeight, fontFamily = UiFont)
+        }
+        end()
     }
 }
 

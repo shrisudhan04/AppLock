@@ -21,6 +21,9 @@ object Lucide {
         "M5 10h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"
     ) }
     val Smartphone by lazy { icon("Smartphone", "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z", "M12 18h.01") }
+    val More by lazy { icon("EllipsisVertical", "M12 5h.01", "M12 12h.01", "M12 19h.01") }
+    val Upload by lazy { icon("Upload", "M12 3v12", "m17 8-5-5-5 5", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4") }
+    val Trash by lazy { icon("Trash", "M3 6h18", "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6", "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2") }
     val ArrowLeft by lazy { icon("ArrowLeft", "m12 19-7-7 7-7", "M19 12H5") }
     val ArrowUp by lazy { icon("ArrowUp", "m5 12 7-7 7 7", "M12 19V5") }
     val ArrowRight by lazy { icon("ArrowRight", "M5 12h14", "m12 5 7 7-7 7") }
@@ -294,6 +297,7 @@ object Lucide {
         "M4 9a5 5 0 0 1 8 4 5 5 0 0 1-8-4",
         "M5 21h14"
     ) }
+    val Mic by lazy { icon("Mic", "M12 19v3", "M19 10v2a7 7 0 0 1-14 0v-2", "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z") }
     val Lightbulb by lazy { icon("Lightbulb",
         "M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5",
         "M9 18h6",

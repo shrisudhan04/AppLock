@@ -28,7 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** The words at any time, without a blocked app, or the difficult ones. Opened from the Today page. */
+/** The words at any time, without a blocked app, or the difficult ones. Opened from the Practice page. */
 class WordsActivity : ComponentActivity() {
     private var isDark by mutableStateOf(true)
 
@@ -84,14 +84,15 @@ internal fun WordsPage(isDark: Boolean, only: List<String>? = null, onDone: () -
     if (choosing) CardOptions(isDark) { choosing = false }
     Surface(Modifier.fillMaxSize(), color = backgroundColor(isDark)) {
         CardStage(isDark, sky, sun, onArticle = { article = it }, onCount = { done = it }, just = round, top = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OneIconButton(isDark, Lucide.ArrowLeft, "Back", Modifier.offset(x = (-9).dp).size(40.dp), size = 22.dp, tint = mainTextColor(isDark), onClick = onDone)
                 Column(Modifier.weight(1f)) {
                     LockText(if (round != null) "Difficult words" else "Words", mainTextColor(isDark), 17, LabelWeight, align = TextAlign.Start)
                     LockText(if (round != null) "${round.ids.size - round.left.size} of ${round.ids.size}" else cardsToday(done, goal), mutedColor(isDark), 13, align = TextAlign.Start)
                 }
                 TopIcon(isDark, Lucide.Sliders, "Categories and voice", null) { choosing = true }
             }
-        }) { OneButton(isDark, "Done", ButtonKind.Secondary, Modifier.fillMaxWidth(), onClick = onDone) }
+        }) { }
     }
 }
 
@@ -123,7 +124,7 @@ internal fun DifficultWords(isDark: Boolean, onDone: () -> Unit) {
             val list = androidx.compose.foundation.lazy.rememberLazyListState()
             Box(Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 16.dp)) {
-                item { SkyHeader(isDark, Hour.Evening, "Difficult words", if (words.isEmpty()) null else if (words.size == 1) "1 word to win back" else "${words.size} words to win back") }
+                item { SkyHeader(isDark, Hour.Evening, "Difficult words", if (words.isEmpty()) null else if (words.size == 1) "1 word to win back" else "${words.size} words to win back", bar = true) }
                 if (words.isEmpty()) item {
                     EmptyState(isDark, Lucide.CircleCheck, "No difficult words", RULE)
                 } else {
@@ -136,15 +137,11 @@ internal fun DifficultWords(isDark: Boolean, onDone: () -> Unit) {
                     item { Box(Modifier.padding(horizontal = 22.dp, vertical = 12.dp)) { Note(isDark, RULE) } }
                 }
             }
-            TopCover(isDark, list)
+            PageBar(isDark, "Difficult words", list, onDone)
             }
             if (problem != null) Box(Modifier.padding(horizontal = 22.dp)) { Note(isDark, problem!!, warningColor(isDark)) }
-            Row(
-                Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OneButton(isDark, "Done", ButtonKind.Secondary, Modifier.weight(1f), onClick = onDone)
-                if (words.isNotEmpty()) OneButton(isDark, "Practise", ButtonKind.Primary, Modifier.weight(1f)) { practising = true }
+            Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 18.dp)) {
+                if (words.isNotEmpty()) OneButton(isDark, "Practise", ButtonKind.Primary, Modifier.fillMaxWidth()) { practising = true }
             }
         }
     }
@@ -169,7 +166,7 @@ private fun DifficultWord(isDark: Boolean, card: WordCard, state: WordState) = R
     germanOn(card, back = true)?.let { SpeakButton(isDark, it, article?.let(::articleTone) ?: Tone.Blue, tag = card.id) }
 }
 
-/** The part on the Today page that opens them. */
+/** The part on the Practice page that opens them. */
 @Composable
 internal fun WordsCard(isDark: Boolean, done: Int, goal: Int, ready: Int, next: Long?, difficult: Int, onDifficult: () -> Unit, onSay: () -> Unit = {}, onOpen: () -> Unit) = TimerCard(isDark) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

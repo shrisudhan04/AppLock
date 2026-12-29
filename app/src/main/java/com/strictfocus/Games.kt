@@ -1,7 +1,8 @@
 package com.strictfocus
 
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
@@ -35,7 +36,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -62,20 +62,6 @@ internal fun fallingWords(cards: List<WordCard>): List<WordCard> =
     cards.filter { it.category == "Nouns" && germanWord(it).substringBefore(' ') in listOf("der", "die", "das") && ' ' in germanWord(it) }
 
 @Composable
-private fun GamePage(isDark: Boolean, title: String, line: String, onDone: () -> Unit, done: String = "Done", content: @Composable ColumnScope.() -> Unit) =
-    Surface(Modifier.fillMaxSize(), color = backgroundColor(isDark)) {
-        Column(
-            Modifier.fillMaxSize().padding(top = statusHeight() + 22.dp).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 22.dp, end = 22.dp, bottom = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            LockText(title, mainTextColor(isDark), 26, NumberWeight, align = TextAlign.Start)
-            LockText(line, mutedColor(isDark), 15, align = TextAlign.Start)
-            Column(Modifier.weight(1f).fillMaxWidth(), content = content)
-            OneButton(isDark, done, ButtonKind.Secondary, Modifier.fillMaxWidth(), onClick = onDone)
-        }
-    }
-
-@Composable
 internal fun GameScreen(isDark: Boolean, game: Game, onDone: () -> Unit) = when (game) {
     Game.Match -> WordMatch(isDark, onDone)
     Game.Sentence -> SentenceBuilder(isDark, onDone)
@@ -84,18 +70,20 @@ internal fun GameScreen(isDark: Boolean, game: Game, onDone: () -> Unit) = when 
 }
 
 private const val SORTED = 10
+private val BASKETS = listOf("der" to Tone.Blue, "die" to Tone.Red, "das" to Tone.Green)
 
-/** A woven basket with its article on it; the words sorted into it peek out at the top, the newest in front. */
+/** A woven basket with its article on it; the words sorted into it peek out at the top, the newest in front. It lights up while a word is [near]. */
 @Composable
-private fun Basket(isDark: Boolean, name: String, tone: Tone, words: List<String>, modifier: Modifier, onClick: () -> Unit) {
+private fun Basket(isDark: Boolean, name: String, tone: Tone, words: List<String>, near: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val ink = toneColor(isDark, tone)
+    val light by animateFloatAsState(if (near) 1f else 0f, tween(140, easing = DaybookEase), label = "near")
     val hop = remember { Animatable(1f) }
     LaunchedEffect(words.size) {
         if (words.isEmpty()) return@LaunchedEffect
         hop.snapTo(1.08f)
         hop.animateTo(1f, tween(320, easing = DaybookEase))
     }
-    TapSurface(onClick, modifier.graphicsLayer { scaleX = hop.value; scaleY = hop.value }, shape = TileShape) {
+    TapSurface(onClick, modifier.graphicsLayer { scaleX = hop.value + 0.06f * light; scaleY = hop.value + 0.06f * light }, shape = TileShape) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.height(58.dp).fillMaxWidth(), Arrangement.Bottom, Alignment.CenterHorizontally) {
                 words.takeLast(2).forEach { LockText(it, ink, 13, LabelWeight) }
@@ -115,7 +103,7 @@ private fun Basket(isDark: Boolean, name: String, tone: Tone, words: List<String
                         quadraticTo(w * 0.17f, h, w * 0.15f, h * 0.86f)
                         close()
                     }
-                    drawPath(body, ink.copy(alpha = 0.16f))
+                    drawPath(body, ink.copy(alpha = 0.16f + 0.26f * light))
                     // The weave: a few slanting stakes on both sides of the name.
                     clipPath(body) {
                         for (k in 1..5) {
@@ -134,82 +122,82 @@ private fun Basket(isDark: Boolean, name: String, tone: Tone, words: List<String
     }
 }
 
-/** Nouns are dragged into the der, die or das basket; a tap on a basket does the same. */
+/** Nouns are dragged into the der, die or das basket; a tap on a basket does the same. A right one makes room for the next by itself. */
 @Composable
 internal fun ArticleSort(isDark: Boolean, onDone: () -> Unit) {
     val cards by Flashcards.cards.collectAsState()
     var round by remember { mutableIntStateOf(0) }
-    val words = remember(round, cards.isNotEmpty()) { fallingWords(Flashcards.chosen()).shuffled().take(SORTED) }
-    var at by remember(words) { mutableIntStateOf(0) }
-    var right by remember(words) { mutableIntStateOf(0) }
-    var picked by remember(words, at) { mutableStateOf<Int?>(null) }
-    val filled = remember(words) { List(3) { mutableStateListOf<String>() } }
-    val move = remember(words, at) { Animatable(Offset.Zero, Offset.VectorConverter) }
-    val grow = remember(words, at) { Animatable(0f) }
+    var only by remember { mutableStateOf<List<WordCard>?>(null) } // those that were missed
+    val words = remember(round, cards.isNotEmpty()) { only ?: fallingWords(Flashcards.chosen()).shuffled().take(SORTED) }
+    var at by remember(round, words) { mutableIntStateOf(0) }
+    val missed = remember(round, words) { mutableStateListOf<Pair<WordCard, String>>() }
+    var picked by remember(round, words, at) { mutableStateOf<Int?>(null) }
+    val filled = remember(round, words) { List(3) { mutableStateListOf<String>() } }
+    val move = remember(round, words, at) { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val grow = remember(round, words, at) { Animatable(0f) }
     LaunchedEffect(grow) { grow.animateTo(1f, tween(260, easing = DaybookEase)) }
     val baskets = remember { mutableStateMapOf<Int, Rect>() }
     var home by remember { mutableStateOf(Offset.Zero) }
     val scope = rememberCoroutineScope()
     val touch = LocalHapticFeedback.current
     val context = LocalContext.current
+    val reach = with(LocalDensity.current) { 20.dp.toPx() }
     val card = words.getOrNull(at)
     val article = card?.let { germanWord(it).substringBefore(' ') }
     val noun = card?.let { germanWord(it).substringAfter(' ') }.orEmpty()
-    val names = listOf("der" to Tone.Blue, "die" to Tone.Red, "das" to Tone.Green)
 
+    fun under(): Int? = (home + move.value).let { here -> baskets.entries.find { it.value.inflate(reach).contains(here) }?.key }
     fun put(basket: Int) {
         if (card == null || picked != null) return
         picked = basket
-        val good = names[basket].first == article
-        if (good) { right++; filled[basket].add(noun); Cheer.play(context) }
+        val good = BASKETS[basket].first == article
+        if (good) { filled[basket].add(noun); Cheer.play(context) } else missed.add(card to BASKETS[basket].first)
         touch.performHapticFeedback(HapticFeedbackType.LongPress)
         scope.launch {
-            // Into its basket, also when the answer was wrong: there it can be seen where it was put.
             baskets[basket]?.let { move.animateTo(it.center - home, tween(260, easing = DaybookEase)) }
-            delay(if (good) 450L else 1_600L)
-            at++
+            if (good) {
+                delay(450)
+                at++
+            }
         }
     }
 
-    val over = words.isNotEmpty() && card == null
-    GamePage(
-        isDark, "Article sort",
-        if (words.isEmpty()) "No nouns yet. Add some in Deutschly." else if (over) "All sorted." else "${at + 1} of ${words.size} · drag it into its basket", onDone
+    if (words.isNotEmpty() && card == null) return RoundEnd(
+        isDark, words.size - missed.size, words.size, missed.map { (word, basket) -> Again(germanWord(word), word.front, basket) }, onDone, again = "Another ten", cheers = only == null,
+        onMissed = { only = missed.map { it.first }; round++ }
+    ) { only = null; round++ }
+    val wrong = picked?.let { BASKETS[it].first }?.takeIf { it != article }
+    PracticePage(
+        isDark, if (words.isEmpty()) "" else "${at + 1} of ${words.size}", if (words.isEmpty()) 0f else at / words.size.toFloat(), onDone, asked = round to at, scrolls = false, covers = true,
+        answer = wrong?.let { Answer(false, AnnotatedString("$article $noun"), AnnotatedString("$it $noun"), say = "$article $noun") },
+        next = if (at == words.size - 1) "See the result" else "Next", onNext = { Speech.stop(); at++ }
     ) {
+        Helper(isDark, if (words.isEmpty()) "No nouns yet. Add some in Deutschly." else "Drag the word into its basket")
         // Above the baskets, so the word goes over them.
         Box(Modifier.weight(1f).fillMaxWidth().zIndex(1f).onGloballyPositioned { home = it.boundsInRoot().center }, contentAlignment = Alignment.Center) {
-            if (card != null) {
-                Box(
-                    Modifier.offset { IntOffset(move.value.x.toInt(), move.value.y.toInt()) }
-                        .graphicsLayer { scaleX = grow.value; scaleY = grow.value }
-                        .pointerInput(words, at) {
-                            detectDragGestures(onDragEnd = {
-                                val here = home + move.value
-                                val basket = baskets.entries.find { it.value.inflate(20.dp.toPx()).contains(here) }?.key
-                                if (basket != null) put(basket) else scope.launch { move.animateTo(Offset.Zero, tween(220)) }
-                            }) { change, amount ->
-                                change.consume()
-                                if (picked == null) scope.launch { move.snapTo(move.value + amount) }
-                            }
-                        }.clip(TileShape).background(fieldColor(isDark))
-                ) { LockText(noun, mainTextColor(isDark), 22, HeadingWeight, modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp)) }
-            }
-            if (over) {
-                LockText("$right of ${words.size}", mainTextColor(isDark), 40, NumberWeight)
-                if (right == words.size) Confetti(isDark, Modifier.matchParentSize())
+            if (card != null) Column(
+                Modifier.offset { IntOffset(move.value.x.toInt(), move.value.y.toInt()) }
+                    .graphicsLayer { scaleX = grow.value; scaleY = grow.value }
+                    .pointerInput(round, words, at) {
+                        detectDragGestures(onDragEnd = {
+                            // Once answered it is on its way into a basket and must get there.
+                            if (picked == null) under()?.let(::put) ?: scope.launch { move.animateTo(Offset.Zero, tween(220)) }
+                        }, onDragCancel = { if (picked == null) scope.launch { move.animateTo(Offset.Zero, tween(220)) } }) { change, amount ->
+                            change.consume()
+                            if (picked == null) scope.launch { move.snapTo(move.value + amount) }
+                        }
+                    }.clip(TileShape).background(fieldColor(isDark)).padding(horizontal = 24.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                LockText(noun, mainTextColor(isDark), 28, HeadingWeight)
+                LockText(card.front, mutedColor(isDark), 13)
             }
         }
-        val good = picked?.let { names[it].first == article }
-        LockText(
-            when (good) { true -> "Right: $article $noun"; false -> "It is $article $noun"; null -> " " },
-            if (good == false) warningColor(isDark) else successColor(isDark), 17, HeadingWeight, modifier = Modifier.fillMaxWidth()
-        )
-        Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            names.forEachIndexed { i, (name, tone) ->
-                Basket(isDark, name, tone, filled[i], Modifier.weight(1f).onGloballyPositioned { baskets[i] = it.boundsInRoot() }) { put(i) }
+        val over = if (card != null && picked == null && move.value != Offset.Zero) under() else null
+        if (words.isNotEmpty()) Row(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BASKETS.forEachIndexed { i, (name, tone) ->
+                Basket(isDark, name, tone, filled[i], over == i, Modifier.weight(1f).onGloballyPositioned { baskets[i] = it.boundsInRoot() }) { put(i) }
             }
         }
-        if (over) OneButton(isDark, "Another ten", ButtonKind.Primary, Modifier.fillMaxWidth()) { round++ }
     }
 }
 
@@ -219,17 +207,24 @@ internal fun WordMatch(isDark: Boolean, onDone: () -> Unit) {
     val cards by Flashcards.cards.collectAsState()
     var round by remember { mutableIntStateOf(0) }
     val words = remember(round, cards.isNotEmpty()) { matchWords(Flashcards.chosen()) }
-    val meanings = remember(words) { words.shuffled() }
-    val joined = remember(words) { mutableStateListOf<String>() }
-    var from by remember(words) { mutableStateOf<Int?>(null) }
+    val meanings = remember(round, words) { words.shuffled() }
+    val joined = remember(round, words) { mutableStateListOf<String>() }
+    var from by remember(round, words) { mutableStateOf<Int?>(null) }
     var to by remember { mutableStateOf(Offset.Zero) }
-    var wrong by remember(words) { mutableStateOf(false) }
+    var wrong by remember(round, words) { mutableStateOf(false) }
     val left = remember { mutableStateMapOf<Int, androidx.compose.ui.geometry.Rect>() }
     val right = remember { mutableStateMapOf<Int, androidx.compose.ui.geometry.Rect>() }
     val touch = LocalHapticFeedback.current
     val line = sunColor(isDark)
     val over = words.isNotEmpty() && joined.size == words.size
-    GamePage(isDark, "Word match", if (words.isEmpty()) "No words yet. Add some in Deutschly." else if (over) "All joined." else if (wrong) "Not that one. Try again." else "Draw a line from each German word to its meaning.", onDone) {
+    PracticePage(
+        isDark, if (words.isEmpty()) "" else "${joined.size} of ${words.size}", if (words.isEmpty()) 0f else joined.size / words.size.toFloat(), onDone, question = round to words, scrolls = false, speaks = false,
+        foot = { if (over) OneButton(isDark, "Four more", ButtonKind.Primary, Modifier.fillMaxWidth()) { round++ } }
+    ) {
+        Helper(
+            isDark, if (words.isEmpty()) "No words yet. Add some in Deutschly." else if (over) "All joined." else if (wrong) "Not that one. Try again." else "Draw a line from each German word to its meaning.",
+            if (wrong && !over) warningColor(isDark) else mutedColor(isDark)
+        )
         Box(Modifier.weight(1f).fillMaxWidth().drawBehind {
             words.forEachIndexed { i, card ->
                 if (card.id !in joined) return@forEachIndexed
@@ -238,7 +233,7 @@ internal fun WordMatch(isDark: Boolean, onDone: () -> Unit) {
                 drawLine(line, a.centerRight, b.centerLeft, 6.dp.toPx(), StrokeCap.Round)
             }
             from?.let { i -> left[i]?.let { drawLine(line, it.centerRight, to, 6.dp.toPx(), StrokeCap.Round) } }
-        }.pointerInput(words) {
+        }.pointerInput(round, words) {
             detectDragGestures(
                 onDragStart = { at ->
                     wrong = false
@@ -274,7 +269,6 @@ internal fun WordMatch(isDark: Boolean, onDone: () -> Unit) {
                 }
             }
         }
-        if (over) OneButton(isDark, "Four more", ButtonKind.Primary, Modifier.fillMaxWidth()) { round++ }
     }
 }
 
@@ -283,30 +277,51 @@ internal fun WordMatch(isDark: Boolean, onDone: () -> Unit) {
 internal fun SentenceBuilder(isDark: Boolean, onDone: () -> Unit) {
     val cards by Flashcards.cards.collectAsState()
     var round by remember { mutableIntStateOf(0) }
-    val card = remember(round, cards.isNotEmpty()) { Flashcards.chosen().filter { sentenceOf(it) != null }.randomOrNull() }
-    val words = remember(card, round) { card?.let(::sentenceOf).orEmpty() }
-    val tiles = remember(words, round) { words.indices.shuffled() }
-    val built = remember(words, round) { mutableStateListOf<Int>() }
-    val full = words.isNotEmpty() && built.size == words.size
-    // The same word twice may stand either way round.
-    val right = full && built.map { words[it] } == words
-    GamePage(isDark, "Build a sentence", if (card == null) "No example sentences yet. Add some in Deutschly." else "Tap the words in order. The word: ${germanWord(card)} (${card.front})", onDone) {
-        @OptIn(ExperimentalLayoutApi::class)
-        @Composable
-        fun tileRow(list: List<Int>, onTap: (Int) -> Unit) = FlowRow(
-            Modifier.fillMaxWidth().heightIn(min = 104.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) { list.forEach { i -> OneButton(isDark, words[i], ButtonKind.Secondary) { onTap(i) } } }
+    var only by remember { mutableStateOf<List<WordCard>?>(null) } // those that were missed
+    val list = remember(round, cards.isNotEmpty()) { only ?: Flashcards.chosen().filter { sentenceOf(it) != null }.shuffled().take(Practice.ROUND) }
+    var at by remember(round, list) { mutableIntStateOf(0) }
+    val missed = remember(round, list) { mutableStateListOf<Pair<WordCard, String>>() }
+    val card = list.getOrNull(at)
+    val words = remember(round, list, at) { card?.let(::sentenceOf).orEmpty() }
+    val built = remember(round, list, at) { mutableStateListOf<Int>() }
+    var answer by remember(round, list, at) { mutableStateOf<Answer?>(null) }
+    val context = LocalContext.current
+    val good = successColor(isDark)
+    val bad = warningColor(isDark)
+    if (list.isNotEmpty() && card == null) return RoundEnd(
+        isDark, list.size - missed.size, list.size, missed.map { (word, yours) -> Again(sentenceOf(word).orEmpty().joinToString(" "), "${germanWord(word)}: ${word.front}", yours) }, onDone, cheers = only == null,
+        onMissed = { only = missed.map { it.first }; round++ }
+    ) { only = null; round++ }
 
-        // Long sentences in large text scroll; the button stays in sight.
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Spacer(Modifier.height(12.dp))
-            tileRow(built) { built.remove(it) }
-            androidx.compose.material3.HorizontalDivider(color = lineColor(isDark))
-            Spacer(Modifier.height(12.dp))
-            tileRow(tiles.filter { it !in built }) { built.add(it) }
-            if (full) LockText(if (right) "Right!" else "Not yet. Tap a word to take it back.", if (right) successColor(isDark) else warningColor(isDark), 17, HeadingWeight, modifier = Modifier.fillMaxWidth())
+    fun settle(right: Boolean, gaveUp: Boolean = false) {
+        if (card == null || answer != null) return
+        val yours = built.map { words[it] }
+        val line = words.joinToString(" ")
+        answer = Answer(
+            right, marked(words) { words[it] == yours.getOrNull(it) }(good), if (gaveUp) null else marked(yours) { yours[it] == words.getOrNull(it) }(bad),
+            if (gaveUp) null else Practice.whySentence(yours.joinToString(" "), line), say = line
+        )
+        if (right) Cheer.play(context) else missed.add(card to if (gaveUp) "" else yours.joinToString(" "))
+    }
+    PracticePage(
+        isDark, if (card == null) "" else "${at + 1} of ${list.size}", if (card == null) 0f else (at + if (answer != null) 1 else 0) / list.size.toFloat(), onDone, question = Triple(round, list, at),
+        answer = answer, next = if (at == list.size - 1) "See the result" else "Next",
+        onNext = { Speech.stop(); at++ },
+        foot = {
+            if (card != null) {
+                // The same word twice may stand either way round.
+                OneButton(isDark, "Check", ButtonKind.Primary, Modifier.fillMaxWidth(), enabled = built.size == words.size) { settle(built.map { words[it] } == words) }
+                OneButton(isDark, "I don't know", ButtonKind.Ghost, Modifier.fillMaxWidth()) { settle(false, gaveUp = true) }
+            }
         }
-        if (card != null) OneButton(isDark, if (right) "Next sentence" else "Another one", ButtonKind.Primary, Modifier.fillMaxWidth()) { round++ }
+    ) {
+        if (card == null) Helper(isDark, "No example sentences yet. Add some in Deutschly.")
+        else {
+            Helper(isDark, "Make a sentence with this word")
+            Large(isDark, germanWord(card))
+            Helper(isDark, card.front)
+            WordTiles(isDark, words, built, answer)
+        }
     }
 }
 
@@ -316,19 +331,25 @@ private const val CATCHES = 3
 @Composable
 internal fun FallingWords(isDark: Boolean, onWon: (() -> Unit)? = null, onDone: () -> Unit) {
     val cards by Flashcards.cards.collectAsState()
-    var round by remember { mutableIntStateOf(0) }
-    var right by remember { mutableIntStateOf(0) }
-    var said by remember { mutableStateOf("") }
-    val card = remember(round, cards.isNotEmpty()) { fallingWords(Flashcards.chosen()).randomOrNull() }
+    var game by remember { mutableIntStateOf(0) }
+    var only by remember { mutableStateOf<List<WordCard>?>(null) } // those that were missed
+    var round by remember(game) { mutableIntStateOf(0) }
+    var right by remember(game) { mutableIntStateOf(0) }
+    var said by remember(game) { mutableStateOf("") }
+    var well by remember { mutableStateOf(true) }
+    val missed = remember(game) { mutableStateListOf<Pair<WordCard, String>>() }
+    // Before an app there are as many as it takes, else ten.
+    val list = remember(game, cards.isNotEmpty()) { if (onWon != null) null else only ?: fallingWords(Flashcards.chosen()).shuffled().take(SORTED) }
+    val card = remember(game, round, cards.isNotEmpty()) { if (list != null) list.getOrNull(round) else fallingWords(Flashcards.chosen()).randomOrNull() }
     val fall = remember { Animatable(0f) }
     var slide by remember { mutableFloatStateOf(0f) }
     val touch = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    var busy by remember(round) { mutableStateOf(false) }
+    var busy by remember(game, round) { mutableStateOf(false) }
     val article = card?.let { germanWord(it).substringBefore(' ') }
     val noun = card?.let { germanWord(it).substringAfter(' ') }.orEmpty()
 
-    LaunchedEffect(round) {
+    LaunchedEffect(game, round) {
         slide = 0f
         while (true) {
             fall.snapTo(0f)
@@ -342,21 +363,31 @@ internal fun FallingWords(isDark: Boolean, onWon: (() -> Unit)? = null, onDone: 
         if (card == null || busy) return
         busy = true
         slide = (basket - 1).toFloat()
-        val good = listOf("der", "die", "das")[basket] == article
-        said = if (good) "Right: $article $noun" else "It is $article $noun"
-        if (good) right++
+        well = BASKETS[basket].first == article
+        said = if (well) "Right: $article $noun" else "It is $article $noun"
+        if (well) right++ else missed.add(card to BASKETS[basket].first)
         touch.performHapticFeedback(HapticFeedbackType.LongPress)
         scope.launch {
-            delay(900)
+            delay(if (well) 900 else 1_500)
             if (onWon != null && right >= CATCHES) onWon() else round++
         }
     }
 
-    GamePage(
-        isDark, "Falling words",
-        if (card == null) "No nouns yet. Add some in Deutschly." else said.ifEmpty { "Tap the basket it belongs in." } + if (onWon != null) " · $right of $CATCHES" else " · $right right",
-        onDone, if (onWon != null) "Go back" else "Done"
+    if (!list.isNullOrEmpty() && card == null) return RoundEnd(
+        isDark, right, list.size, missed.map { (word, basket) -> Again(germanWord(word), word.front, basket) }, onDone, again = "Another ten", cheers = only == null,
+        onMissed = { only = missed.map { it.first }; game++ }
+    ) { only = null; game++ }
+    val of = list?.size ?: CATCHES
+    // The way past a pause has a button that says where it goes.
+    PracticePage(
+        isDark, if (card == null) "" else if (onWon != null) "$right of $CATCHES" else "${round + 1} of $of", if (of == 0) 0f else (if (onWon != null) right else round) / of.toFloat(),
+        if (onWon == null) onDone else null, quick = true, scrolls = false, speaks = false,
+        foot = if (onWon != null) ({ OneButton(isDark, "Go back", ButtonKind.Ghost, Modifier.fillMaxWidth(), onClick = onDone) }) else null
     ) {
+        Helper(
+            isDark, if (card == null) "No nouns yet. Add some in Deutschly." else said.ifEmpty { "Tap the basket it belongs in" },
+            if (said.isEmpty()) mutedColor(isDark) else if (well) successColor(isDark) else warningColor(isDark)
+        )
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val wide = maxWidth
             val tall = maxHeight
@@ -365,9 +396,9 @@ internal fun FallingWords(isDark: Boolean, onWon: (() -> Unit)? = null, onDone: 
                 shape = TileShape, color = fieldColor(isDark)
             ) { LockText(noun, mainTextColor(isDark), 22, HeadingWeight, modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf("der" to Tone.Blue, "die" to Tone.Red, "das" to Tone.Green).forEachIndexed { i, (name, tone) ->
-                TapSurface({ put(i) }, Modifier.weight(1f).height(72.dp), shape = TileShape, color = toneColor(isDark, tone).copy(alpha = 0.2f)) {
+        if (card != null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BASKETS.forEachIndexed { i, (name, tone) ->
+                TapSurface({ put(i) }, Modifier.weight(1f).height(72.dp), shape = TileShape, color = toneColor(isDark, tone).copy(alpha = if (busy && name == article) 0.42f else 0.2f)) {
                     Box(contentAlignment = Alignment.Center) { LockText(name, toneColor(isDark, tone), 22, HeadingWeight) }
                 }
             }

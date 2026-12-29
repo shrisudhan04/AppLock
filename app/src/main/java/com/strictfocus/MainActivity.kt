@@ -190,7 +190,7 @@ private fun Dashboard(
     LaunchedEffect(durationMinutes) { favoritePrefs.edit().putInt("last_minutes", durationMinutes).apply() }
     var choosing by rememberSaveable { mutableStateOf(false) } // the list of apps, in the place of the timer
     var exact by rememberSaveable { mutableStateOf(false) }
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0 = focus, 1 = blocked apps, 2 = timer, 3 = plans, 4 = settings
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0 = focus, 1 = blocked apps, 2 = timer, 3 = practice, 4 = settings
     LaunchedEffect(activity.openSession, sessions) {
         val asked = sessions.find { it.id == activity.openSession } ?: return@LaunchedEffect
         selectedTab = 0
@@ -255,6 +255,7 @@ private fun Dashboard(
             Updates.resumed()
             Updates.checkQuietly(context)
             launch { apps = loadInstalledApps(context) }
+            if (Flashcards.cards.value.isEmpty()) launch { Flashcards.refresh() } // Deutschly may have been opened in between
             var day = dayKey(System.currentTimeMillis())
             while (true) {
                 nowMillis.longValue = FocusClock.now()
@@ -439,7 +440,12 @@ private fun Dashboard(
                         )
                     }
                     2 -> TimerHead(isDark)
-                    3 -> SkyHeader(isDark, Hour.Morning, "Plans")
+                    3 -> {
+                        val goal by Flashcards.goal.collectAsState()
+                        val words by Flashcards.cards.collectAsState()
+                        val done = remember(seen, words) { Flashcards.today() }
+                        SkyHeader(isDark, Hour.Morning, "Practice", if (words.isEmpty()) null else cardsToday(done, goal), sunny = done / goal.coerceAtLeast(1).toFloat())
+                    }
                     else -> SkyHeader(isDark, Hour.Calm, "Settings")
                 }
             }
@@ -447,7 +453,7 @@ private fun Dashboard(
             if (page == 0 && activeRules.isNotEmpty()) part("running", "running") { RunningLine(isDark, activeRules, nowMillis) { selectedTab = 1 } }
 
             // What is missing for a block that lasts
-            if (selectedTab != 4 && page != -1) {
+            if (selectedTab != 4 && selectedTab != 3 && page != -1) {
                 if (!access.accessibility) part("accessibility", "warning") {
                     WarningCard(isDark, "Accessibility service is off, so blocks won't work. Tap to turn it on.") {
                         if (turnOnAccessibility(context)) access = PhoneAccess.read(context)
@@ -464,7 +470,34 @@ private fun Dashboard(
 
             when (selectedTab) {
                 2 -> part("timer", "timer") { TimerTab(isDark, installed, selected) { selected = it } }
-                3 -> part("plans", "plans") { PlansTab(isDark, installed, access.usage) }
+                3 -> {
+                    if (hasWords) part("words", "words") {
+                        val minute by remember { derivedStateOf { nowMillis.longValue / 60_000 } }
+                        val goal by Flashcards.goal.collectAsState()
+                        val words by Flashcards.cards.collectAsState()
+                        val hidden by Flashcards.hidden.collectAsState()
+                        val (ready, next) = remember(minute, seen, words, hidden) { Flashcards.ready() to Flashcards.nextAt() }
+                        Box(Modifier.slideIn(1)) {
+                            WordsCard(isDark, remember(minute, seen) { Flashcards.today() }, goal, ready, next, remember(seen, words, hidden) { Flashcards.difficult().size }, onDifficult = { context.startActivity(WordsActivity.intent(context, difficult = true)) }, onSay = { context.startActivity(WordsActivity.intent(context, say = true)) }) { context.startActivity(WordsActivity.intent(context)) }
+                        }
+                    }
+                    else part("words", "words") {
+                        TimerCard(isDark, Modifier.slideIn(1)) {
+                            CardTitle(isDark, "Words", Lucide.Cards, Tone.Purple)
+                            Spacer(Modifier.height(6.dp))
+                            Note(isDark, when (remember(seen) { Flashcards.source() }) {
+                                Flashcards.Source.NoApp -> "Your words come from Deutschly, which isn't on this phone."
+                                Flashcards.Source.OldApp -> "Your words come from Deutschly. Update it, open it once, then come back."
+                                else -> "Your words come from Deutschly. Open it once, then come back."
+                            })
+                        }
+                    }
+                    part("sentences", "sentences") {
+                        val sentences by Sentences.all.collectAsState()
+                        val changed by Sentences.changed.collectAsState()
+                        SentencesCard(isDark, remember(sentences, changed) { Sentences.chosen().size }, remember(sentences, changed) { Sentences.seen() }) { context.startActivity(WordsActivity.sentences(context)) }
+                    }
+                }
                 4 -> part("settings", "settings") {
                     SettingsTab(isDark, look, access, update, installed, onTheme, onRestored = { activity.recreate() }) { access = PhoneAccess.read(context) }
                 }
@@ -474,6 +507,7 @@ private fun Dashboard(
                         Box(Modifier.slideIn(0)) { SessionRow(isDark, sessions, onStart = { starting = it }, onEdit = { editing = it }) }
                     }
                     part("chosen", "chosen") { Box(Modifier.slideIn(1)) { ChosenApps(isDark, toBlock, labels) { choosing = true } } }
+                    part("plans", "plans") { PlansTab(isDark, installed, access.usage) }
                 } else {
 
                     // What the list shows; "Select all" then takes the whole group.
@@ -604,21 +638,6 @@ private fun Dashboard(
                                 context.startActivity(ScreenTimeActivity.intent(context, it))
                             }
                         }
-                    }
-                    if (hasWords) part("words", "words") {
-                        val minute by remember { derivedStateOf { nowMillis.longValue / 60_000 } }
-                        val goal by Flashcards.goal.collectAsState()
-                        val words by Flashcards.cards.collectAsState()
-                        val hidden by Flashcards.hidden.collectAsState()
-                        val (ready, next) = remember(minute, seen, words, hidden) { Flashcards.ready() to Flashcards.nextAt() }
-                        Box(Modifier.slideIn(1)) {
-                            WordsCard(isDark, remember(minute, seen) { Flashcards.today() }, goal, ready, next, remember(seen, words, hidden) { Flashcards.difficult().size }, onDifficult = { context.startActivity(WordsActivity.intent(context, difficult = true)) }, onSay = { context.startActivity(WordsActivity.intent(context, say = true)) }) { context.startActivity(WordsActivity.intent(context)) }
-                        }
-                    }
-                    part("sentences", "sentences") {
-                        val sentences by Sentences.all.collectAsState()
-                        val changed by Sentences.changed.collectAsState()
-                        SentencesCard(isDark, remember(sentences, changed) { Sentences.chosen().size }, remember(sentences, changed) { Sentences.seen() }) { context.startActivity(WordsActivity.sentences(context)) }
                     }
                     part("stats", "stats") {
                         Box(Modifier.slideIn(1)) {
@@ -1245,7 +1264,7 @@ private fun BottomMenu(isDark: Boolean, selectedTab: Int, needsSetup: Boolean, o
         ) {
             MenuItem("Focus", Lucide.Sun, selectedTab == 0, Modifier.weight(1f)) { onSelectTab(0) }
             MenuItem("Timer", Lucide.Clock, selectedTab == 2, Modifier.weight(1f)) { onSelectTab(2) }
-            MenuItem("Plans", Lucide.CalendarDays, selectedTab == 3, Modifier.weight(1f)) { onSelectTab(3) }
+            MenuItem("Practice", Lucide.BookOpen, selectedTab == 3, Modifier.weight(1f)) { onSelectTab(3) }
             MenuItem("Today", Lucide.ChartColumn, selectedTab == 1, Modifier.weight(1f)) { onSelectTab(1) }
             MenuItem("Settings", Lucide.Settings, selectedTab == 4, Modifier.weight(1f), dot = needsSetup, dotColor = dangerColor(true)) { onSelectTab(4) }
         }
