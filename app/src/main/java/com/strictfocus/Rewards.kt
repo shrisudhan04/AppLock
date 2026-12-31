@@ -56,6 +56,7 @@ object Rewards {
     private fun write(list: List<Block>) = list.joinToString(",") { "${it.from}:${it.to}:${if (it.isNew) 1 else 0}" }
 
     fun record(context: Context, from: Long, minutes: Int, isNew: Boolean, now: Long = System.currentTimeMillis()) {
+        Habits.syncFocus(now) // before the days before today leave the list
         val prefs = prefs(context)
         // What ended before today is only counted from here on.
         val (old, kept) = log(context).partition { it.to <= midnight(now) }
@@ -76,19 +77,36 @@ object Rewards {
         val prefs = prefs(context)
         val list = log(context)
         val over = list.filter { it.to <= now }
-        // Blocks that run beside each other count their time once.
-        var today = 0L
-        var reached = midnight(now)
-        list.sortedBy { it.from }.forEach {
-            val from = maxOf(it.from, reached)
-            val to = minOf(it.to, now)
-            if (to > from) { today += to - from; reached = to }
-        }
         return Earned(
             prefs.getInt("old_blocks", 0) + over.count { it.isNew },
             prefs.getInt("old_minutes", 0) + over.sumOf { ((it.to - it.from) / 60_000L).toInt() },
-            (today / 60_000L).toInt()
+            minutes(list, midnight(now), now)
         )
+    }
+
+    /** Minutes between two times. Blocks that run beside each other count their time once. */
+    private fun minutes(list: List<Block>, start: Long, end: Long): Int {
+        var sum = 0L
+        var reached = start
+        list.sortedBy { it.from }.forEach {
+            val from = maxOf(it.from, reached)
+            val to = minOf(it.to, end)
+            if (to > from) { sum += to - from; reached = to }
+        }
+        return (sum / 60_000L).toInt()
+    }
+
+    /** The minutes blocks ran so far, for each day that is still in the list. */
+    internal fun minutesByDay(context: Context, now: Long = System.currentTimeMillis()): Map<String, Int> {
+        val list = log(context).filter { it.from < now }
+        var day = midnight(list.minOfOrNull { it.from } ?: return emptyMap())
+        val days = mutableMapOf<String, Int>()
+        while (day <= now) {
+            val next = nextMidnight(day)
+            minutes(list, day, minOf(next, now)).let { if (it > 0) days[dayKey(day)] = it }
+            day = next
+        }
+        return days
     }
 
     fun opened(context: Context): List<Int> = prefs(context).getString("found", null).orEmpty().split(',').mapNotNull { it.toIntOrNull() }

@@ -159,7 +159,7 @@ internal fun LimitDialog(
 }
 
 @Composable
-private fun Choices(content: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth().sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
+internal fun Choices(content: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth().sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
 
 private val GROUP_NAMES = listOf("Social", "Games", "Videos", "News", "Shopping")
 

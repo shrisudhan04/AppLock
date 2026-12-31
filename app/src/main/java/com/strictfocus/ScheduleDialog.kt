@@ -146,7 +146,7 @@ private fun DayBar(isDark: Boolean, start: Int, end: Int) = Column(
 }
 
 @Composable
-private fun DayChoice(isDark: Boolean, days: Set<Int>, onChange: (Set<Int>) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+internal fun DayChoice(isDark: Boolean, days: Set<Int>, onChange: (Set<Int>) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     val names = DateFormatSymbols.getInstance()
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         weekDays().forEach { day ->

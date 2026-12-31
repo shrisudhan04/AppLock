@@ -19,5 +19,6 @@ class StrictFocusApp : Application() {
         FocusRounds.init(this)
         Flashcards.init(this)
         Speech.init(this)
+        Habits.init(this)
     }
 }

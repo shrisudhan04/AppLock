@@ -26,7 +26,9 @@ data class SavedCopy(
     val countdown: CountdownStyle? = null,
     val font: AppFont? = null,
     /** The user's sentences and how far they are. */
-    val sentences: JSONObject? = null
+    val sentences: JSONObject? = null,
+    /** The habits and their days; null in a copy without them. */
+    val habits: JSONObject? = null
 )
 
 object Backup {
@@ -53,6 +55,7 @@ object Backup {
             .put("words", JSONObject().put("goal", Flashcards.goal.value).put("first", Flashcards.first.value.name).put("say", Flashcards.sayItself.value).put("articles", Flashcards.askArticle.value))
             .put("screen", ScreenTime.rules.value.let { JSONObject().put("goal", it.goal).put("remind", it.remind).put("quiet", JSONArray(it.quiet)) })
             .apply { Sentences.write()?.let { put("sentences", it) } }
+            .apply { Habits.write()?.let { put("habits", it) } }
             .toString(2)
     }
 
@@ -80,6 +83,7 @@ object Backup {
             countdown = CountdownStyle.entries.find { it.name == all.optString("countdown") },
             font = AppFont.entries.find { it.name == all.optString("font") },
             sentences = all.optJSONObject("sentences"),
+            habits = all.optJSONObject("habits")?.also { readHabits(it) },
             voice = if (all.has("voice")) all.getString("voice") else null,
             screen = all.optJSONObject("screen")?.let { screen ->
                 val quiet = screen.getJSONArray("quiet")
@@ -107,6 +111,7 @@ object Backup {
         copy.countdown?.let { Closing.choose(context, it) }
         copy.font?.let { AppFont.choose(context, it) }
         copy.sentences?.let { runCatching { Sentences.restore(it) } }
+        copy.habits?.let { Habits.restore(it) }
         copy.own?.let { FocusTimer.setOwnClock(it) }
         copy.format?.let { FocusTimer.setClockFormat(it) }
         copy.cards?.let {

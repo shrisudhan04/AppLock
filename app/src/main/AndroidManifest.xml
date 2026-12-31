@@ -26,6 +26,8 @@
             android:launchMode="singleTask" android:taskAffinity="com.strictfocus.pause" android:configChanges="uiMode" android:screenOrientation="portrait"/>
         <activity android:name=".AgainActivity" android:exported="false" android:excludeFromRecents="true" android:noHistory="true"
             android:taskAffinity="com.strictfocus.again" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:name=".HabitDoneActivity" android:exported="false" android:excludeFromRecents="true" android:noHistory="true"
+            android:taskAffinity="com.strictfocus.habit" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
@@ -35,6 +37,12 @@
         <activity android:name=".ClockActivity" android:exported="false" android:screenOrientation="fullSensor"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode"/>
         <receiver android:name=".TimerReceiver" android:exported="false"/>
+        <receiver android:name=".HabitReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+            </intent-filter>
+        </receiver>
         <receiver android:name=".FocusWidget" android:exported="true">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/focus_widget"/>

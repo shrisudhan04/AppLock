@@ -75,6 +75,9 @@ class MainActivity : ComponentActivity() {
     /** Set when the button in the phone's Quick Settings was tapped. */
     internal var openNew by mutableStateOf(false)
 
+    /** Set when the reminder of a habit was tapped. */
+    internal var openToday by mutableStateOf(false)
+
     /** Set when one of the icon's shortcuts was tapped: the session it starts. */
     internal var openSession by mutableStateOf<String?>(null)
 
@@ -83,12 +86,14 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra(Shortcuts.SESSION)?.let { openSession = it }
         if (intent.getBooleanExtra(OPEN_TIMER, false)) openTimer = true
         if (intent.getBooleanExtra(OPEN_NEW, false)) openNew = true
+        if (intent.getBooleanExtra(OPEN_TODAY, false)) openToday = true
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         openTimer = savedInstanceState == null && intent.getBooleanExtra(OPEN_TIMER, false)
         openNew = savedInstanceState == null && intent.getBooleanExtra(OPEN_NEW, false)
+        openToday = savedInstanceState == null && intent.getBooleanExtra(OPEN_TODAY, false)
         openSession = if (savedInstanceState == null) intent.getStringExtra(Shortcuts.SESSION) else null
 
         paintWindow(Look.isDark(this))
@@ -134,6 +139,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val OPEN_TIMER = "open_timer"
         const val OPEN_NEW = "open_new"
+        const val OPEN_TODAY = "open_today"
     }
 }
 
@@ -202,6 +208,12 @@ private fun Dashboard(
         if (activity.openTimer) {
             selectedTab = 2
             activity.openTimer = false
+        }
+    }
+    LaunchedEffect(activity.openToday) {
+        if (activity.openToday) {
+            selectedTab = 1
+            activity.openToday = false
         }
     }
     var search by rememberSaveable { mutableStateOf("") }
@@ -620,6 +632,7 @@ private fun Dashboard(
                             ))
                         }
                     }
+                    part("habits", "habits") { Box(Modifier.slideIn(1)) { HabitsCard(isDark) } }
                     part("scratch", "scratch") { Box(Modifier.slideIn(1)) { ScratchSection(isDark, seen) { seen++ } } }
                     part("tower", "tower") {
                         val minute by remember { derivedStateOf { nowMillis.longValue / 60_000 } }
